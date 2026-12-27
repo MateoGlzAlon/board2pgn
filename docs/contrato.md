@@ -22,3 +22,8 @@ La partida empieza en la posición inicial y con la cámara fija. Coronación: d
 - Vídeo: `samples/<nombre>.<ext>`, ignorado por git. Ruta absoluta: `/Users/mateoglzalon/Documents/GitHub/digichess/samples`
 - `test/fixtures/<nombre>.pgn`: respuesta correcta
 - `test/fixtures/<nombre>.json`: `{ "video", "width", "height", "corners", "view":"vertical"|"diagonal", "synthetic":bool }`, con esquinas en px del vídeo original
+
+## Correcciones y reanudación
+- `play(san)` antes del primer `push`: reanuda. Los primeros fotogramas estables son la posición resultante, no la inicial.
+- `play(san)` después: acepta la jugada y toma como referencia el siguiente tablero estable.
+- `undo()`: la jugada deshecha no se vuelve a emitir mientras el tablero siga igual. Se rearma cuando el tablero cambia, por ejemplo al devolver la pieza. Una jugada distinta sí se puede emitir o elegir con `play`.
