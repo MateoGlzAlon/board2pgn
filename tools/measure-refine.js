@@ -6,6 +6,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
 import { refineCorners } from '../src/refine-corners.js'
+import { markByFinger, randomFrom } from './finger.js'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
 const WIDTH = 640
@@ -42,15 +43,11 @@ for (const name of names) {
     '-vf', `scale=${WIDTH}:${height}`, '-pix_fmt', 'rgba', '-f', 'rawvideo', '-'], { maxBuffer: 1e8 }))
   const truth = fixture.corners.map(([x, y]) => [x * scale, y * height / fixture.height])
 
-  let seed = 7
-  const random = () => (seed = seed * 16807 % 2147483647) / 2147483647
+  const random = randomFrom(7)
   const times = [], before = [], after = [], far = []
   let confident = 0, worse = 0, turned = 0
   for (let i = 0; i < N; i++) {
-    const marked = truth.map(([x, y]) => {
-      const a = random() * 2 * Math.PI, r = Math.sqrt(random()) * WIDTH * opt.error / 100
-      return [x + Math.cos(a) * r, y + Math.sin(a) * r]
-    })
+    const marked = markByFinger(truth, WIDTH * opt.error / 100, random)
     const start = process.cpuUsage()
     const result = refineCorners(frame, WIDTH, height, marked)
     const { user, system } = process.cpuUsage(start)
