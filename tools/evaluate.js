@@ -17,7 +17,7 @@ const OFFICIAL = {
 }
 const CHECKS = ['cam_example', 'knightvision_3s']
 const STRESS = ['synth_dura1', 'synth_dura2'] // reported, but never change the exit code
-const RESERVED = ['synth_diag3', 'synth_dura2']
+export const RESERVED = ['synth_diag3', 'synth_dura2']
 const WIDTH = 640
 const MAX_PROCESSES = 4
 const TIMEOUT_MS = 15 * 60 * 1000
