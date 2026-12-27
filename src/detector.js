@@ -4,6 +4,7 @@ import { camera, homography, silhouette } from './geometry.js'
 // Ajustes generales (tiempos en ms, áreas en casillas)
 const SETTLE = 300 // un píxel cuenta como quieto tras este tiempo sin cambiar
 const DWELL_MOVE = 350
+const DWELL_WEAK = 1100 // the same, when the evidence is thin
 const DWELL_SEEN = 600
 const DWELL_DOUBT = 2500 // after a settled board that contradicted the move
 const DWELL_WARN = 1500
@@ -323,11 +324,11 @@ export function createDetector({ width, height, corners, debug }) {
   }
 
   // Coste medio de cada explicación en el núcleo de la casilla, sin contar lo que tapan otras piezas
-  function squareCosts(s, type) {
+  function squareCosts(s, type, skip) {
     const { core } = shape(type, s), r = [0, 0, 0, 0]
     let c = 0, shade = 0
     for (const p of core) {
-      if (!visible[p] || (owner0[p] >= 0 && owner0[p] !== s) || (owner1[p] >= 0 && owner1[p] !== s)) continue
+      if (!visible[p] || skip?.[p] || (owner0[p] >= 0 && owner0[p] !== s) || (owner1[p] >= 0 && owner1[p] !== s)) continue
       c++; r[0] += cSame[p]; r[1] += cEmpty[p]; r[2] += cWhite[p]; r[3] += cBlack[p]; shade += cShade[p]
     }
     return { seen: c / core.length, shade: shade / c, same: r[0] / c, by: [r[1] / c, 0, r[2] / c, r[3] / c] }
@@ -343,6 +344,22 @@ export function createDetector({ width, height, corners, debug }) {
       if (c.seen < 0.4) continue
       const to = [EMPTY, WHITE, BLACK].filter(k => k !== old).sort((a, b) => c.by[a] - c.by[b])[0]
       if (c.same - c.by[to] > min) out.set(s, { to, gain: c.same - c.by[to], shade: c.shade })
+    }
+    return out
+  }
+
+  // Changes a hypothesis does not explain. What a moved piece used to hide, or hides now, is not
+  // evidence, so its surroundings are left out with a generous margin.
+  const wide = {}
+  function unexplained(best, before, changes) {
+    const near = new Uint8Array(n)
+    for (const s of best.squares) for (const p of wide[s] ??= raster(silhouette(project, 'q', s, 1.6))) near[p] = 1
+    owner1.fill(-1)
+    const out = []
+    for (const [s, x] of changes) {
+      if (best.squares.includes(s)) continue
+      const c = squareCosts(s, before[s]?.type ?? 'p', near)
+      if (c.seen > 0.25) out.push([s, { ...x, gain: Math.min(x.gain, c.same - c.by[x.to]) }])
     }
     return out
   }
@@ -367,6 +384,7 @@ export function createDetector({ width, height, corners, debug }) {
   // --- Bucle ---
   const history = []
   let state = null, stableSince = 0, lastEval = -Infinity
+  const since = new Map() // when each square started to look different
   let strongKey = '', strongSince = 0
   let firstT = 0, twoKey = ''
   let pending = false // tras play(): el próximo tablero estable es la referencia
@@ -426,7 +444,8 @@ export function createDetector({ width, height, corners, debug }) {
       if (v) v.sum += base - c.cost
       if (!v || v.sum < MIN_SUM * c.moves.length || v.worst < MIN_WORST) continue
       // Nada que haya cambiado con claridad puede quedar sin explicar
-      if ([...changes].some(([s, x]) => x.gain > 0.35 && kindOf(c.after[s]) !== x.to && (v.gains.get(s) ?? 0) < Math.min(0.4, x.gain - 0.2)
+      const clash = [...changes].filter(([s]) => v.squares.includes(s)).concat(unexplained(v, before, changes))
+      if (clash.some(([s, x]) => x.gain > 0.35 && kindOf(c.after[s]) !== x.to && (v.gains.get(s) ?? 0) < Math.min(0.4, x.gain - 0.2)
         && !(x.to === BLACK && !c.after[s] && x.shade < 0.4))) continue
       good.push(Object.assign(c, v))
     }
@@ -471,6 +490,8 @@ export function createDetector({ width, height, corners, debug }) {
       blocked.known ??= new Set(changes.keys())
       if (!v || v.sum < MIN_SUM / 2 || strong.some(s => !blocked.known.has(s) && !v.squares.includes(s))) blocked = null
     }
+    for (const s of since.keys()) if (!changes.has(s)) since.delete(s)
+    for (const s of changes.keys()) if (!since.has(s)) since.set(s, t)
     // A hand looks like neither board nor pieces, or covers more than any move can
     const unknown = largestBlob(p => Math.min(cSame[p], cEmpty[p], cWhite[p], cBlack[p]) > 0.6)
     const hand = unknown > 1 || largestBlob(p => cSame[p] > 0.4) > 2.5
@@ -512,9 +533,12 @@ export function createDetector({ width, height, corners, debug }) {
     }
     const doubt = r && denies(r.best.after)
     // In calm, rivals that contradict what a square shows do not count
-    const wins = r => r.margin >= MIN_MARGIN || dwell >= DWELL_SEEN && r.margin > 0 && r.clean >= 0.2 && r.best.worst > 0.25
-    if (r && wins(r) && base > r.best.cost && (!doubt || dwell >= DWELL_DOUBT && !hand)) {
-      if (dwell >= DWELL_MOVE && !hand) return accept(r.best.moves, t, true, leftover(r))
+    const wins = r => r.margin >= MIN_MARGIN || dwell >= DWELL_WEAK && r.margin > -0.1 && r.clean >= 0.2 && r.best.worst > 0.15
+    if (r && wins(r) && base > r.best.cost && (!doubt || dwell >= DWELL_DOUBT && !hand)
+      // Something else changed as well: the move may be half done (castling), so give it time
+      && !unexplained(r.best, before, changes).some(([s, x]) => x.gain > 0.2 && t - since.get(s) < DWELL_WARN)) {
+      const firm = r.margin > 0.15 && r.best.worst > 0.1
+      if (dwell >= (firm ? DWELL_MOVE : DWELL_WEAK) && !hand) return accept(r.best.moves, t, true, leftover(r))
       if (dwell < DWELL_MOVE && clear(r)) return accept(r.best.moves, t, false)
     }
     const strong = [...changes].filter(([, x]) => x.gain > 0.3)
