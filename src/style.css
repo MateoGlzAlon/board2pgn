@@ -91,10 +91,26 @@ button:disabled, select:disabled { opacity: .45; cursor: default; }
 #pgn-form label { display: grid; grid-template-columns: 6em 1fr; align-items: center; }
 #pgn-form :is(input, select) { width: 100%; min-width: 0; }
 
+/* The camera picture and the digital board get a similar size, whatever the shape of the video. */
+@media (min-width: 600px) and (max-width: 899px) {
+  [data-screen=game] #stage { --tall: 40dvh; }
+  [data-screen=game][data-shape=wide] #board { width: min(100%, 56dvh); }
+  [data-screen=game][data-shape=tall]:not([data-source=none]) #work { grid-template-columns: auto minmax(0, 1fr); align-items: start; }
+  [data-shape=tall] #stage { width: calc(var(--tall) * var(--ratio)); }
+  [data-shape=tall] #record { grid-column: 1 / -1; }
+}
 @media (min-width: 900px) {
+  [data-screen=game] main { max-width: 1720px; }
   [data-screen=game] #work { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) 300px; gap: 24px; align-items: start; }
   [data-screen=game][data-source=none] #work { grid-template-columns: minmax(0, 1fr) 340px; }
   [data-screen=game] #stage { --tall: 70dvh; }
+  [data-screen=game][data-shape=wide]:not([data-source=none]) #work { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 300px; }
+}
+@media (min-width: 900px) and (max-width: 1499px) {
+  /* Not enough width for three columns: the moves go under the video. */
+  [data-screen=game][data-shape=wide]:not([data-source=none]) #work { grid-template: auto 1fr / minmax(0, 1fr) minmax(0, 1fr); }
+  [data-shape=wide]:not([data-source=none]) #game { grid-area: 1 / 2 / 3; }
+  [data-shape=wide]:not([data-source=none]) #record { grid-area: 2 / 1; }
 }
 /* Fixed height: the video must not shift under the finger when the text wraps. */
 #corner-prompt { min-height: 4.4em; }

@@ -202,7 +202,7 @@ export default function App() {
   }
 
   return (
-    <div className="app" data-screen={screen} data-source={source ?? 'none'}>
+    <div className="app" data-screen={screen} data-source={source ?? 'none'} data-shape={size && size[0] > size[1] ? 'wide' : 'tall'}>
       <header>
         <h1>digichess</h1>
         {screen !== 'home' && <button id="go-home" className="quiet" onClick={() => goHome()}>Home</button>}
