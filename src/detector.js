@@ -211,6 +211,7 @@ export function createDetector({ width, height, corners, debug }) {
   // A knocked camera shifts everything by a few pixels: find the small affine motion that
   // best maps the reference onto the current image, ignoring samples that differ a lot.
   const bright = (a, p) => (a[p * 3] + a[p * 3 + 1] + a[p * 3 + 2]) / 3
+  let alignedAt = -Infinity
   function realign() {
     const g0 = (gain[0] + gain[1] + gain[2]) / 3
     const total = [0, 0, 0, 0, 0, 0]
@@ -264,7 +265,7 @@ export function createDetector({ width, height, corners, debug }) {
   function measure(t) {
     for (let p = 0; p < n; p++) visible[p] = t - changed[p] >= SETTLE ? 1 : 0
     measureGain()
-    if (realign()) debug?.({ note: 'realigned', t })
+    if (t - alignedAt >= 900 && (alignedAt = t, realign())) debug?.({ note: 'realigned', t })
     const f = [0, 0, 0]
     for (let p = 0; p < n; p++) {
       if (!visible[p] || !reach[p]) { cSame[p] = cEmpty[p] = cWhite[p] = cBlack[p] = cShade[p] = 0; continue }
@@ -375,6 +376,7 @@ export function createDetector({ width, height, corners, debug }) {
       squares.push(s)
       const c = squareCosts(s, (after[s] ?? before[s]).type)
       if (c.seen < 0.2) { hidden++; continue } // tapada: ni a favor ni en contra
+      if (c.seen > 0.4 && c.same < 0.05) return null // in plain view and it looks exactly as before
       const g = c.same - c.by[b]
       gains.set(s, g); sum += g; worst = Math.min(worst, g < 0 ? g * c.seen : g) // medio tapada: pesa menos en contra
     }
@@ -435,14 +437,17 @@ export function createDetector({ width, height, corners, debug }) {
   const legal = () => chess.moves({ verbose: true }).filter(m => !m.promotion || m.promotion === 'q')
 
   // Puntúa candidatas [{moves, after}] y decide
-  function rank(before, cands, changes, base) {
+  function rank(before, cands, changes, base, dwell = 0) {
+    // The longer the board stays calm, the less evidence is needed
+    const minSum = dwell >= DWELL_WEAK ? 0.25 : MIN_SUM, minWorst = dwell >= DWELL_DOUBT ? -0.35 : MIN_WORST
     for (const c of cands) c.cost = costAfter(before, c.after, base)
     cands.sort((a, b) => a.cost - b.cost)
     const good = []
     for (const c of cands.slice(0, 6)) {
       const v = verify(before, c.after)
       if (v) v.sum += base - c.cost
-      if (!v || v.sum < MIN_SUM * c.moves.length || v.worst < MIN_WORST) continue
+      if (!v || v.sum < minSum * c.moves.length || v.worst < minWorst) continue
+      if (v.worst < MIN_WORST && Math.max(...v.gains.values()) < 0.4) continue
       // Nada que haya cambiado con claridad puede quedar sin explicar
       const clash = [...changes].filter(([s]) => v.squares.includes(s)).concat(unexplained(v, before, changes))
       if (clash.some(([s, x]) => x.gain > 0.35 && kindOf(c.after[s]) !== x.to && (v.gains.get(s) ?? 0) < Math.min(0.4, x.gain - 0.2)
@@ -450,9 +455,30 @@ export function createDetector({ width, height, corners, debug }) {
       good.push(Object.assign(c, v))
     }
     if (!good.length) return null
+    const twins = twinsOf(good[0], before, cands)
     const rival = cands.find(c => c !== good[0])
     const other = good[1]
-    return { best: good[0], clean: other ? other.cost - good[0].cost : 1, margin: rival ? rival.cost - good[0].cost : 1, options: good.filter(c => c.cost - good[0].cost < MIN_MARGIN) }
+    return { best: good[0], twins, clean: other ? other.cost - good[0].cost : 1, margin: rival ? rival.cost - good[0].cost : 1, options: twins.length ? [good[0], ...twins] : good.filter(c => c.cost - good[0].cost < MIN_MARGIN) }
+  }
+
+  // Other pieces that could have landed on the same square, when the origin is hidden or unclear
+  function twinsOf(best, before, cands) {
+    if (best.moves.length > 1) return []
+    const [m] = best.moves
+    const unclear = (c, limit) => { const g = c.gains.get(index(c.moves[0].from)); return g === undefined || (limit < 0 ? g > limit : g < limit) }
+    if (!unclear(best, 0.1)) return []
+    return cands.filter(c => {
+      if (c === best || c.moves[0].to !== m.to) return false
+      const v = verify(before, c.after)
+      return v && unclear({ ...c, gains: v.gains }, -0.35)
+    })
+  }
+
+  // A rook leaving its corner, or landing next to the king, may be the first half of castling
+  function maybeCastling({ moves: [m], squares }) {
+    const rights = chess.getCastlingRights(m.color), row = m.color === 'w' ? '1' : '8'
+    if (m.piece !== 'r' || m.to[1] !== row || squares.length > 2) return false
+    return rights.k && m.from === 'h' + row || rights.q && m.from === 'a' + row
   }
 
   // Size, in squares, of the largest connected patch of samples that differ
@@ -518,7 +544,7 @@ export function createDetector({ width, height, corners, debug }) {
     for (const m of legal()) {
       chess.move(m); cands.push({ moves: [m], after: boardOf(chess), blocked: same(m, blocked) }); chess.undo()
     }
-    const r = rank(before, cands, changes, base)
+    const r = rank(before, cands, changes, base, dwell)
     if (!r && !changes.size) return []
     if (blocked && cands[0].blocked) return [] // the undone move is still on the board
     debug?.({ maps: { gw, gh, raw, cSame, cEmpty, visible, kind0, gain }, t, state, moving, dwell, unknown, base, top: cands.slice(0, 3).map(c => c.moves[0].san + ' ' + c.cost.toFixed(2)), tops: cands.slice(0, 2).map(c => { const v = verify(before, c.after); return v && [...v.gains].map(([s, g]) => name(s) + g.toFixed(2)).join(' ') }), best: r && [r.best.moves[0].san, r.best.sum, r.best.worst, r.margin], changes: [...changes].map(([s, x]) => name(s) + 'e?wb'[x.to] + x.gain.toFixed(2) + (x.to === BLACK ? '~' + x.shade.toFixed(2) : '')).join(' ') })
@@ -533,8 +559,9 @@ export function createDetector({ width, height, corners, debug }) {
     }
     const doubt = r && denies(r.best.after)
     // In calm, rivals that contradict what a square shows do not count
-    const wins = r => r.margin >= MIN_MARGIN || dwell >= DWELL_WEAK && r.margin > -0.1 && r.clean >= 0.2 && r.best.worst > 0.15
-    if (r && wins(r) && base > r.best.cost && (!doubt || dwell >= DWELL_DOUBT && !hand)
+    const wins = r => r.margin >= MIN_MARGIN || dwell >= DWELL_WEAK && r.margin > -0.1 && r.clean >= 0.2 && (r.best.worst > 0.15 || dwell >= DWELL_DOUBT)
+    if (r && !r.twins.length && wins(r) && base > r.best.cost
+      && (dwell >= DWELL_DOUBT || !maybeCastling(r.best) && r.best.worst >= MIN_WORST) && (!doubt || dwell >= DWELL_DOUBT && !hand)
       // Something else changed as well: the move may be half done (castling), so give it time
       && !unexplained(r.best, before, changes).some(([s, x]) => x.gain > 0.2 && t - since.get(s) < DWELL_WARN)) {
       const firm = r.margin > 0.15 && r.best.worst > 0.1
@@ -559,7 +586,7 @@ export function createDetector({ width, height, corners, debug }) {
     if (settled && !r && strong.length > placed.length) seen.push(new Map(strong))
     // Back to the accepted position: whatever we saw was passing
     if (dwell >= DWELL_SEEN && seen.length) seen = seen.filter(m => [...m.keys()].some(s => changes.has(s) || !isVisible(s)))
-    if (dwell >= DWELL_MOVE && !hand && r && r.margin >= 0 && r.options.length > 1) {
+    if (dwell >= DWELL_MOVE && !hand && r && r.options.length > 1) {
       const options = r.options.map(c => c.moves[0].san), key = [...options].sort().join()
       if (dwell < DWELL_WARN || warned.has(key)) return []
       warned.add(key)
