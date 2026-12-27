@@ -384,8 +384,9 @@ export function createDetector({ width, height, corners, debug }) {
     past.push({ ref: ref.slice(), empty: empty.slice() })
     if (past.length > 12) past.shift()
   }
-  function adopt(whole) {
+  function adopt(whole, keep) {
     for (let p = 0; p < n; p++) {
+      if (keep?.[p]) continue
       // Con una mano encima, solo aprende lo que encaja con la posición
       if (!whole) {
         const k = kind1[p], same = k === kind0[p] && owner1[p] === owner0[p]
@@ -399,7 +400,7 @@ export function createDetector({ width, height, corners, debug }) {
     seen = []; warned = new Set(); blocked = null; twoKey = ''; pending = false
   }
 
-  function accept(moves, t, whole) {
+  function accept(moves, t, whole, keep) {
     const events = []
     for (const m of moves) {
       remember()
@@ -408,7 +409,7 @@ export function createDetector({ width, height, corners, debug }) {
       events.push({ type: 'move', san: mv.san, from: mv.from, to: mv.to, fen: chess.fen(), t })
     }
     render(boardOf(chess), kind1, owner1)
-    adopt(whole)
+    adopt(whole, keep)
     return events
   }
 
@@ -431,13 +432,14 @@ export function createDetector({ width, height, corners, debug }) {
     }
     if (!good.length) return null
     const rival = cands.find(c => c !== good[0])
-    return { best: good[0], margin: rival ? rival.cost - good[0].cost : 1, options: good.filter(c => c.cost - good[0].cost < MIN_MARGIN) }
+    const other = good[1]
+    return { best: good[0], clean: other ? other.cost - good[0].cost : 1, margin: rival ? rival.cost - good[0].cost : 1, options: good.filter(c => c.cost - good[0].cost < MIN_MARGIN) }
   }
 
-  // Size, in squares, of the largest patch that looks like neither board nor pieces: a hand
+  // Size, in squares, of the largest connected patch of samples that differ
   const blob = new Uint8Array(n), stack = new Int32Array(n)
-  function largestBlob() {
-    for (let p = 0; p < n; p++) blob[p] = squareOf[p] >= 0 && Math.min(cSame[p], cEmpty[p], cWhite[p], cBlack[p]) > 0.6 ? 1 : 0
+  function largestBlob(differs) {
+    for (let p = 0; p < n; p++) blob[p] = squareOf[p] >= 0 && differs(p) ? 1 : 0
     let best = 0
     for (let q = 0; q < n; q++) {
       if (!blob[q]) continue
@@ -469,7 +471,9 @@ export function createDetector({ width, height, corners, debug }) {
       blocked.known ??= new Set(changes.keys())
       if (!v || v.sum < MIN_SUM / 2 || strong.some(s => !blocked.known.has(s) && !v.squares.includes(s))) blocked = null
     }
-    const unknown = largestBlob()
+    // A hand looks like neither board nor pieces, or covers more than any move can
+    const unknown = largestBlob(p => Math.min(cSame[p], cEmpty[p], cWhite[p], cBlack[p]) > 0.6)
+    const hand = unknown > 1 || largestBlob(p => cSame[p] > 0.4) > 2.5
     const base = cost(before)
     // Casillas con diferencias, aunque no se sepa qué hay en ellas
     const touched = new Float32Array(64)
@@ -497,12 +501,20 @@ export function createDetector({ width, height, corners, debug }) {
     if (!r && !changes.size) return []
     if (blocked && cands[0].blocked) return [] // the undone move is still on the board
     debug?.({ maps: { gw, gh, raw, cSame, cEmpty, visible, kind0, gain }, t, state, moving, dwell, unknown, base, top: cands.slice(0, 3).map(c => c.moves[0].san + ' ' + c.cost.toFixed(2)), tops: cands.slice(0, 2).map(c => { const v = verify(before, c.after); return v && [...v.gains].map(([s, g]) => name(s) + g.toFixed(2)).join(' ') }), best: r && [r.best.moves[0].san, r.best.sum, r.best.worst, r.margin], changes: [...changes].map(([s, x]) => name(s) + 'e?wb'[x.to] + x.gain.toFixed(2) + (x.to === BLACK ? '~' + x.shade.toFixed(2) : '')).join(' ') })
-    const hand = unknown > 1
     // Con movimiento en otra parte hace falta una ventaja mucho mayor
     const clear = r => r.best.sum > 0.7 && r.margin > 0.2 && r.best.worst > 0.3 && quietFor(r.best.squares, t)
+    // Samples of other squares that seem to have changed too: maybe the next move, so do not absorb them
+    const leftover = ({ best }) => {
+      const keep = new Uint8Array(n)
+      for (const s of changes.keys()) if (!best.squares.includes(s)) for (const p of shape('p', s).outer) keep[p] = 1
+      for (const s of best.squares) for (const p of shape((best.after[s] ?? before[s]).type, s).outer) keep[p] = 0
+      return keep
+    }
     const doubt = r && denies(r.best.after)
-    if (r && r.margin >= MIN_MARGIN && base > r.best.cost && (!doubt || dwell >= DWELL_DOUBT && !hand)) {
-      if (dwell >= DWELL_MOVE && !hand) return accept(r.best.moves, t, true)
+    // In calm, rivals that contradict what a square shows do not count
+    const wins = r => r.margin >= MIN_MARGIN || dwell >= DWELL_SEEN && r.margin > 0 && r.clean >= 0.2 && r.best.worst > 0.25
+    if (r && wins(r) && base > r.best.cost && (!doubt || dwell >= DWELL_DOUBT && !hand)) {
+      if (dwell >= DWELL_MOVE && !hand) return accept(r.best.moves, t, true, leftover(r))
       if (dwell < DWELL_MOVE && clear(r)) return accept(r.best.moves, t, false)
     }
     const strong = [...changes].filter(([, x]) => x.gain > 0.3)
@@ -514,11 +526,11 @@ export function createDetector({ width, height, corners, debug }) {
       if (key !== twoKey && (dwell >= DWELL_MOVE ? !hand : quietFor(strong.map(([s]) => s), t))) {
         twoKey = key
         const two = rankTwo(before, changes, base)
-        if (two && two.margin >= MIN_MARGIN && (dwell >= DWELL_MOVE || clear(two))) return accept(two.best.moves, t, dwell >= DWELL_MOVE)
+        if (two && two.margin >= MIN_MARGIN && (dwell >= DWELL_MOVE || clear(two))) return accept(two.best.moves, t, dwell >= DWELL_MOVE, leftover(two))
       }
     }
     // Piezas ya posadas que ninguna jugada explica todavía
-    const settled = t - strongSince >= DWELL_SEEN && placed.length && quietFor(strong.map(([s]) => s), t)
+    const settled = !hand && t - strongSince >= DWELL_SEEN && placed.length && quietFor(strong.map(([s]) => s), t)
     // Something left a square and something landed: a resting hand rarely looks like that
     if (settled && !r && strong.length > placed.length) seen.push(new Map(strong))
     // Back to the accepted position: whatever we saw was passing
