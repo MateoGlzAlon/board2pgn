@@ -279,7 +279,7 @@ export function createDetector({ width, height, corners, debug }) {
   const history = []
   let state = null, stableSince = 0, lastEval = -Infinity
   let strongKey = '', strongSince = 0
-  let calibrated = false, twoKey = ''
+  let calibrated = false, firstT = 0, twoKey = ''
   let pending = false // tras play(): el próximo tablero estable es la referencia
   let blocked = null // jugada deshecha que no se repite hasta que cambie el tablero
   let seen = [], warned = new Set()
@@ -363,11 +363,18 @@ export function createDetector({ width, height, corners, debug }) {
     // Casillas con diferencias, aunque no se sepa qué hay en ellas
     const touched = new Float32Array(64)
     for (let p = 0; p < n; p++) if (squareOf[p] >= 0) touched[squareOf[p]] += cSame[p] / area
-    if (Math.max(...touched) < 0.08) {
+    const worst = Math.max(...touched)
+    // El primer fotograma suele venir borroso: se repite la referencia durante el arranque
+    if (!calibrated && !history.length && !changes.size && dwell >= DWELL_MOVE && worst < 0.3) {
+      calibrated = t - firstT > 1000
+      if (!calibrated) calibrate()
+      return []
+    }
+    if (worst < 0.08) {
       // Tablero en calma y sin cambios: refresca la referencia (luz, primer fotograma borroso)
       if (dwell >= DWELL_SEEN && !changes.size && !blocked) {
-        if (history.length || calibrated) adopt(true)
-        else { calibrated = true; calibrate() }
+        render(before, kind1, owner1)
+        adopt(true)
       }
       return []
     }
@@ -445,7 +452,7 @@ export function createDetector({ width, height, corners, debug }) {
       } else for (let i = 0; i < 3; i++) cur[o + i] += (raw[o + i] - cur[o + i]) * 0.4 // media mientras está quieto
       if (squareOf[p] >= 0 && t - changed[p] < SETTLE) moving++
     }
-    if (!model) calibrate()
+    if (!model) { calibrate(); firstT = t }
     const now = moving / area < MAX_MOTION ? 'stable' : 'moving'
     if (now !== state) { state = now; stableSince = t; events.push({ type: 'state', state, t }) }
     if (pending) {
