@@ -125,7 +125,9 @@ export function createDetector({ width, height, corners, debug }) {
     const b0 = Math.exp(b[o]) - 24, b1 = Math.exp(b[o + 1]) - 24, b2 = Math.exp(b[o + 2]) - 24
     const f = Math.max(0, (a0 * b0 + a1 * b1 + a2 * b2) / (b0 * b0 + b1 * b1 + b2 * b2 + 1))
     const c = Math.log((a0 + 24) / (f * b0 + 24)) ** 2 + Math.log((a1 + 24) / (f * b1 + 24)) ** 2 + Math.log((a2 + 24) / (f * b2 + 24)) ** 2
-    return 1 - Math.exp(-Math.max(0, c / 0.012 + relief / RELIEF + (m < 0 ? m * m / dark : m * m / 0.15) - 1) / 2)
+    // En lo oscuro el códec de vídeo desvía el color varios niveles
+    const noise = 0.012 + 36 / (Math.min(a0, a1, a2) + 24) ** 2
+    return 1 - Math.exp(-Math.max(0, c / noise + relief / RELIEF + (m < 0 ? m * m / dark : m * m / 0.15) - 1) / 2)
   }
 
   const gain = [0, 0, 0]
@@ -270,7 +272,7 @@ export function createDetector({ width, height, corners, debug }) {
       const c = squareCosts(s, (after[s] ?? before[s]).type)
       if (c.seen < 0.2) { hidden++; continue } // tapada: ni a favor ni en contra
       const g = c.same - c.by[b]
-      gains.set(s, g); sum += g; worst = Math.min(worst, g)
+      gains.set(s, g); sum += g; worst = Math.min(worst, g < 0 ? g * c.seen : g) // medio tapada: pesa menos en contra
     }
     return hidden * 2 > squares.length ? null : { sum, worst, squares, gains }
   }
@@ -279,7 +281,7 @@ export function createDetector({ width, height, corners, debug }) {
   const history = []
   let state = null, stableSince = 0, lastEval = -Infinity
   let strongKey = '', strongSince = 0
-  let calibrated = false, firstT = 0, twoKey = ''
+  let firstT = 0, twoKey = ''
   let pending = false // tras play(): el próximo tablero estable es la referencia
   let blocked = null // jugada deshecha que no se repite hasta que cambie el tablero
   let seen = [], warned = new Set()
@@ -365,9 +367,8 @@ export function createDetector({ width, height, corners, debug }) {
     for (let p = 0; p < n; p++) if (squareOf[p] >= 0) touched[squareOf[p]] += cSame[p] / area
     const worst = Math.max(...touched)
     // El primer fotograma suele venir borroso: se repite la referencia durante el arranque
-    if (!calibrated && !history.length && !changes.size && dwell >= DWELL_MOVE && worst < 0.3) {
-      calibrated = t - firstT > 1000
-      if (!calibrated) calibrate()
+    if (t - firstT < 1000) {
+      if (dwell >= DWELL_MOVE) calibrate()
       return []
     }
     if (worst < 0.08) {
