@@ -7,7 +7,9 @@ import { join } from 'node:path'
 import { Chess } from 'chess.js'
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
+import { boardProjection } from '../src/corners.js'
 
+const CORNERS = [[120, 60], [520, 60], [600, 440], [40, 440]]
 const out = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'digichess-'))
 const clip = join(out, 'clip.webm')
 // Brightness rises with time (20 per second), which proves each frame belongs to its timestamp.
@@ -22,11 +24,24 @@ execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=s=64
 const whole = readFileSync(damaged)
 writeFileSync(damaged, whole.subarray(0, whole.length * 0.4))
 
+// A still board in the initial position, with grey round pieces.
+const board = join(out, 'board.webm')
+{
+  const at = boardProjection(CORNERS), px = Buffer.alloc(640 * 480, 110), n = 1600
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const u = i / n * 8, v = j / n * 8, row = Math.floor(v)
+    const piece = (row < 2 || row > 5) && Math.hypot(u % 1 - 0.5, v % 1 - 0.5) < 0.33
+    const [x, y] = at(u / 8, v / 8).map(Math.floor)
+    px[y * 640 + x] = piece ? (row < 2 ? 35 : 215) : (Math.floor(u) + row) % 2 ? 80 : 190
+  }
+  writeFileSync(join(out, 'board.pgm'), Buffer.concat([Buffer.from('P5 640 480 255\n'), px]))
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-loop', '1', '-framerate', '10', '-t', '1', '-i', join(out, 'board.pgm'), '-c:v', 'libvpx', '-b:v', '4M', '-pix_fmt', 'yuv420p', board])
+}
+
 const server = await createServer({ mode: 'fake', logLevel: 'error', server: { port: 0 } })
 await server.listen()
 const url = server.resolvedUrls.local[0]
 const browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] })
-const CORNERS = [[120, 60], [520, 60], [600, 440], [40, 440]]
 const errors = []
 
 async function open(size, path = '') {
@@ -35,7 +50,7 @@ async function open(size, path = '') {
   page.setDefaultTimeout(20000)
   page.on('pageerror', e => errors.push(e.message))
   page.on('dialog', d => d.accept())
-  page.on('worker', () => { page.workersStarted = (page.workersStarted ?? 0) + 1 })
+  page.on('worker', w => { if (w.url().includes('detector-worker')) page.workersStarted = (page.workersStarted ?? 0) + 1 })
   await page.goto(url + path)
   return page
 }
@@ -137,6 +152,36 @@ async function wholeGame(name, size) {
   assert.equal(await track.evaluate(t => t.readyState), 'ended', 'the camera turns off on leaving')
   await page.waitForTimeout(100)
   assert.equal(page.workers().length, 0, 'the detector stops on leaving')
+  await page.context().close()
+}
+
+async function fitCorners() {
+  const page = await open({ width: 390, height: 844 })
+  await page.setInputFiles('#video-file', board)
+  await page.locator('[data-screen=calibrate]').waitFor()
+  const box = await page.locator('#overlay').boundingBox()
+  const tapAll = async points => { for (const [x, y] of points) await page.touchscreen.tap(box.x + x * box.width / 640, box.y + y * box.height / 480) }
+  const marks = () => page.locator('.corner').evaluateAll(gs => gs.map(g => g.getAttribute('transform').match(/[-\d.]+/g).slice(0, 2).map(Number)))
+  const off = (a, b) => Math.max(...a.map((p, i) => Math.hypot(p[0] - b[i][0], p[1] - b[i][1])))
+  const rough = CORNERS.map(([x, y], i) => [x + [9, -8, 7, -9][i], y + [8, 9, -8, -7][i]])
+
+  await tapAll(rough)
+  await page.locator('#start:enabled').waitFor()
+  assert.ok(off(await marks(), CORNERS) < 3, `the corners snap to the grid: ${off(await marks(), CORNERS)}`)
+  assert.equal(await page.locator('#flipped').count(), 0)
+  await page.locator('.corner').first().focus()
+  await page.keyboard.press('Shift+ArrowRight')
+  await page.waitForTimeout(500)
+  assert.ok(off(await marks(), CORNERS) > 15, 'a change by hand is not fitted again')
+
+  await page.click('#clear-corners')
+  await tapAll([...rough.slice(2), ...rough.slice(0, 2)])
+  await page.locator('#flipped').waitFor()
+  await shot(page, 'phone-7-turned')
+  await noOverflow(page)
+  await page.click('#turn-corners')
+  assert.ok(off(await marks(), CORNERS) < 3, 'turning the corners puts them in order')
+  assert.equal(await page.locator('#flipped').count(), 0)
   await page.context().close()
 }
 
@@ -242,6 +287,7 @@ try {
     wholeGame('desktop', { width: 1440, height: 900 }),
     cornersFromUrl(),
     touchDrag(),
+    fitCorners(),
     badFiles(),
     busyCamera(),
     doubleClick(),

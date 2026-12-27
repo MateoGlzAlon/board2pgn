@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { analyze, closeSource, openCamera, openFile } from './capture.js'
+import { analyze, closeSource, openCamera, openFile, refine } from './capture.js'
 import Game from './Game.jsx'
 import { chessAt, loadGame, newGame, saveGame } from './game.js'
 import { cornersFromUrl, validCorners } from './corners.js'
@@ -16,6 +16,8 @@ export default function App() {
   const [source, setSource] = useState(null) // camera | file
   const [size, setSize] = useState(null)
   const [corners, setCorners] = useState([])
+  const [refining, setRefining] = useState(false)
+  const [flipped, setFlipped] = useState(null) // degrees the marked board is turned, or null if unknown
   const [game, setGame] = useState(loadGame)
   const [status, setStatus] = useState({ state: 'saved', text: '' })
   const [notice, setNotice] = useState(null) // unresolved ambiguous or illegal event
@@ -28,11 +30,12 @@ export default function App() {
   const progress = useRef(null)
   const detector = useRef(null)
   const task = useRef(null) // AbortController of the opening or analysis in progress
+  const fitting = useRef(null) // AbortController of the corner fit in progress
   const wait = useRef({ paused: false, notice: null }) // read by the loop without going through render
 
   useEffect(() => {
     const el = video.current
-    return () => { task.current?.abort(); closeSource(el) }
+    return () => { task.current?.abort(); fitting.current?.abort(); closeSource(el) }
   }, [])
 
   useEffect(() => {
@@ -59,6 +62,7 @@ export default function App() {
 
   function goHome(message = '') {
     task.current?.abort()
+    fitting.current?.abort()
     closeSource(video.current)
     detector.current = null
     changeNotice(null)
@@ -76,7 +80,7 @@ export default function App() {
     const initial = fromUrl ?? (reuse ? game.corners : [])
     setSource(kind)
     setSize(next)
-    setCorners(initial)
+    resetCorners(initial)
     if (fromUrl) start(kind, initial)
     else setScreen('calibrate')
   }
@@ -114,6 +118,39 @@ export default function App() {
     } catch {
       if (!signal.aborted) goHome('This browser cannot read that video. Try Chrome or Safari, or convert it to MP4 (H.264).')
     }
+  }
+
+  // ---- corners
+
+  // A change by hand always wins over a fit still in progress.
+  function changeCorners(value) {
+    fitting.current?.abort()
+    setRefining(false)
+    setCorners(value)
+  }
+
+  function resetCorners(value) {
+    changeCorners(value)
+    setFlipped(null)
+  }
+
+  // Only the initial position can be fitted: the first frame of a video, or the camera before the first move.
+  async function fitCorners(marked) {
+    if (!validCorners(marked) || (source === 'file' ? video.current.currentTime > 0 : game.moves.length > 0)) return
+    const { signal } = fitting.current = new AbortController()
+    setRefining(true)
+    try {
+      const fit = await refine(video.current, marked, signal)
+      if (signal.aborted) return
+      setCorners(fit.corners)
+      setFlipped(fit.flipped)
+    } catch (e) { console.error(e) } // the marked corners still work
+    if (!signal.aborted) setRefining(false)
+  }
+
+  function turnCorners() {
+    changeCorners(corners.map((_, i) => corners[(i + flipped / 90) % 4]))
+    setFlipped(0)
   }
 
   // ---- analysis
@@ -177,7 +214,7 @@ export default function App() {
     const { videoWidth, videoHeight } = video.current
     if (source !== 'camera' || !videoWidth || (videoWidth === size[0] && videoHeight === size[1])) return
     setSize([videoWidth, videoHeight])
-    setCorners([])
+    resetCorners([])
     calibrate()
     setError('The picture rotated. Mark the corners again; your game is still saved.')
   }
@@ -222,12 +259,20 @@ export default function App() {
         <div id="work">
           {/* The video stays mounted on every screen: it is the source of the analysis. */}
           <div id="source">
-            {screen === 'calibrate' && <CalibrationHelp corners={corners} {...cameras} source={source} onCamera={chooseCamera} />}
+            {screen === 'calibrate' && <CalibrationHelp corners={corners} refining={refining} {...cameras} source={source} onCamera={chooseCamera} />}
             <div id="stage" style={size && { '--ratio': size[0] / size[1] }}>
               <video id="video" ref={video} muted playsInline preload="auto" onResize={onVideoResize} />
-              {size && screen !== 'home' && <Overlay size={size} corners={corners} editing={screen === 'calibrate'} onChange={setCorners} />}
+              {size && screen !== 'home' && <Overlay size={size} corners={corners} editing={screen === 'calibrate'} onChange={changeCorners} onComplete={fitCorners} />}
             </div>
-            {screen === 'calibrate' && <CalibrationActions size={size} corners={corners} setCorners={setCorners} onStart={() => start(source, corners)} />}
+            {screen === 'calibrate' && flipped > 0 && (
+              <div id="flipped" className="warning" role="alert">
+                <p>The board looks turned: White does not seem to be on ranks 1 and 2.</p>
+                <button id="turn-corners" onClick={turnCorners}>Turn the corners</button>
+              </div>
+            )}
+            {screen === 'calibrate' && (
+              <CalibrationActions size={size} corners={corners} setCorners={resetCorners} refining={refining} onStart={() => start(source, corners)} />
+            )}
             {screen === 'game' && source && (
               <>
                 {source === 'file' && <progress id="progress" ref={progress} max="1" aria-label="Video analyzed" />}
@@ -278,13 +323,14 @@ function Home({ moves, onCamera, onFile, onOpen, onDelete }) {
   )
 }
 
-function CalibrationHelp({ corners, cameras, cameraId, source, onCamera }) {
+function CalibrationHelp({ corners, refining, cameras, cameraId, source, onCamera }) {
   const n = corners.length
   return (
     <>
       <h2>Mark the corners of the board</h2>
       <p id="corner-prompt" role="status">
         {n < 4 ? `Tap the outer corner of ${CORNER_NAMES[n]} (${n + 1} of 4).`
+          : refining ? 'Fitting the grid to the board…'
           : validCorners(corners) ? 'Check that the grid lines up with the squares and that White is on ranks 1 and 2. Drag the corners to adjust it.'
           : 'The corners are crossed or reversed. The order is a8, h8, h1, a1.'}
       </p>
@@ -299,7 +345,7 @@ function CalibrationHelp({ corners, cameras, cameraId, source, onCamera }) {
   )
 }
 
-function CalibrationActions({ size: [w, h], corners, setCorners, onStart }) {
+function CalibrationActions({ size: [w, h], corners, setCorners, refining, onStart }) {
   const placeAll = () => {
     const r = Math.min(w, h) * 0.35
     flushSync(() => setCorners([[-r, -r], [r, -r], [r, r], [-r, r]].map(([x, y]) => [w / 2 + x, h / 2 + y])))
@@ -307,7 +353,7 @@ function CalibrationActions({ size: [w, h], corners, setCorners, onStart }) {
   }
   return (
     <div className="row">
-      <button id="start" className="primary" disabled={!validCorners(corners)} onClick={onStart}>Start</button>
+      <button id="start" className="primary" disabled={refining || !validCorners(corners)} onClick={onStart}>Start</button>
       {corners.length < 4 && <button id="place-corners" onClick={placeAll}>Place all four</button>}
       <button id="clear-corners" disabled={!corners.length} onClick={() => setCorners([])}>Clear corners</button>
     </div>

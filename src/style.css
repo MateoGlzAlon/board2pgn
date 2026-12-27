@@ -34,8 +34,9 @@ main:focus, #game:focus { outline: none; }
 .file label { position: relative; display: flex; align-items: center; }
 
 #error, #notice { padding: 12px 14px; border-radius: 8px; background: #fbe6e2; border: 1px solid #e0a79f; }
-#notice[data-type=ambiguous] { background: #fdf2cf; border-color: #dfc46d; }
-#notice p { margin-bottom: 8px; }
+#notice[data-type=ambiguous], .warning { background: #fdf2cf; border-color: #dfc46d; }
+.warning { padding: 12px 14px; margin-bottom: 12px; border: 1px solid #dfc46d; border-radius: 8px; }
+#notice p, .warning p { margin-bottom: 8px; }
 .card { padding: 16px; margin-bottom: 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
 
 [data-screen=home] #work, [data-source=none] #source { display: none; }

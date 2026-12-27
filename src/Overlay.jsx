@@ -4,7 +4,7 @@ import { boardProjection, validCorners } from './corners.js'
 export const CORNER_NAMES = ['a8', 'h8', 'h1', 'a1']
 const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
 
-export default function Overlay({ size: [w, h], corners, editing, onChange }) {
+export default function Overlay({ size: [w, h], corners, editing, onChange, onComplete }) {
   const svg = useRef(null)
   const drag = useRef(null)
   const onCorner = useRef(false) // the press started on a corner: do not add another
@@ -20,11 +20,8 @@ export default function Overlay({ size: [w, h], corners, editing, onChange }) {
     const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.current.getScreenCTM().inverse())
     return [p.x, p.y]
   }
-  const place = (i, x, y) => onChange(prev => {
-    const next = [...prev]
-    next[i] = [Math.min(Math.max(x, 0), w), Math.min(Math.max(y, 0), h)]
-    return next
-  })
+  const inside = (x, y) => [Math.min(Math.max(x, 0), w), Math.min(Math.max(y, 0), h)]
+  const place = (i, x, y) => onChange(prev => prev.with(i, inside(x, y)))
 
   const events = editing && {
     onPointerDown(e) {
@@ -45,7 +42,10 @@ export default function Overlay({ size: [w, h], corners, editing, onChange }) {
     onPointerUp() { drag.current = null },
     onPointerCancel() { drag.current = null },
     onClick(e) {
-      if (!onCorner.current && corners.length < 4) place(corners.length, ...point(e))
+      if (onCorner.current || corners.length === 4) return
+      const next = [...corners, inside(...point(e))]
+      onChange(next)
+      if (next.length === 4) onComplete(next)
     },
   }
 

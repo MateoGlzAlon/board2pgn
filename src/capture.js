@@ -67,24 +67,55 @@ export async function openFile(video, file) {
   await seek(video, 0)
 }
 
+// Reads the current picture at the size the detector works with, and converts corners between both sizes.
+function frameReader(video) {
+  const w = video.videoWidth, h = video.videoHeight
+  const canvas = document.createElement('canvas')
+  const width = canvas.width = Math.min(FRAME_WIDTH, w)
+  const height = canvas.height = Math.round(h * width / w)
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  ctx.imageSmoothingQuality = 'high'
+  return {
+    width,
+    height,
+    toFrame: ([x, y]) => [x * width / w, y * height / h],
+    toVideo: ([x, y]) => [x * w / width, y * h / height],
+    grab() {
+      ctx.drawImage(video, 0, 0, width, height)
+      return ctx.getImageData(0, 0, width, height).data.buffer
+    },
+  }
+}
+
+// Fits the corners to the grid in the current picture, which must show the initial position.
+// Resolves to { corners, flipped }: the same corners if there is no clear fit; flipped as in refineCorners.
+export function refine(video, corners, signal) {
+  const { width, height, toFrame, toVideo, grab } = frameReader(video)
+  const worker = new Worker(new URL('./refine-worker.js', import.meta.url), { type: 'module' })
+  signal.addEventListener('abort', () => worker.terminate())
+  return new Promise((resolve, reject) => {
+    worker.onmessage = ({ data }) => {
+      worker.terminate()
+      resolve({ corners: data.confident ? data.corners.map(toVideo) : corners, flipped: data.flipped })
+    }
+    worker.onerror = e => { worker.terminate(); reject(new Error(e.message)) }
+    const rgba = grab()
+    worker.postMessage({ rgba, width, height, corners: corners.map(toFrame) }, [rgba])
+  })
+}
+
 // Returns { play, undo, done }. `done` settles when the video ends or `signal` aborts.
 // onReply receives { events, moves? } for each analyzed frame and each fix, in order.
 export function analyze({ video, corners, moves, signal, isWaiting, onReply, onProgress }) {
-  const w = video.videoWidth, h = video.videoHeight
-  const canvas = document.createElement('canvas')
-  canvas.width = Math.min(FRAME_WIDTH, w)
-  canvas.height = Math.round(h * canvas.width / w)
-  const ctx = canvas.getContext('2d', { willReadFrequently: true })
-  ctx.imageSmoothingQuality = 'high'
-
+  const { width, height, toFrame, grab } = frameReader(video)
   const worker = new Worker(new URL('./detector-worker.js', import.meta.url), { type: 'module' })
   signal.addEventListener('abort', () => worker.terminate())
   worker.postMessage({
     type: 'init',
     options: {
-      width: canvas.width,
-      height: canvas.height,
-      corners: corners.map(([x, y]) => [x * canvas.width / w, y * canvas.height / h]),
+      width,
+      height,
+      corners: corners.map(toFrame),
     },
     moves: moves.map(m => m.san),
   })
@@ -99,8 +130,7 @@ export function analyze({ video, corners, moves, signal, isWaiting, onReply, onP
     worker.postMessage(frame, [frame.rgba])
   }
   const capture = t => {
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
-    queue.push({ type: 'push', rgba: ctx.getImageData(0, 0, canvas.width, canvas.height).data.buffer, t: t * 1000 })
+    queue.push({ type: 'push', rgba: grab(), t: t * 1000 })
     pump()
   }
   const failed = new Promise((_, reject) => {
