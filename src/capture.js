@@ -13,10 +13,11 @@ const once = (target, ok) => new Promise((resolve, reject) => {
   for (const type of [ok, 'error', 'abort']) target.addEventListener(type, done)
 })
 
-function seek(video, t) {
+async function seek(video, t) {
+  if (video.error) throw new Error('video') // it already failed: no event will come
   const seeked = once(video, 'seeked')
   video.currentTime = t
-  return seeked
+  await seeked
 }
 
 // Time of the next displayed frame, or null if none arrives.
@@ -60,6 +61,7 @@ export async function openFile(video, file) {
   video.src = URL.createObjectURL(file)
   video.play().then(() => video.pause(), () => {}) // Safari on iPhone loads no picture without play()
   await ready
+  if (!video.videoWidth) throw new Error('no picture') // audio only
   video.pause()
   if (!Number.isFinite(video.duration)) await seek(video, 1e9) // webm recordings without a duration
   await seek(video, 0)
@@ -169,11 +171,19 @@ export function analyze({ video, corners, moves, signal, isWaiting, onReply, onP
     await drained()
   }
 
+  // A damaged video: finish the frames already taken, so their moves are kept, and say where it broke.
+  const damaged = async e => {
+    if (!video.error) throw e
+    const time = video.currentTime
+    await drained()
+    throw Object.assign(new Error('damaged video'), { damagedAt: time })
+  }
+
   const awake = keepAwake(video, signal)
   return {
-    play: san => worker.postMessage({ type: 'play', san }),
+    play: (san, ply) => worker.postMessage({ type: 'play', san, ply }),
     undo: () => worker.postMessage({ type: 'undo' }),
-    done: Promise.race([video.srcObject ? camera() : file(), failed]).finally(awake),
+    done: Promise.race([video.srcObject ? camera() : file().catch(damaged), failed]).finally(awake),
   }
 }
 

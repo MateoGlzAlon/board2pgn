@@ -28,6 +28,7 @@ button, .file label { cursor: pointer; font-weight: 600; }
 button:disabled, select:disabled { opacity: .45; cursor: default; }
 @media (hover: hover) { button:enabled:hover, .file label:hover { filter: brightness(.94); } }
 :focus-visible, .file input:focus-visible + label { outline: 3px solid #2f7fd8; outline-offset: 2px; }
+main:focus, #game:focus { outline: none; }
 .file { position: relative; }
 .file input { position: absolute; inset: 0; width: 100%; opacity: 0; }
 .file label { position: relative; display: flex; align-items: center; }

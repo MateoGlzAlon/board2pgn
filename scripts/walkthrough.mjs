@@ -1,7 +1,7 @@
 // Walks through the app in Chromium with the fake detector: npm run test:app [screenshot folder]
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Chess } from 'chess.js'
@@ -13,6 +13,14 @@ const clip = join(out, 'clip.webm')
 // Brightness rises with time (20 per second), which proves each frame belongs to its timestamp.
 execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=black:s=640x480:r=30:d=8',
   '-vf', "geq=lum='16+20*T':cb=128:cr=128", '-c:v', 'libvpx', '-b:v', '1M', clip])
+
+const audio = join(out, 'audio.webm')
+execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=d=2', '-c:a', 'libopus', audio])
+// Cut at 40%, with the index first so that the browser still opens it.
+const damaged = join(out, 'damaged.mp4')
+execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=s=640x480:r=30:d=8', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', damaged])
+const whole = readFileSync(damaged)
+writeFileSync(damaged, whole.subarray(0, whole.length * 0.4))
 
 const server = await createServer({ mode: 'fake', logLevel: 'error', server: { port: 0 } })
 await server.listen()
@@ -132,6 +140,69 @@ async function wholeGame(name, size) {
   await page.context().close()
 }
 
+async function badFiles() {
+  const page = await open({ width: 1280, height: 800 }, '?corners=' + CORNERS.flat())
+  await page.setInputFiles('#video-file', audio)
+  await page.locator('#error', { hasText: 'cannot read' }).waitFor()
+  await page.setInputFiles('#video-file', damaged)
+  await page.locator('#error', { hasText: 'The video is damaged at 0:0' }).waitFor()
+  await page.locator('#status[data-state=error]').waitFor()
+  assert.deepEqual(await sans(page), ['e4', 'e5'], 'the moves before the damage are kept')
+  await page.click('#undo')
+  await waitMoves(page, ['e4'])
+  await page.context().close()
+}
+
+async function busyCamera() {
+  const page = await open({ width: 1280, height: 800 })
+  await page.evaluate(() => { navigator.mediaDevices.getUserMedia = async () => { throw new DOMException('', 'NotReadableError') } })
+  await page.click('#use-camera')
+  await page.locator('#error', { hasText: 'The camera is busy' }).waitFor()
+  await page.context().close()
+}
+
+// With kings ready to castle on both sides, O-O is legal again right after O-O.
+async function doubleClick() {
+  const page = await open({ width: 1280, height: 800 }, '?corners=' + CORNERS.flat())
+  const chess = new Chess()
+  const moves = 'e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d3 d6'.split(' ').map(san => { const { from, to } = chess.move(san); return { san, from, to } })
+  await page.evaluate(moves => { localStorage.digichess = JSON.stringify({ moves, white: '', black: '', result: '*', date: '2026-12-28' }) }, moves)
+  await page.reload()
+  await page.click('#use-camera')
+  await page.click('#pause')
+  await page.selectOption('#manual-move', 'O-O')
+  await page.evaluate(() => { const add = document.querySelector('#add-move'); add.click(); add.click() })
+  await page.locator('#moves [data-san=O-O]').first().waitFor()
+  await page.waitForTimeout(300)
+  assert.equal((await sans(page)).length, 11, 'a double click adds one move')
+  await page.context().close()
+}
+
+async function keyboardFocus() {
+  const page = await open({ width: 1280, height: 800 })
+  const focused = () => page.evaluate(() => document.activeElement.id || document.activeElement.tagName)
+  await page.focus('#video-file')
+  await page.setInputFiles('#video-file', clip)
+  await page.locator('[data-screen=calibrate]').waitFor()
+  assert.equal(await focused(), 'MAIN', 'focus after opening a video')
+  await page.focus('#place-corners')
+  await page.keyboard.press('Enter')
+  await page.focus('#start')
+  await page.keyboard.press('Enter')
+  await page.locator('[data-screen=game]').waitFor()
+  assert.equal(await focused(), 'MAIN', 'focus after Start')
+  await page.locator('#moves [data-san=e4]').waitFor()
+  await page.click('#pause')
+  for (let n = (await sans(page)).length; n > 0; n--) {
+    await page.focus('#undo')
+    await page.keyboard.press('Enter')
+    await page.waitForFunction(n => document.querySelectorAll('#moves button').length === n, n - 1)
+  }
+  await page.waitForTimeout(100)
+  assert.equal(await focused(), 'game', 'focus after undoing the only move')
+  await page.context().close()
+}
+
 // Finger drag on a short screen: the page could scroll and drop the corner.
 async function touchDrag() {
   const page = await open({ width: 390, height: 500 })
@@ -158,6 +229,7 @@ async function cornersFromUrl() {
   const page = await open({ width: 390, height: 844 }, '?corners=' + CORNERS.flat())
   await page.setInputFiles('#video-file', clip)
   await page.locator('[data-screen=game]').waitFor()
+  await page.waitForFunction(() => document.querySelector('#progress').value > 0)
   assert.deepEqual(await page.workers()[0].evaluate(() => globalThis.fakeLog.corners), CORNERS)
   await page.click('#go-home')
   await page.setInputFiles('#video-file', { name: 'x.mp4', mimeType: 'video/mp4', buffer: Buffer.from('nothing') })
@@ -170,6 +242,10 @@ try {
     wholeGame('desktop', { width: 1440, height: 900 }),
     cornersFromUrl(),
     touchDrag(),
+    badFiles(),
+    busyCamera(),
+    doubleClick(),
+    keyboardFocus(),
   ])
   assert.deepEqual(errors, [])
 } finally {

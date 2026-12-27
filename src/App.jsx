@@ -5,8 +5,11 @@ import Game from './Game.jsx'
 import { chessAt, loadGame, newGame, saveGame } from './game.js'
 import { cornersFromUrl, validCorners } from './corners.js'
 import Overlay, { CORNER_NAMES } from './Overlay.jsx'
+import { useKeepFocus } from './useKeepFocus.js'
 
 const same = (a, b) => JSON.stringify([a?.type, a?.options, a?.squares]) === JSON.stringify([b?.type, b?.options, b?.squares])
+
+const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 
 export default function App() {
   const [screen, setScreen] = useState('home') // home | calibrate | game
@@ -20,6 +23,7 @@ export default function App() {
   const [error, setError] = useState('')
   const [cameras, setCameras] = useState({ cameras: [], cameraId: '' })
 
+  const main = useRef(null)
   const video = useRef(null)
   const progress = useRef(null)
   const detector = useRef(null)
@@ -38,6 +42,7 @@ export default function App() {
   }, [game])
 
   useEffect(() => { scrollTo(0, 0) }, [screen])
+  useKeepFocus(main)
 
   const newTask = () => {
     task.current?.abort()
@@ -93,6 +98,7 @@ export default function App() {
       if (signal.aborted) return
       goHome(e.name === 'NotAllowedError' ? 'Camera access is blocked. Allow it in the browser settings and try again.'
         : e.name === 'NotFoundError' ? 'No camera found.'
+        : e.name === 'NotReadableError' ? 'The camera is busy. Close any other app that is using it and try again.'
         : `Cannot open the camera (${e.name}).`)
     }
   }
@@ -126,7 +132,8 @@ export default function App() {
       if (signal.aborted) return
       console.error(e)
       setStatus({ state: 'error', text: 'Analysis stopped' })
-      setError('An error stopped the analysis. Your moves are saved; press Recalibrate to start again.')
+      setError(e.damagedAt == null ? 'An error stopped the analysis. Your moves are saved; press Recalibrate to start again.'
+        : `The video is damaged at ${clock(e.damagedAt)}, so the analysis stopped there. The moves up to that point are saved.`)
     }
     try {
       const run = analyze({
@@ -178,7 +185,7 @@ export default function App() {
   // ---- corrections
 
   function play(san) {
-    if (detector.current) detector.current.play(san)
+    if (detector.current) detector.current.play(san, game.moves.length)
     else {
       const { from, to } = chessAt(game.moves).move(san)
       setMoves([...game.moves, { san, from, to }])
@@ -207,7 +214,7 @@ export default function App() {
         <h1>digichess</h1>
         {screen !== 'home' && <button id="go-home" className="quiet" onClick={() => goHome()}>Home</button>}
       </header>
-      <main>
+      <main ref={main} tabIndex={-1}>
         {error && <p id="error" role="alert">{error}</p>}
         {screen === 'home' && (
           <Home moves={game.moves.length} onCamera={() => chooseCamera()} onFile={chooseFile} onOpen={openSaved} onDelete={deleteSaved} />
