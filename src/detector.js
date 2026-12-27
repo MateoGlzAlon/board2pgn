@@ -240,7 +240,7 @@ export function createDetector({ width, height, corners, debug }) {
     const { core } = shape(type, s), r = [0, 0, 0, 0]
     let c = 0, shade = 0
     for (const p of core) {
-      if (!visible[p] || (owner0[p] >= 0 && owner0[p] !== s && kind0[p] !== EDGE) || (owner1[p] >= 0 && owner1[p] !== s && kind1[p] !== EDGE)) continue
+      if (!visible[p] || (owner0[p] >= 0 && owner0[p] !== s) || (owner1[p] >= 0 && owner1[p] !== s)) continue
       c++; r[0] += cSame[p]; r[1] += cEmpty[p]; r[2] += cWhite[p]; r[3] += cBlack[p]; shade += cShade[p]
     }
     return { seen: c / core.length, shade: shade / c, same: r[0] / c, by: [r[1] / c, 0, r[2] / c, r[3] / c] }
