@@ -5,8 +5,9 @@ import { camera, homography, silhouette } from './geometry.js'
 const SETTLE = 300 // un píxel cuenta como quieto tras este tiempo sin cambiar
 const DWELL_MOVE = 350
 const DWELL_SEEN = 600
+const DWELL_DOUBT = 2500 // after a settled board that contradicted the move
 const DWELL_WARN = 1500
-const MAX_MOTION = 0.6 // casillas en movimiento con las que aún se considera quieto
+const MAX_MOTION = 0.25 // casillas en movimiento con las que aún se considera quieto
 const DWELL_BUSY = 500 // si sigue habiendo movimiento en otra parte del tablero
 const MIN_SUM = 0.35 // mejora total mínima frente a "no ha pasado nada"
 const MIN_WORST = -0.08 // ninguna de ellas puede empeorar más que esto
@@ -206,9 +207,63 @@ export function createDetector({ width, height, corners, debug }) {
     }
   }
 
+  // A knocked camera shifts everything by a few pixels: find the small affine motion that
+  // best maps the reference onto the current image, ignoring samples that differ a lot.
+  const bright = (a, p) => (a[p * 3] + a[p * 3 + 1] + a[p * 3 + 2]) / 3
+  function realign() {
+    const g0 = (gain[0] + gain[1] + gain[2]) / 3
+    const total = [0, 0, 0, 0, 0, 0]
+    const at = (q, k) => { const x = (q % gw) / gw - 0.5, y = (q / gw | 0) / gh - 0.5; return total[k] + total[k + 1] * x + total[k + 2] * y }
+    let first = 0, last = 0
+    for (let it = 0; it < 4; it++) {
+      const M = Array.from({ length: 6 }, () => new Float64Array(7))
+      let err = 0, count = 0
+      for (let p = gw + 1; p < n - gw - 1; p += 2) {
+        if (squareOf[p] < 0 || !visible[p]) continue
+        const v = warped(ref, p, at(p, 0), at(p, 3))
+        if (v === null) continue
+        const e = bright(cur, p) - g0 - v
+        err += Math.min(Math.abs(e), 0.5); count++
+        if (Math.abs(e) > 0.5) continue
+        const gx = (bright(cur, p + 1) - bright(cur, p - 1)) / 2, gy = (bright(cur, p + gw) - bright(cur, p - gw)) / 2
+        if (Math.abs(gx) + Math.abs(gy) < 0.05) continue
+        const x = (p % gw) / gw - 0.5, y = (p / gw | 0) / gh - 0.5
+        const j = [gx, gx * x, gx * y, gy, gy * x, gy * y]
+        for (let a = 0; a < 6; a++) { for (let b = 0; b < 6; b++) M[a][b] += j[a] * j[b]; M[a][6] += j[a] * e }
+      }
+      if (count < area * 16) return false
+      if (!it) first = err / count
+      last = err / count
+      if (it === 3) break
+      for (let i = 0; i < 6; i++) {
+        M[i][i] += 0.5
+        for (let q = 0; q < 6; q++) if (q !== i) { const f = M[q][i] / M[i][i]; for (let c = i; c < 7; c++) M[q][c] -= f * M[i][c] }
+      }
+      for (let i = 0; i < 6; i++) total[i] += M[i][6] / M[i][i]
+    }
+    const size = Math.max(Math.hypot(total[0], total[3]), Math.hypot(total[1], total[4]) / 2, Math.hypot(total[2], total[5]) / 2)
+    if (size < 0.15 || size > 4 || last > first * 0.8) return false
+    for (const a of [ref, empty]) {
+      const old = a.slice()
+      for (let p = 0; p < n; p++) for (let i = 0; i < 3; i++) a[p * 3 + i] = bilinear(old, p, at(p, 0), at(p, 3), i) ?? old[p * 3 + i]
+    }
+    return true
+  }
+  function bilinear(a, p, dx, dy, i) {
+    const x = p % gw + dx, y = (p / gw | 0) + dy, xi = Math.floor(x), yi = Math.floor(y)
+    if (xi < 0 || yi < 0 || xi >= gw - 1 || yi >= gh - 1) return null
+    const fx = x - xi, fy = y - yi, o = (yi * gw + xi) * 3 + i
+    return (a[o] * (1 - fx) + a[o + 3] * fx) * (1 - fy) + (a[o + gw * 3] * (1 - fx) + a[o + gw * 3 + 3] * fx) * fy
+  }
+  function warped(a, p, dx, dy) {
+    const r = bilinear(a, p, dx, dy, 0)
+    return r === null ? null : (r + bilinear(a, p, dx, dy, 1) + bilinear(a, p, dx, dy, 2)) / 3
+  }
+
   function measure(t) {
     for (let p = 0; p < n; p++) visible[p] = t - changed[p] >= SETTLE ? 1 : 0
     measureGain()
+    if (realign()) debug?.({ note: 'realigned', t })
     const f = [0, 0, 0]
     for (let p = 0; p < n; p++) {
       if (!visible[p] || !reach[p]) { cSame[p] = cEmpty[p] = cWhite[p] = cBlack[p] = cShade[p] = 0; continue }
@@ -379,6 +434,30 @@ export function createDetector({ width, height, corners, debug }) {
     return { best: good[0], margin: rival ? rival.cost - good[0].cost : 1, options: good.filter(c => c.cost - good[0].cost < MIN_MARGIN) }
   }
 
+  // Size, in squares, of the largest patch that looks like neither board nor pieces: a hand
+  const blob = new Uint8Array(n), stack = new Int32Array(n)
+  function largestBlob() {
+    for (let p = 0; p < n; p++) blob[p] = squareOf[p] >= 0 && Math.min(cSame[p], cEmpty[p], cWhite[p], cBlack[p]) > 0.6 ? 1 : 0
+    let best = 0
+    for (let q = 0; q < n; q++) {
+      if (!blob[q]) continue
+      let top = 1, size = 0
+      stack[0] = q; blob[q] = 0
+      while (top) {
+        const p = stack[--top]
+        size++
+        for (const d of [1, -1, gw, -gw]) if (blob[p + d]) { blob[p + d] = 0; stack[top++] = p + d }
+      }
+      best = Math.max(best, size)
+    }
+    return best / area
+  }
+
+  const isVisible = s => { let c = 0; const { core } = shape('p', s); for (const p of core) c += visible[p]; return c > core.length * 0.7 }
+
+  // A settled board already contradicted this position, so accepting it would invent the order
+  const denies = pieces => seen.some(m => [...m].some(([s, x]) => x.to !== EMPTY && kindOf(pieces[s]) !== x.to))
+
   function evaluate(t, moving) {
     measure(t)
     const before = boardOf(chess)
@@ -390,9 +469,7 @@ export function createDetector({ width, height, corners, debug }) {
       blocked.known ??= new Set(changes.keys())
       if (!v || v.sum < MIN_SUM / 2 || strong.some(s => !blocked.known.has(s) && !v.squares.includes(s))) blocked = null
     }
-    let unknown = 0
-    for (let p = 0; p < n; p++) if (squareOf[p] >= 0 && Math.min(cSame[p], cEmpty[p], cWhite[p], cBlack[p]) > 0.6) unknown++
-    unknown /= area
+    const unknown = largestBlob()
     const base = cost(before)
     // Casillas con diferencias, aunque no se sepa qué hay en ellas
     const touched = new Float32Array(64)
@@ -404,6 +481,7 @@ export function createDetector({ width, height, corners, debug }) {
       return []
     }
     if (worst < 0.08) {
+      if (dwell >= DWELL_SEEN && !changes.size) { seen = []; warned = new Set() }
       // Tablero en calma y sin cambios: refresca la referencia (luz, primer fotograma borroso)
       if (dwell >= DWELL_SEEN && !changes.size && !blocked) {
         render(before, kind1, owner1)
@@ -422,7 +500,8 @@ export function createDetector({ width, height, corners, debug }) {
     const hand = unknown > 1
     // Con movimiento en otra parte hace falta una ventaja mucho mayor
     const clear = r => r.best.sum > 0.7 && r.margin > 0.2 && r.best.worst > 0.3 && quietFor(r.best.squares, t)
-    if (r && r.margin >= MIN_MARGIN && base > r.best.cost) {
+    const doubt = r && denies(r.best.after)
+    if (r && r.margin >= MIN_MARGIN && base > r.best.cost && (!doubt || dwell >= DWELL_DOUBT && !hand)) {
       if (dwell >= DWELL_MOVE && !hand) return accept(r.best.moves, t, true)
       if (dwell < DWELL_MOVE && clear(r)) return accept(r.best.moves, t, false)
     }
@@ -440,7 +519,10 @@ export function createDetector({ width, height, corners, debug }) {
     }
     // Piezas ya posadas que ninguna jugada explica todavía
     const settled = t - strongSince >= DWELL_SEEN && placed.length && quietFor(strong.map(([s]) => s), t)
-    if (settled) seen.push(new Map(strong))
+    // Something left a square and something landed: a resting hand rarely looks like that
+    if (settled && !r && strong.length > placed.length) seen.push(new Map(strong))
+    // Back to the accepted position: whatever we saw was passing
+    if (dwell >= DWELL_SEEN && seen.length) seen = seen.filter(m => [...m.keys()].some(s => changes.has(s) || !isVisible(s)))
     if (dwell >= DWELL_MOVE && !hand && r && r.margin >= 0 && r.options.length > 1) {
       const options = r.options.map(c => c.moves[0].san), key = [...options].sort().join()
       if (dwell < DWELL_WARN || warned.has(key)) return []
@@ -463,8 +545,7 @@ export function createDetector({ width, height, corners, debug }) {
       chess.move(a)
       const mid = boardOf(chess)
       // Si ya vimos un tablero quieto que contradice la primera, el orden sería inventado
-      const denied = seen.some(m => [...m].some(([s, x]) => x.to !== EMPTY && kindOf(mid[s]) !== x.to))
-      if (!denied) for (const b of legal()) {
+      if (!denies(mid)) for (const b of legal()) {
         if (!at(b.from) && b.from !== a.to || !at(b.to) && b.to !== a.from) continue
         chess.move(b); cands.push({ moves: [a, b], after: boardOf(chess) }); chess.undo()
       }
@@ -483,8 +564,10 @@ export function createDetector({ width, height, corners, debug }) {
         for (let i = 0; i < 3; i++) anchor[o + i] = cur[o + i] = raw[o + i]
         if (model) changed[p] = t
       } else for (let i = 0; i < 3; i++) cur[o + i] += (raw[o + i] - cur[o + i]) * 0.4 // media mientras está quieto
-      if (squareOf[p] >= 0 && t - changed[p] < SETTLE) moving++
     }
+    // Count solid patches only: vibration and codec noise leave thin lines and dots
+    const busy = p => t - changed[p] < SETTLE
+    for (let p = gw; p < n - gw; p++) if (squareOf[p] >= 0 && busy(p) && busy(p - 1) && busy(p + 1) && busy(p - gw) && busy(p + gw)) moving++
     if (!model) { calibrate(); firstT = t }
     const now = moving / area < MAX_MOTION ? 'stable' : 'moving'
     if (now !== state) { state = now; stableSince = t; events.push({ type: 'state', state, t }) }
