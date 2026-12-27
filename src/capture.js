@@ -1,6 +1,6 @@
 // Camera, video and analysis loop. No React here: the interface only receives events.
 const STEP = 1 / 8 // seconds between analyzed frames
-const FRAME_WIDTH = 640 // the size tools/evaluar.js measures; smaller videos are not enlarged
+const FRAME_WIDTH = 640 // the size tools/evaluate.js measures; smaller videos are not enlarged
 const MAX_QUEUE = 8 // frames of a file waiting for the detector, about one second
 
 const sleep = ms => new Promise(r => setTimeout(r, ms))
