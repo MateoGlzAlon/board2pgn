@@ -1,75 +1,74 @@
-# Manual de digichess
+# digichess manual
 
-> **BORRADOR.** Escrito leyendo la interfaz de la app y ensayándola con un detector de mentira.
-> **PENDIENTE** marca lo que falta comprobar en la app final, con el detector real.
+> **DRAFT.** Written from the app's interface and rehearsed with a synthetic video.
+> **PENDING** marks what still has to be checked in the final app.
 
-digichess mira un tablero real con una cámara fija y apunta la partida en un tablero digital y en un archivo PGN.
+digichess watches a real chessboard through a fixed camera and records the game on a digital board and in a PGN file.
 
-## 1. Arrancar
+## 1. Start it
 
-1. Instala [Node.js](https://nodejs.org) y abre una terminal en la carpeta del proyecto.
-2. Ejecuta `npm install`.
-3. Ejecuta `npm run dev`.
-4. Abre `http://localhost:5173` en Chrome o Safari. **PENDIENTE: Safari.**
+1. Install [Node.js](https://nodejs.org) and open a terminal in the project folder.
+2. Run `npm install`.
+3. Run `npm run dev`.
+4. Open `http://localhost:5173` in Chrome or Safari. **PENDING: Safari.**
 
-**Para usar la cámara del móvil** (**PENDIENTE**: todo este bloque):
+**With Docker: PENDING.** To be written once it has been tested.
 
-1. Conecta el móvil y el ordenador a la misma wifi.
-2. Ejecuta `npm run movil`.
-3. Abre en el móvil la dirección `https://…:4173` que sale en la terminal.
-4. Acepta el aviso de certificado del navegador.
+**On your phone** (**PENDING**: this whole block):
 
-## 2. Colocar la cámara
+1. Connect the phone and the computer to the same Wi-Fi.
+2. Run `npm run phone`.
+3. On the phone, open the `https://…:4173` address shown as "Network".
+4. Accept the browser's certificate warning.
 
-1. Pon las piezas en la posición inicial.
-2. Apoya la cámara donde se vean las 64 casillas, desde arriba o en diagonal.
-3. No la muevas durante la partida.
+## 2. Place the camera
 
-**PENDIENTE:** ángulos que funcionan bien, según `docs/resultados.md`.
+1. Set up the pieces in the initial position.
+2. Rest the camera where it sees all 64 squares, from above or at an angle.
+3. Do not move it during the game.
 
-## 3. Elegir cámara o vídeo
+**PENDING:** which angles work well, from `docs/results.md`.
 
-- **Usar la cámara:** da permiso cuando el navegador lo pida. **PENDIENTE.**
-- **Abrir un vídeo:** elige un archivo que empiece con la posición inicial.
+## 3. Choose the camera or a video
 
-El vídeo se analiza en tu dispositivo y no se envía a ningún sitio.
+- **Use the camera:** allow access when the browser asks. **PENDING.**
+- **Open a video:** choose a file that starts from the initial position.
 
-## 4. Marcar las esquinas
+The video is analyzed on your device and is never uploaded.
 
-1. Toca las esquinas exteriores de las 64 casillas, sin contar el marco, en este orden: **a8, h8, h1, a1**.
-2. Comprueba que la rejilla cae sobre las casillas y que las blancas están en las filas 1 y 2.
-3. Si no encaja, arrastra las esquinas. **PENDIENTE.**
-4. Pulsa **Empezar**.
+## 4. Mark the corners
 
-## 5. Jugar
+1. Tap the outer corners of the 64 squares, not of the frame, in this order: **a8, h8, h1, a1**.
+2. Check that the grid lines up with the squares and that White is on ranks 1 and 2.
+3. If it does not line up, drag the corners. **PENDING.**
+4. Press **Start**.
 
-1. Haz la jugada y aparta la mano.
-2. Mira el estado: «Mano encima del tablero» mientras mueves, «Listo» cuando el tablero está quieto.
-3. La jugada aparece en el tablero digital y en la lista.
+## 5. Play
 
-Con un vídeo, el análisis va casi a la velocidad real. No ocultes la pestaña: se pausa.
+1. Make your move and take your hand away.
+2. The move appears on the digital board and in the list.
 
-La app usa las letras españolas: R rey, D dama, T torre, A alfil, C caballo.
+A video is analyzed at close to its real speed. Keep the tab visible: hiding it pauses the analysis.
 
-## 6. Si algo sale mal
+## 6. If something goes wrong
 
-| Qué ves | Qué haces |
+| What you see | What to do |
 | --- | --- |
-| «¿Qué jugada se ha hecho?» | Pulsa la jugada correcta. Un vídeo espera tu respuesta. |
-| «Ninguna jugada legal explica el cambio…» | Corrige el tablero o elige la jugada. **PENDIENTE.** |
-| Una jugada equivocada | **Pausa** → **Deshacer la última** → elige la buena en «Jugada a mano…» → **Añadir** → **Seguir**. |
-| La cámara se ha movido | Pulsa **Recalibrar** y marca las esquinas otra vez. Con un vídeo, el análisis empieza de cero. **PENDIENTE.** |
+| "Which move was played?" | Press the right move. A video waits for your answer. |
+| "No legal move explains the change…" | Fix the board or pick the move. **PENDING.** |
+| A wrong move | **Pause** → **Undo last move** → pick the right one in "Choose a move…" → **Add** → **Resume**. |
+| The camera has moved | Press **Recalibrate** and mark the corners again. With a video, the analysis starts over. **PENDING.** |
 
-## 7. Guardar y revivir la partida
+## 7. Save and replay the game
 
-1. Usa **Anterior**, **Siguiente** o toca una jugada de la lista para recorrer la partida.
-2. Escribe los nombres y el resultado si quieres.
-3. Pulsa **Descargar PGN**. El archivo se abre en cualquier programa de ajedrez.
+1. Use **Previous** and **Next**, or tap a move in the list, to go through the game.
+2. Add the names and the result if you want.
+3. Press **Download PGN**. Any chess program can open the file.
 
-La partida se guarda sola en el navegador. Para volver a ella, pulsa **Ver partida** en Inicio. **PENDIENTE.**
+The game is saved in the browser. To return to it, press **View game** on the Home screen. **PENDING.**
 
-## Límites
+## Limits
 
-- La partida tiene que empezar en la posición inicial.
-- **PENDIENTE:** coronación a una pieza que no sea dama.
-- **PENDIENTE:** aciertos y fallos medidos; se copiarán de `docs/resultados.md`.
+- The game must start from the initial position.
+- **PENDING:** promoting to a piece other than a queen.
+- **PENDING:** measured accuracy, to be copied from `docs/results.md`.
