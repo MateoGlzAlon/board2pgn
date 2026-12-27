@@ -325,10 +325,11 @@ export function createDetector({ width, height, corners, debug }) {
   }
 
   // Coste medio de cada explicación en el núcleo de la casilla, sin contar lo que tapan otras piezas
-  function squareCosts(s, type, skip) {
+  function squareCosts(s, type, skip, shift = 0) {
     const { core } = shape(type, s), r = [0, 0, 0, 0]
     let c = 0, shade = 0
-    for (const p of core) {
+    for (const q of core) {
+      const p = q + shift
       if (!visible[p] || skip?.[p] || (owner0[p] >= 0 && owner0[p] !== s) || (owner1[p] >= 0 && owner1[p] !== s)) continue
       c++; r[0] += cSame[p]; r[1] += cEmpty[p]; r[2] += cWhite[p]; r[3] += cBlack[p]; shade += cShade[p]
     }
@@ -366,7 +367,8 @@ export function createDetector({ width, height, corners, debug }) {
   }
 
   // Comprueba una hipótesis casilla a casilla. Todas las que cambian deben encajar.
-  function verify(before, after) {
+  const reachStep = Math.round(Math.sqrt(area) * 0.15), nudges = [reachStep, -reachStep, reachStep * gw, -reachStep * gw]
+  function verify(before, after, strict) {
     render(after, kind1, owner1)
     let sum = 0, worst = Infinity, hidden = 0
     const squares = [], gains = new Map()
@@ -376,8 +378,13 @@ export function createDetector({ width, height, corners, debug }) {
       squares.push(s)
       const c = squareCosts(s, (after[s] ?? before[s]).type)
       if (c.seen < 0.2) { hidden++; continue } // tapada: ni a favor ni en contra
-      if (c.seen > 0.4 && c.same < 0.05) return null // in plain view and it looks exactly as before
-      const g = c.same - c.by[b]
+      if (c.seen > 0.4 && c.same < 0.05 && (strict || c.by[b] > 0.15)) return null // in plain view and it looks exactly as before
+      let g = c.same - c.by[b]
+      // A piece off centre, or corners a few pixels off: look for it around the middle too
+      if (b !== EMPTY && g < 0.4) for (const d of nudges) {
+        const near = squareCosts(s, after[s].type, null, d)
+        if (near.seen > 0.5) g = Math.max(g, near.same - near.by[b])
+      }
       gains.set(s, g); sum += g; worst = Math.min(worst, g < 0 ? g * c.seen : g) // medio tapada: pesa menos en contra
     }
     return hidden * 2 > squares.length ? null : { sum, worst, squares, gains }
@@ -469,7 +476,7 @@ export function createDetector({ width, height, corners, debug }) {
     if (!unclear(best, 0.1)) return []
     return cands.filter(c => {
       if (c === best || c.moves[0].to !== m.to) return false
-      const v = verify(before, c.after)
+      const v = verify(before, c.after, true)
       return v && unclear({ ...c, gains: v.gains }, -0.35)
     })
   }
@@ -558,9 +565,10 @@ export function createDetector({ width, height, corners, debug }) {
       return keep
     }
     // Something else changed as well: the move may be half done (castling), so give it time.
-    // A new piece elsewhere never expires: accepting now would skip a move silently.
+    // If it could be a move of the same side it never expires: accepting would skip it silently.
     const pendingChange = best => unexplained(best, before, changes)
-      .some(([s, x]) => x.gain > 0.2 && (t - since.get(s) < DWELL_WARN || x.to !== EMPTY && !before[s]))
+      .some(([s, x]) => x.gain > 0.2 && (t - since.get(s) < DWELL_WARN || x.to !== EMPTY && !before[s]
+        && cands.some(c => c.moves[0].to === name(s) && kindOf(c.after[s]) === x.to)))
     // Weak differences that were already there before the last move are residue, not a reply
     const last = history.at(-1)?.t ?? -Infinity
     const residue = best => {
