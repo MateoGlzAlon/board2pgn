@@ -1,0 +1,132 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { Chess } from 'chess.js'
+import { createDetector } from '../src/detector.js'
+
+// Tiny overhead renderer: flat squares, round pieces with a highlight, a little noise.
+const SIZE = 360, M = 20, Q = 40
+const corners = [[M, M], [M + 8 * Q, M], [M + 8 * Q, M + 8 * Q], [M, M + 8 * Q]]
+let seed = 1
+const noise = () => ((seed = seed * 16807 % 2147483647) / 2147483647 - 0.5) * 4
+
+function draw(fen) {
+  const board = new Chess(fen, { skipValidation: true }).board().flat()
+  const px = new Uint8ClampedArray(SIZE * SIZE * 4)
+  for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) {
+    const c = Math.floor((x - M) / Q), r = Math.floor((y - M) / Q)
+    let rgb = [90, 60, 40]
+    if (c >= 0 && c < 8 && r >= 0 && r < 8) {
+      rgb = (c + r) % 2 ? [40, 100, 60] : [225, 220, 205]
+      const pc = board[r * 8 + c], dx = x - M - (c + 0.5) * Q, dy = y - M - (r + 0.5) * Q, d = Math.hypot(dx, dy)
+      if (pc && d < 13) {
+        const shine = Math.hypot(dx + 4, dy + 4) < 3 ? 40 : 0
+        rgb = (pc.color === 'w' ? [205, 165, 105] : [35, 33, 36]).map(v => v + shine - d)
+      }
+    }
+    const o = (y * SIZE + x) * 4, n = noise()
+    for (let i = 0; i < 3; i++) px[o + i] = rgb[i] + n
+    px[o + 3] = 255
+  }
+  return px
+}
+
+const START = new Chess().fen()
+const after = (...sans) => { const c = new Chess(); sans.forEach(m => c.move(m)); return c.fen() }
+
+function rig() {
+  const d = createDetector({ width: SIZE, height: SIZE, corners })
+  let t = 0
+  // Shows a position for some time and returns the events, without state changes
+  const show = (fen, ms = 2500) => {
+    const px = draw(fen), out = []
+    for (const end = t + ms; t < end; t += 125) out.push(...d.push(px.slice(), t))
+    return out.filter(e => e.type !== 'state')
+  }
+  return { d, show }
+}
+const sans = events => events.map(e => e.type === 'move' ? e.san : e.type)
+
+test('plays a game with castling, en passant, a double step and mate', () => {
+  const { d, show } = rig()
+  show(START)
+  const line = ['e4', 'a6', 'e5', 'd5', 'exd6', 'a5', 'Nf3', 'a4', 'Bc4', 'a3', 'O-O', 'axb2', 'dxc7', 'bxa1=Q', 'cxd8=Q+', 'Kxd8']
+  line.forEach((m, i) => assert.deepEqual(sans(show(after(...line.slice(0, i + 1)))), [m]))
+  assert.equal(d.history().length, line.length)
+})
+
+test('reads two half moves made without a pause', () => {
+  const { show } = rig()
+  show(START)
+  assert.deepEqual(sans(show(after('e4', 'e5'))), ['e4', 'e5'])
+})
+
+test('sets the result on mate', () => {
+  const { d, show } = rig()
+  show(START)
+  const line = ['f3', 'e5', 'g4', 'Qh4#']
+  line.forEach((_, i) => show(after(...line.slice(0, i + 1))))
+  assert.match(d.pgn(), /\[Result "0-1"\][\s\S]*Qh4# 0-1$/)
+})
+
+test('waits while a piece is in the air and while castling is half done', () => {
+  const { show } = rig()
+  show(START)
+  assert.deepEqual(show(START.replace('PPPPPPPP', 'PPPP1PPP')), [])
+  assert.deepEqual(sans(show(after('e4'))), ['e4'])
+  const b = rig(), line = ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5']
+  line.forEach(m => b.d.play(m))
+  b.show(after(...line))
+  assert.deepEqual(b.show(after(...line).replace('RNBQK2R', 'RNBQ2KR'), 1200), [])
+  assert.deepEqual(sans(b.show(after(...line, 'O-O'))), ['O-O'])
+})
+
+test('warns about an illegal turn and never invents the order', () => {
+  const { d, show } = rig()
+  show(START)
+  const blackFirst = 'rnbqkbnr/pppp1ppp/8/4p3/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
+  const events = show(blackFirst, 4000)
+  assert.deepEqual(sans(events), ['illegal'])
+  assert.deepEqual(events[0].squares.sort(), ['e5', 'e7'])
+  show(after('e4', 'e5'))
+  assert.equal(d.history().length, 0)
+})
+
+test('play() before the first frame resumes a game', () => {
+  const { d, show } = rig()
+  d.play('e4'); d.play('e5')
+  assert.deepEqual(show(after('e4', 'e5')), [])
+  assert.deepEqual(sans(show(after('e4', 'e5', 'Nf3'))), ['Nf3'])
+  assert.match(d.pgn(), /1\. e4 e5 2\. Nf3/)
+})
+
+test('play() during a game takes the next stable board as reference', () => {
+  const { d, show } = rig()
+  show(START)
+  d.play('d4')
+  assert.deepEqual(show(after('d4')), [])
+  assert.deepEqual(sans(show(after('d4', 'd5'))), ['d5'])
+  assert.throws(() => d.play('Ke4'))
+})
+
+test('undo() does not repeat the move until the board changes', () => {
+  const { d, show } = rig()
+  show(START)
+  assert.deepEqual(sans(show(after('e4'))), ['e4'])
+  d.undo()
+  assert.equal(d.fen(), START)
+  assert.deepEqual(show(after('e4'), 5000), [])
+  assert.deepEqual(show(START), [])
+  assert.deepEqual(sans(show(after('e4'))), ['e4'])
+})
+
+test('after undo() another move can be detected or chosen', () => {
+  const a = rig()
+  a.show(START); a.show(after('e4')); a.d.undo()
+  a.show(after('e4'))
+  assert.deepEqual(sans(a.show(after('d4'))), ['d4'])
+  const b = rig()
+  b.show(START); b.show(after('e4')); b.d.undo()
+  b.d.play('e4')
+  assert.deepEqual(b.show(after('e4')), [])
+  assert.deepEqual(sans(b.show(after('e4', 'c5'))), ['c5'])
+})

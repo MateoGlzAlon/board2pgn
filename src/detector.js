@@ -381,11 +381,11 @@ export function createDetector({ width, height, corners, debug }) {
     }
     const cands = []
     for (const m of legal()) {
-      if (same(m, blocked)) continue
-      chess.move(m); cands.push({ moves: [m], after: boardOf(chess) }); chess.undo()
+      chess.move(m); cands.push({ moves: [m], after: boardOf(chess), blocked: same(m, blocked) }); chess.undo()
     }
     const r = rank(before, cands, changes, base)
     if (!r && !changes.size) return []
+    if (blocked && cands[0].blocked) return [] // the undone move is still on the board
     debug?.({ maps: { gw, gh, raw, cSame, cEmpty, visible, kind0, gain }, t, state, moving, dwell, unknown, base, top: cands.slice(0, 3).map(c => c.moves[0].san + ' ' + c.cost.toFixed(2)), tops: cands.slice(0, 2).map(c => { const v = verify(before, c.after); return v && [...v.gains].map(([s, g]) => name(s) + g.toFixed(2)).join(' ') }), best: r && [r.best.moves[0].san, r.best.sum, r.best.worst, r.margin], changes: [...changes].map(([s, x]) => name(s) + 'e?wb'[x.to] + x.gain.toFixed(2) + (x.to === BLACK ? '~' + x.shade.toFixed(2) : '')).join(' ') })
     const hand = unknown > 1
     // Con movimiento en otra parte hace falta una ventaja mucho mayor
