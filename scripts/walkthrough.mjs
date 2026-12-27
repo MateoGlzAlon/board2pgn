@@ -27,11 +27,15 @@ async function open(size, path = '') {
   page.setDefaultTimeout(20000)
   page.on('pageerror', e => errors.push(e.message))
   page.on('dialog', d => d.accept())
+  page.on('worker', () => { page.workersStarted = (page.workersStarted ?? 0) + 1 })
   await page.goto(url + path)
   return page
 }
 const shot = (page, name) => page.screenshot({ path: join(out, name + '.png'), fullPage: true })
 const sans = page => page.locator('#moves button').evaluateAll(bs => bs.map(b => b.dataset.san))
+// fixes go through the worker, so the list changes a moment after the click
+const waitMoves = (page, list) => page.waitForFunction(list =>
+  [...document.querySelectorAll('#moves button')].map(b => b.dataset.san).join() === list.join(), list)
 const noOverflow = async page => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'overflows sideways')
 
 async function wholeGame(name, size) {
@@ -55,7 +59,7 @@ async function wholeGame(name, size) {
   await page.click('#start')
 
   await page.locator('#notice[data-type=ambiguous]').waitFor()
-  const reg = () => page.evaluate(() => globalThis.fakeLog)
+  const reg = () => page.workers().at(-1).evaluate(() => globalThis.fakeLog)
   ;(await reg()).corners.flat().forEach((n, i) => assert.ok(Math.abs(n - CORNERS.flat()[i]) < 3, `corner off: ${n} instead of ${CORNERS.flat()[i]}`))
   await shot(page, `${name}-3-doubt`)
   const waiting = (await reg()).frames.length
@@ -67,7 +71,7 @@ async function wholeGame(name, size) {
   await shot(page, `${name}-4-illegal`)
   await noOverflow(page)
   await page.click('#notice [data-san=Bb5]')
-  assert.deepEqual(await sans(page), ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5'])
+  await waitMoves(page, ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5'])
 
   const { frames } = await reg()
   frames.forEach(([t, gray], i) => {
@@ -75,12 +79,13 @@ async function wholeGame(name, size) {
     if (t < 7900) assert.ok(Math.abs(gray - t / 1000 * 20 * 255 / 219) < 4, `wrong frame at ${t}: ${gray}`)
   })
   assert.ok(Math.abs(frames.at(-1)[0] - 8000) < 60)
-  assert.equal(await page.evaluate(() => globalThis.detectorsCreated), 1, 'StrictMode must not create two detectors')
+  assert.equal(page.workersStarted, 1, 'StrictMode must not create two detectors')
 
   await page.click('#undo')
-  assert.equal((await sans(page)).length, 4)
+  await waitMoves(page, ['e4', 'e5', 'Nf3', 'Nc6'])
   await page.selectOption('#manual-move', 'Bc4')
   await page.click('#add-move')
+  await waitMoves(page, ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4'])
   await page.click('#first')
   assert.ok(await page.locator('#prev').isDisabled())
   await page.click('#next')
@@ -104,7 +109,6 @@ async function wholeGame(name, size) {
   assert.equal(chess.getHeaders().Result, '1-0')
 
   // resume the saved game with the camera, placing the corners by keyboard only
-  await page.evaluate(() => { globalThis.fakeScript = [[1, { type: 'move', san: 'a6' }]] })
   await page.click('#go-home')
   await page.click('#use-camera')
   await page.locator('[data-screen=calibrate]').waitFor()
@@ -116,16 +120,15 @@ async function wholeGame(name, size) {
   assert.notEqual(await x(), before)
   await page.focus('#start')
   await page.keyboard.press('Enter')
-  await page.locator('#moves [data-san=a6]').waitFor()
+  await page.locator('#moves button').nth(5).waitFor()
   assert.equal((await sans(page)).length, 6)
-  assert.equal(await page.evaluate(() => globalThis.detectorsCreated), 1)
+  assert.equal(page.workersStarted, 2)
   await shot(page, `${name}-6-camera`)
   const track = await page.evaluateHandle(() => document.querySelector('#video').srcObject.getTracks()[0])
   await page.click('#go-home')
   assert.equal(await track.evaluate(t => t.readyState), 'ended', 'the camera turns off on leaving')
-  const stopped = (await reg()).frames.length
-  await page.waitForTimeout(400)
-  assert.equal((await reg()).frames.length, stopped, 'the loop stops on leaving')
+  await page.waitForTimeout(100)
+  assert.equal(page.workers().length, 0, 'the detector stops on leaving')
   await page.context().close()
 }
 
@@ -155,7 +158,7 @@ async function cornersFromUrl() {
   const page = await open({ width: 390, height: 844 }, '?corners=' + CORNERS.flat())
   await page.setInputFiles('#video-file', clip)
   await page.locator('[data-screen=game]').waitFor()
-  assert.deepEqual(await page.evaluate(() => globalThis.fakeLog.corners), CORNERS)
+  assert.deepEqual(await page.workers()[0].evaluate(() => globalThis.fakeLog.corners), CORNERS)
   await page.click('#go-home')
   await page.setInputFiles('#video-file', { name: 'x.mp4', mimeType: 'video/mp4', buffer: Buffer.from('nothing') })
   await page.locator('#error', { hasText: 'cannot read' }).waitFor()

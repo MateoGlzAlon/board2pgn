@@ -1,8 +1,8 @@
 // Stand-in for src/detector.js: same API, but follows a timed script instead of looking at the picture.
-// Only used with `vite --mode fake`. globalThis.fakeScript = [[second, event], ...]
+// Only used with `vite --mode fake`. After resuming a game it just plays the first legal move.
 import { Chess } from 'chess.js'
 
-const DEFAULT = [
+const SCRIPT = [ // [second, event]
   [1, { type: 'move', san: 'e4' }],
   [2, { type: 'move', san: 'e5' }],
   [3, { type: 'move', san: 'Nf3' }],
@@ -13,8 +13,7 @@ const DEFAULT = [
 export function createDetector({ width, height, corners }) {
   const chess = new Chess()
   const times = []
-  const script = [...(globalThis.fakeScript ?? DEFAULT)]
-  globalThis.detectorsCreated = (globalThis.detectorsCreated ?? 0) + 1
+  let script = [...SCRIPT]
   const log = globalThis.fakeLog = { width, height, corners, frames: [] }
   let state = null
   let pending = false
@@ -26,6 +25,7 @@ export function createDetector({ width, height, corners }) {
   }
   return {
     push(rgba, t) {
+      if (!log.frames.length && times.length) script = [[1, { type: 'move', san: chess.moves()[0] }]]
       if (rgba.length !== width * height * 4) throw new Error('wrong frame size')
       log.frames.push([t, rgba[(width * (height >> 1) + (width >> 1)) * 4]])
       const events = []

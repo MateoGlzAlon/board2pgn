@@ -1,8 +1,7 @@
 // Camera, video and analysis loop. No React here: the interface only receives events.
-import { createDetector } from './detector.js'
-
 const STEP = 1 / 8 // seconds between analyzed frames
-const MAX_SIDE = 1280 // larger frames are scaled down before analysis
+const FRAME_WIDTH = 640 // the size tools/evaluar.js measures; smaller videos are not enlarged
+const MAX_QUEUE = 8 // frames of a file waiting for the detector, about one second
 
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 
@@ -66,33 +65,67 @@ export async function openFile(video, file) {
   await seek(video, 0)
 }
 
-// Returns the detector and `done`, which settles when the video ends or `signal` aborts.
-export function analyze({ video, corners, moves, signal, isWaiting, onEvents, onProgress }) {
+// Returns { play, undo, done }. `done` settles when the video ends or `signal` aborts.
+// onReply receives { events, moves? } for each analyzed frame and each fix, in order.
+export function analyze({ video, corners, moves, signal, isWaiting, onReply, onProgress }) {
   const w = video.videoWidth, h = video.videoHeight
-  const scale = Math.min(1, MAX_SIDE / Math.max(w, h))
   const canvas = document.createElement('canvas')
-  canvas.width = Math.round(w * scale)
-  canvas.height = Math.round(h * scale)
+  canvas.width = Math.min(FRAME_WIDTH, w)
+  canvas.height = Math.round(h * canvas.width / w)
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
-  const detector = createDetector({
-    width: canvas.width,
-    height: canvas.height,
-    corners: corners.map(([x, y]) => [x * canvas.width / w, y * canvas.height / h]),
-  })
-  for (const { san } of moves) detector.play(san)
+  ctx.imageSmoothingQuality = 'high'
 
-  const push = tMs => {
+  const worker = new Worker(new URL('./detector-worker.js', import.meta.url), { type: 'module' })
+  signal.addEventListener('abort', () => worker.terminate())
+  worker.postMessage({
+    type: 'init',
+    options: {
+      width: canvas.width,
+      height: canvas.height,
+      corners: corners.map(([x, y]) => [x * canvas.width / w, y * canvas.height / h]),
+    },
+    moves: moves.map(m => m.san),
+  })
+
+  // One frame at a time in the worker; the rest wait here, so a doubt stops the analysis at that exact frame.
+  const queue = []
+  let busy = false
+  const pump = () => {
+    if (busy || !queue.length || isWaiting()) return
+    busy = true
+    const frame = queue.shift()
+    worker.postMessage(frame, [frame.rgba])
+  }
+  const capture = t => {
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
-    const events = detector.push(ctx.getImageData(0, 0, canvas.width, canvas.height).data, tMs)
-    if (events?.length) onEvents(events)
+    queue.push({ type: 'push', rgba: ctx.getImageData(0, 0, canvas.width, canvas.height).data.buffer, t: t * 1000 })
+    pump()
+  }
+  const failed = new Promise((_, reject) => {
+    worker.onerror = e => reject(new Error(e.message || 'the detector could not start'))
+  })
+  worker.onmessage = ({ data }) => {
+    if (signal.aborted) return
+    if (data.type === 'push') busy = false
+    onReply(data)
+    if (data.type === 'push' && !video.srcObject) onProgress(data.t / 1000 / video.duration)
+    pump()
   }
 
+  // Live: while the detector is behind no frame is taken, so the next one is always the newest.
   async function camera() {
     const t0 = performance.now()
     while (!signal.aborted) {
       const start = performance.now()
-      if (!isWaiting() && !document.hidden && video.readyState >= 2) push(start - t0)
+      if (!busy && !isWaiting() && !document.hidden && video.readyState >= 2) capture((start - t0) / 1000)
       await sleep(Math.max(10, STEP * 1000 - (performance.now() - start)))
+    }
+  }
+
+  const drained = async () => {
+    while (!signal.aborted && (busy || queue.length)) {
+      pump()
+      await sleep(10)
     }
   }
 
@@ -105,9 +138,8 @@ export function analyze({ video, corners, moves, signal, isWaiting, onEvents, on
       video.pause()
       await seek(video, t)
       if (signal.aborted) return
-      push(t * 1000)
+      capture(t)
       last = t
-      onProgress(t / end)
     }
     await jump(0)
     while (!signal.aborted && last < end) {
@@ -116,24 +148,33 @@ export function analyze({ video, corners, moves, signal, isWaiting, onEvents, on
         await sleep(50)
         continue
       }
+      if (queue.length >= MAX_QUEUE) {
+        video.pause()
+        await drained()
+        continue
+      }
       if (!video.ended) video.play().catch(() => {}) // if it cannot play, it advances by seeking
       const t = video.ended ? end : await nextFrame(video)
       if (signal.aborted) return
       if (t === null) {
         if (!video.ended && !document.hidden) await jump(Math.min(last + STEP, end))
       } else if (t === end || t - last > STEP * 1.5) {
-        while (!signal.aborted && !isWaiting() && last < t) await jump(Math.min(last + STEP, t))
-      } else if (t - last > STEP * 0.8) {
-        push(t * 1000)
+        while (!signal.aborted && !isWaiting() && queue.length < MAX_QUEUE && last < t) await jump(Math.min(last + STEP, t))
+      } else if (Math.floor(t / STEP + 0.01) > Math.floor(last / STEP + 0.01)) {
+        capture(t)
         last = t
-        onProgress(t / end)
       }
     }
     video.pause()
+    await drained()
   }
 
   const awake = keepAwake(video, signal)
-  return { detector, done: (video.srcObject ? camera() : file()).finally(awake) }
+  return {
+    play: san => worker.postMessage({ type: 'play', san }),
+    undo: () => worker.postMessage({ type: 'undo' }),
+    done: Promise.race([video.srcObject ? camera() : file(), failed]).finally(awake),
+  }
 }
 
 // Keeps the screen on during analysis; the browser drops the lock when switching apps, so ask again.
