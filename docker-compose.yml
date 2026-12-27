@@ -1,0 +1,11 @@
+name: digichess
+
+services:
+  web:
+    build: .
+    image: digichess-web
+    environment:
+      LAN_IP: ${LAN_IP:-}
+    ports:
+      - "127.0.0.1:${HTTP_PORT:-8080}:8080" # this computer only
+      - "${HTTPS_PORT:-8443}:8443" # phones on the same network

@@ -1,0 +1,11 @@
+.git
+.worktrees
+node_modules
+dist
+samples
+demo
+docs
+test
+tools
+.env*
+*.md
