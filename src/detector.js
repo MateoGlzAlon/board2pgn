@@ -336,7 +336,7 @@ export function createDetector({ width, height, corners, debug }) {
       if (v) v.sum += base - c.cost
       if (!v || v.sum < MIN_SUM * c.moves.length || v.worst < MIN_WORST) continue
       // Nada que haya cambiado con claridad puede quedar sin explicar
-      if ([...changes].some(([s, x]) => x.gain > 0.35 && kindOf(c.after[s]) !== x.to && (v.gains.get(s) ?? 0) < Math.min(0.45, x.gain - 0.2)
+      if ([...changes].some(([s, x]) => x.gain > 0.35 && kindOf(c.after[s]) !== x.to && (v.gains.get(s) ?? 0) < Math.min(0.4, x.gain - 0.2)
         && !(x.to === BLACK && !c.after[s] && x.shade < 0.4))) continue
       good.push(Object.assign(c, v))
     }
@@ -360,9 +360,12 @@ export function createDetector({ width, height, corners, debug }) {
     for (let p = 0; p < n; p++) if (squareOf[p] >= 0 && Math.min(cSame[p], cEmpty[p], cWhite[p], cBlack[p]) > 0.6) unknown++
     unknown /= area
     const base = cost(before)
-    if (!changes.size) {
+    // Casillas con diferencias, aunque no se sepa qué hay en ellas
+    const touched = new Float32Array(64)
+    for (let p = 0; p < n; p++) if (squareOf[p] >= 0) touched[squareOf[p]] += cSame[p] / area
+    if (Math.max(...touched) < 0.08) {
       // Tablero en calma y sin cambios: refresca la referencia (luz, primer fotograma borroso)
-      if (dwell >= DWELL_SEEN && unknown < 0.5 && base < 1.5 && !blocked) {
+      if (dwell >= DWELL_SEEN && !changes.size && !blocked) {
         if (history.length || calibrated) adopt(true)
         else { calibrated = true; calibrate() }
       }
@@ -374,10 +377,11 @@ export function createDetector({ width, height, corners, debug }) {
       chess.move(m); cands.push({ moves: [m], after: boardOf(chess) }); chess.undo()
     }
     const r = rank(before, cands, changes, base)
+    if (!r && !changes.size) return []
     debug?.({ maps: { gw, gh, raw, cSame, cEmpty, visible, kind0, gain }, t, state, moving, dwell, unknown, base, top: cands.slice(0, 3).map(c => c.moves[0].san + ' ' + c.cost.toFixed(2)), tops: cands.slice(0, 2).map(c => { const v = verify(before, c.after); return v && [...v.gains].map(([s, g]) => name(s) + g.toFixed(2)).join(' ') }), best: r && [r.best.moves[0].san, r.best.sum, r.best.worst, r.margin], changes: [...changes].map(([s, x]) => name(s) + 'e?wb'[x.to] + x.gain.toFixed(2) + (x.to === BLACK ? '~' + x.shade.toFixed(2) : '')).join(' ') })
     const hand = unknown > 1
     // Con movimiento en otra parte hace falta una ventaja mucho mayor
-    const clear = r => r.best.sum > 0.7 && r.margin > 0.15 && r.best.worst > 0.1 && quietFor(r.best.squares, t)
+    const clear = r => r.best.sum > 0.7 && r.margin > 0.2 && r.best.worst > 0.3 && quietFor(r.best.squares, t)
     if (r && r.margin >= MIN_MARGIN && base > r.best.cost) {
       if (dwell >= DWELL_MOVE && !hand) return accept(r.best.moves, t, true)
       if (dwell < DWELL_MOVE && clear(r)) return accept(r.best.moves, t, false)
