@@ -1,0 +1,4 @@
+[Event "synth_diag2"]
+[Result "*"]
+
+1. e4 e6 2. e5 d5 3. exd6 Bxd6 4. d4 Nf6 5. Nc3 O-O 6. Bg5 Nc6 7. Qd2 h6 8. Bh4 a6 9. O-O-O b5 10. Bxf6 Qxf6 11. Ne4 Qf4 12. Nxd6 *

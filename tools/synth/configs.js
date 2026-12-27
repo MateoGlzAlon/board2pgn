@@ -17,7 +17,7 @@ export const configs = {
     board: { light: '#e6e4d6', dark: '#2f6b46', frame: '#e4e2d8', grain: 0.03 },
     pieces: { white: '#e8dcc0', black: '#17181a', roughness: 0.3 },
     table: '#3a3330',
-    light: { key: [9, 11, -4], color: '#e6efff', intensity: 2.2, ambient: 0.8, exposure: 0.9, softness: 9 },
+    light: { key: [9, 11, -4], color: '#e6efff', intensity: 2.2, ambient: 0.5, exposure: 0.68, softness: 9 },
     skin: '#7a4c35', sleeve: '#b9b4aa',
     noise: 9, crf: 27,
   },
