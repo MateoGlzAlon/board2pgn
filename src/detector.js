@@ -54,6 +54,10 @@ export function createDetector({ width, height, corners, debug }) {
   for (let p = 0; p < n; p++) if (squareOf[p] >= 0) onBoard++
   const area = onBoard / 64
 
+  // Samples that can matter: the board plus anything a piece can cover
+  const reach = Uint8Array.from(squareOf, s => s >= 0 ? 1 : 0)
+  for (let s = 0; s < 64; s++) for (const p of raster(silhouette(project, 'k', s, 1.3))) reach[p] = 1
+
   function raster(poly) {
     const out = []
     const ys = poly.map(q => q[1])
@@ -114,12 +118,15 @@ export function createDetector({ width, height, corners, debug }) {
   const lum = (a, b, q) => a[q * 3] + a[q * 3 + 1] + a[q * 3 + 2] - b[q * 3] - b[q * 3 + 1] - b[q * 3 + 2]
   // Coste 0..1 entre dos imágenes. Una sombra baja el brillo de forma lisa y cuesta poco;
   // una pieza del mismo tono que la casilla se delata por el relieve.
-  function diff(a, b, p, g, dark = 0.6) {
+  let shift = 0 // brightness change of the last diff()
+  function diff(a, b, p, g) {
     const x = p % gw, l = x ? p - 1 : p, r = x < gw - 1 ? p + 1 : p, u = p >= gw ? p - gw : p, w = p < n - gw ? p + gw : p
     const relief = ((lum(a, b, r) - lum(a, b, l)) ** 2 + (lum(a, b, w) - lum(a, b, u)) ** 2) / 9
     const o = p * 3
     const d0 = a[o] - g[0] - b[o], d1 = a[o + 1] - g[1] - b[o + 1], d2 = a[o + 2] - g[2] - b[o + 2]
-    const m = (d0 + d1 + d2) / 3
+    const m = shift = (d0 + d1 + d2) / 3
+    // Practically identical: skip the expensive part
+    if (Math.max(Math.abs(d0), Math.abs(d1), Math.abs(d2)) < 0.03 && relief < 0.004) return 0
     // Color: lo que sobra después de oscurecer o aclarar b por un factor
     const a0 = Math.exp(a[o] - g[0]) - 24, a1 = Math.exp(a[o + 1] - g[1]) - 24, a2 = Math.exp(a[o + 2] - g[2]) - 24
     const b0 = Math.exp(b[o]) - 24, b1 = Math.exp(b[o + 1]) - 24, b2 = Math.exp(b[o + 2]) - 24
@@ -127,14 +134,15 @@ export function createDetector({ width, height, corners, debug }) {
     const c = Math.log((a0 + 24) / (f * b0 + 24)) ** 2 + Math.log((a1 + 24) / (f * b1 + 24)) ** 2 + Math.log((a2 + 24) / (f * b2 + 24)) ** 2
     // En lo oscuro el códec de vídeo desvía el color varios niveles
     const noise = 0.012 + 36 / (Math.min(a0, a1, a2) + 24) ** 2
-    return 1 - Math.exp(-Math.max(0, c / noise + relief / RELIEF + (m < 0 ? m * m / dark : m * m / 0.15) - 1) / 2)
+    return c / noise + relief / RELIEF
   }
+  const toCost = (d, m, dark) => 1 - Math.exp(-Math.max(0, d + (m < 0 ? m * m / dark : m * m / 0.15) - 1) / 2)
 
   const gain = [0, 0, 0]
   function measureGain() {
     for (let ch = 0; ch < 3; ch++) {
       const v = []
-      for (let p = 0; p < n; p += 7) if (squareOf[p] >= 0 && visible[p]) v.push(cur[p * 3 + ch] - ref[p * 3 + ch])
+      for (let p = 0; p < n; p += 29) if (squareOf[p] >= 0 && visible[p]) v.push(cur[p * 3 + ch] - ref[p * 3 + ch])
       gain[ch] = v.length ? v.sort((a, b) => a - b)[v.length >> 1] : 0
     }
   }
@@ -203,10 +211,11 @@ export function createDetector({ width, height, corners, debug }) {
     measureGain()
     const f = [0, 0, 0]
     for (let p = 0; p < n; p++) {
-      if (!visible[p]) { cSame[p] = cEmpty[p] = cWhite[p] = cBlack[p] = cShade[p] = 0; continue }
-      cSame[p] = diff(cur, ref, p, gain)
-      cEmpty[p] = diff(cur, empty, p, gain)
-      cShade[p] = diff(cur, empty, p, gain, 6) // vacía pero en sombra profunda
+      if (!visible[p] || !reach[p]) { cSame[p] = cEmpty[p] = cWhite[p] = cBlack[p] = cShade[p] = 0; continue }
+      cSame[p] = toCost(diff(cur, ref, p, gain), shift, 0.6)
+      const d = diff(cur, empty, p, gain)
+      cEmpty[p] = toCost(d, shift, 0.6)
+      cShade[p] = toCost(d, shift, 6) // vacía pero en sombra profunda
       if (kind0[p] === EMPTY && squareOf[p] >= 0) cSame[p] = Math.min(cSame[p], cEmpty[p]) // la referencia pudo quedar en sombra
       f[0] = f[1] = f[2] = 0
       feat(cur, p, f, gain)
@@ -219,20 +228,43 @@ export function createDetector({ width, height, corners, debug }) {
   }
 
   // Coste de explicar la imagen con estas piezas, en casillas
+  function costAt(p, pieces) {
+    const k = kind1[p]
+    if (squareOf[p] < 0 && k === EMPTY && kind0[p] === EMPTY) return 0
+    if (k === kind0[p] && owner1[p] === owner0[p]) return k === EDGE ? cSame[p] / 2 : cSame[p]
+    if (k === EMPTY) return cEmpty[p]
+    if (k === WHITE) return cWhite[p]
+    if (k === BLACK) return cBlack[p]
+    return Math.min(cEmpty[p], pieces[owner1[p]].color === 'w' ? cWhite[p] : cBlack[p]) / 2
+  }
   function cost(pieces) {
     render(pieces, kind1, owner1)
     let sum = 0
-    for (let p = 0; p < n; p++) {
-      if (!visible[p]) continue
-      const k = kind1[p]
-      if (squareOf[p] < 0 && k === EMPTY && kind0[p] === EMPTY) continue
-      if (k === kind0[p] && owner1[p] === owner0[p]) sum += k === EDGE ? cSame[p] / 2 : cSame[p]
-      else if (k === EMPTY) sum += cEmpty[p]
-      else if (k === WHITE) sum += cWhite[p]
-      else if (k === BLACK) sum += cBlack[p]
-      else sum += Math.min(cEmpty[p], pieces[owner1[p]].color === 'w' ? cWhite[p] : cBlack[p]) / 2
-    }
+    for (let p = 0; p < n; p++) if (reach[p]) sum += costAt(p, pieces)
     return sum / area
+  }
+  // Same as cost(after), but only revisits the samples a move can alter
+  const mark = new Int32Array(n)
+  let round = 0
+  function costAfter(before, after, base) {
+    round++
+    const region = []
+    for (let s = 0; s < 64; s++) {
+      if (before[s]?.type === after[s]?.type && before[s]?.color === after[s]?.color) continue
+      for (const pc of [before[s], after[s]]) if (pc) for (const p of shape(pc.type, s).outer) if (mark[p] !== round) { mark[p] = round; region.push(p) }
+    }
+    let sum = 0
+    kind1.set(kind0); owner1.set(owner0)
+    for (const p of region) { sum -= costAt(p, before); kind1[p] = EMPTY; owner1[p] = -1 }
+    for (const s of order) {
+      const pc = after[s]
+      if (!pc) continue
+      const { core, outer } = shape(pc.type, s), k = pc.color === 'w' ? WHITE : BLACK
+      for (const p of outer) if (mark[p] === round) { kind1[p] = EDGE; owner1[p] = s }
+      for (const p of core) if (mark[p] === round) { kind1[p] = k; owner1[p] = s }
+    }
+    for (const p of region) sum += costAt(p, after)
+    return base + sum / area
   }
 
   // Coste medio de cada explicación en el núcleo de la casilla, sin contar lo que tapan otras piezas
@@ -330,7 +362,7 @@ export function createDetector({ width, height, corners, debug }) {
 
   // Puntúa candidatas [{moves, after}] y decide
   function rank(before, cands, changes, base) {
-    for (const c of cands) c.cost = cost(c.after)
+    for (const c of cands) c.cost = costAfter(before, c.after, base)
     cands.sort((a, b) => a.cost - b.cost)
     const good = []
     for (const c of cands.slice(0, 6)) {
