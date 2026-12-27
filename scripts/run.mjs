@@ -32,6 +32,7 @@ for await (const chunk of ff.stdout) {
     const ev = d.push(new Uint8ClampedArray(buf.subarray(0, size)), t)
     const ms = performance.now() - a
     worst = Math.max(worst, ms); total += ms
+    if (args.includes('--slow') && ms > opt('slow')) console.log(`  ${t} ms: push took ${ms.toFixed(0)} ms`)
     for (const e of ev) if (e.type !== 'state' || verbose) console.log((t / 1000).toFixed(2), JSON.stringify({ ...e, fen: undefined, t: undefined }))
     buf = buf.subarray(size)
   }
