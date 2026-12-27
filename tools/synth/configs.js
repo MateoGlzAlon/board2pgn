@@ -1,5 +1,9 @@
 // Unidades: 1 = lado de una casilla. azimuth 0 = detrás de blancas, 90 = lado de la columna h.
 // captureSide: lado (x) donde se dejan las piezas comidas, el más lejano a la cámara.
+// hard (opcional): dificultades de móvil real.
+//   lens: distorsión de barril; shake: vibración en px; bump: [dx, dy] en px que se queda para siempre
+//   nudge, hover, linger, feint: probabilidad por jugada de rozar una vecina, dudar antes, demorarse después o amagar
+//   autoExposure: salto máximo de ganancia; person: sombra de alguien que pasa
 export const configs = {
   synth_diag1: {
     seed: 11, view: 'diagonal', captureSide: 1,
@@ -40,5 +44,27 @@ export const configs = {
     light: { key: [-4, 12, 8], color: '#ffd9a6', intensity: 2.7, ambient: 0.5, exposure: 0.85, softness: 5 },
     skin: '#a56b4c', sleeve: '#3d4a3a',
     noise: 7, crf: 25,
+  },
+  synth_dura1: {
+    seed: 58, view: 'diagonal', captureSide: -1,
+    camera: { elevation: 50, azimuth: 27, distance: 18.5, fov: 34, target: [0, 0, 0.5] },
+    board: { light: '#d8bb8c', dark: '#5b3a26', frame: '#3b2115', grain: 0.12 },
+    pieces: { white: '#d3ab6d', black: '#241a15', roughness: 0.33 },
+    table: '#77706a',
+    light: { key: [8, 12, -3], color: '#ffe0b8', intensity: 2.5, ambient: 0.5, exposure: 0.85, softness: 6 },
+    skin: '#c08a6a', sleeve: '#27272b',
+    noise: 11, crf: 29,
+    hard: { lens: 0.05, shake: 0.5, bump: [2.6, -1.7], nudge: 0.45, hover: 0.2, linger: 0.15, feint: 0.15, autoExposure: 0.18, person: true },
+  },
+  synth_dura2: {
+    seed: 67, view: 'diagonal', captureSide: -1,
+    camera: { elevation: 47, azimuth: 150, distance: 18.5, fov: 34, target: [0, 0, -0.5] },
+    board: { light: '#dfd9c8', dark: '#5c6f86', frame: '#33393f', grain: 0.05 },
+    pieces: { white: '#e0d2b0', black: '#2a1d18', roughness: 0.4 },
+    table: '#9b8468',
+    light: { key: [-6, 12, 7], color: '#f3f1ff', intensity: 2.3, ambient: 0.5, exposure: 0.6, softness: 8 },
+    skin: '#8c5a40', sleeve: '#5d6b57',
+    noise: 12, crf: 29,
+    hard: { lens: 0.06, shake: 0.6, bump: [-1.9, 3.0], nudge: 0.45, hover: 0.2, linger: 0.15, feint: 0.15, autoExposure: 0.2, person: true },
   },
 }

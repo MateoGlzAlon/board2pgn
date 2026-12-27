@@ -19,7 +19,41 @@ const LATHE = {
 }
 const GRIP = { p: .78, r: .86, n: .95, b: 1.1, q: 1.3, k: 1.36 } // altura a la que agarran los dedos
 
-function pieceMesh(type, material) {
+// Cuello y cabeza con sección elíptica: [y, z, semieje x, semieje en el plano]
+function loft(sections) {
+  const N = 28, pos = [], idx = []
+  const dirs = sections.map((s, i) => {
+    const a = sections[Math.max(0, i - 1)], b = sections[Math.min(sections.length - 1, i + 1)]
+    return V(0, b[0] - a[0], b[1] - a[1]).normalize()
+  })
+  sections.forEach(([y, z, rx, rd], i) => {
+    for (let k = 0; k < N; k++) {
+      const a = k / N * Math.PI * 2, d = Math.sin(a) * rd
+      pos.push(Math.cos(a) * rx, y - dirs[i].z * d, z + dirs[i].y * d)
+    }
+  })
+  for (let i = 0; i < sections.length - 1; i++) for (let k = 0; k < N; k++) {
+    const a = i * N + k, b = i * N + (k + 1) % N
+    idx.push(a, a + N, b, b, a + N, b + N)
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  g.setIndex(idx)
+  g.computeVertexNormals()
+  return g
+}
+
+function solidKnight(add) {
+  add(loft([[.28, .02, .22, .22], [.42, .05, .19, .22], [.60, .10, .155, .20], [.78, .12, .135, .18], [.93, .07, .12, .15], [1.03, 0, .10, .11], [1.07, -.03, .01, .01]]))
+  add(loft([[1.02, .06, .01, .01], [1.0, .03, .10, .10], [.94, -.05, .125, .135], [.85, -.16, .11, .115], [.77, -.26, .085, .085], [.72, -.33, .08, .075], [.70, -.37, .05, .045], [.69, -.385, .005, .005]]))
+  for (const s of [-1, 1]) {
+    add(new THREE.ConeGeometry(.04, .15, 10), s * .065, 1.12, .02).rotation.z = -s * .2
+    add(new THREE.SphereGeometry(.022, 8, 8), s * .115, .94, -.1)
+  }
+  add(loft([[1.09, .06, .01, .01], [1.04, .12, .035, .05], [.88, .25, .04, .05], [.68, .28, .04, .05], [.48, .25, .035, .045], [.40, .22, .005, .005]]))
+}
+
+function pieceMesh(type, material, solid) {
   const g = new THREE.Group()
   const add = (geo, x = 0, y = 0, z = 0) => {
     const m = new THREE.Mesh(geo, material)
@@ -41,7 +75,8 @@ function pieceMesh(type, material) {
     add(new THREE.BoxGeometry(.06, .22, .05), 0, 1.71)
     add(new THREE.BoxGeometry(.17, .06, .05), 0, 1.73)
   }
-  if (type === 'n') {
+  if (type === 'n' && solid) solidKnight(add)
+  else if (type === 'n') {
     const s = new THREE.Shape()
     s.moveTo(-.17, 0)
     s.bezierCurveTo(-.27, .3, -.24, .62, -.06, .82)
@@ -127,6 +162,8 @@ function handMesh(cfg) {
 
 window.setup = (cfg, plan) => {
   const rand = rng(cfg.seed + 1000)
+  const hard = cfg.hard
+  const visits = [...plan.steps, ...(plan.feints ?? [])].sort((a, b) => a.start - b.start)
   const renderer = new THREE.WebGLRenderer({ antialias: true })
   renderer.setSize(W, H)
   renderer.shadowMap.enabled = true
@@ -184,7 +221,7 @@ window.setup = (cfg, plan) => {
     color: cfg.pieces[k], roughness: cfg.pieces.roughness, clearcoat: .35, clearcoatRoughness: .3,
   })]))
   const meshes = plan.pieces.map(p => {
-    const m = pieceMesh(p.type, mats[p.color])
+    const m = pieceMesh(p.type, mats[p.color], !!hard)
     m.position.set(p.x, 0, p.z)
     m.rotation.y = p.rot
     if (Math.abs(p.x) > half) m.position.y = -.35
@@ -203,6 +240,85 @@ window.setup = (cfg, plan) => {
     target[2] + distance * Math.cos(el) * Math.cos(az))
   cam.lookAt(...target)
   cam.updateMatrixWorld()
+  const aim = cam.quaternion.clone()
+
+  // Vibración y golpe: giros de cámara equivalentes a (dx, dy) px en el centro.
+  const pxAngle = 2 * Math.tan(fov * Math.PI / 360) / H
+  const turn = (dx, dy, roll = 0) => {
+    cam.quaternion.copy(aim)
+    cam.rotateY(dx * pxAngle)
+    cam.rotateX(dy * pxAngle)
+    cam.rotateZ(roll)
+    cam.updateMatrixWorld()
+  }
+  const bumped = t => {
+    if (!hard?.bump || plan.bumpAt === null || t < plan.bumpAt) return [0, 0]
+    const s = t - plan.bumpAt, ring = 1 - Math.exp(-s * 9) * Math.cos(s * 38)
+    return hard.bump.map(v => v * ring)
+  }
+  const shakeCam = t => {
+    if (!hard) return
+    const [bx, by] = bumped(t), a = hard.shake
+    turn(bx + a * (.5 * Math.sin(t * 2.1) + .3 * Math.sin(t * 13.7 + 1) + .2 * Math.sin(t * 31 + 2)),
+      by + a * (.5 * Math.sin(t * 1.7 + 4) + .3 * Math.sin(t * 16.3 + 3) + .2 * Math.sin(t * 27 + 5)),
+      a * 3e-4 * Math.sin(t * 2.9))
+  }
+
+  // Lente: el píxel de salida p (en semidiagonales) lee p·(1+k·r²)/(1+k).
+  const k = hard?.lens ?? 0
+  const lensTarget = k && new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 4 })
+  const lensScene = new THREE.Scene()
+  if (k) lensScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+    uniforms: { src: { value: lensTarget.texture }, k: { value: k }, aspect: { value: W / H } },
+    vertexShader: 'varying vec2 p; void main() { p = position.xy; gl_Position = vec4(position.xy, 0., 1.); }',
+    fragmentShader: `uniform sampler2D src; uniform float k, aspect; varying vec2 p;
+      void main() {
+        float r2 = (p.x * p.x * aspect * aspect + p.y * p.y) / (aspect * aspect + 1.);
+        gl_FragColor = vec4(texture2D(src, p * (1. + k * r2) / (1. + k) * .5 + .5).rgb, 1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+    depthTest: false,
+  })))
+  const lensCam = new THREE.OrthographicCamera(-1, 1, 1, -1, -1, 1)
+  const distort = p => { // inversa, por punto fijo
+    let x = p.x, y = p.y
+    for (let i = 0; i < 40; i++) {
+      const s = (1 + k) / (1 + k * (x * x * W * W + y * y * H * H) / (W * W + H * H))
+      x = p.x * s; y = p.y * s
+    }
+    return { x, y }
+  }
+
+  // Alguien pasa entre la luz y el tablero: solo se ve su sombra, de borde difuso.
+  const person = new THREE.Mesh(new THREE.PlaneGeometry(10, 26), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide }))
+  person.castShadow = true
+  person.visible = false
+  person.frustumCulled = false
+  person.customDepthMaterial = new THREE.ShaderMaterial({
+    side: THREE.DoubleSide,
+    vertexShader: 'varying vec2 q; void main() { q = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: `varying vec2 q;
+      float blob(vec2 c, vec2 r) { return 1. - smoothstep(.65, 1.15, length((q - c) / r)); }
+      void main() {
+        float a = max(max(blob(vec2(0., 5.), vec2(1.5, 1.9)), blob(vec2(0., 3.), vec2(1.1, 2.))), blob(vec2(0., -3.), vec2(3.6, 6.2)));
+        if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) >= a) discard;
+        gl_FragColor = vec4(1.);
+      }`,
+  })
+  if (hard) scene.add(person)
+  const toLight = key.position.clone().normalize()
+  const across = V(0, 1, 0).cross(toLight).normalize(), along = toLight.clone().cross(across)
+  const movePerson = t => {
+    const s = plan.passes?.find(p => t >= p.t && t < p.t + p.dur)
+    person.visible = !!s
+    if (!s) return
+    const u = (t - s.t) / s.dur * 2 - 1 // frena hacia el centro
+    person.position.copy(toLight).multiplyScalar(8)
+      .addScaledVector(across, s.dir * 18 * (.35 * u + .65 * u ** 3) + s.stop * (1 - u * u))
+      .addScaledVector(along, s.height)
+    person.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(across, along, toLight))
+  }
 
   const ground = x => Math.abs(x) > half ? -.35 : 0
   const gripAt = (c, pose) => V(pose.x, ground(pose.x) + GRIP[plan.pieces[c.id].type], pose.z)
@@ -211,11 +327,15 @@ window.setup = (cfg, plan) => {
     // Se recalcula todo desde cero: el fotograma solo depende de t.
     plan.pieces.forEach((p, i) => { meshes[i].position.set(p.x, ground(p.x), p.z); meshes[i].rotation.y = p.rot })
     hand.visible = false
-    for (const s of plan.steps) {
+    for (const s of visits) {
       if (t < s.start) break
       let handPos = null
       const dir = s.color === 'w' ? 1 : -1
       const first = s.carries[0], last = s.carries.at(-1)
+      const above = p => V(p.x, 2.1, p.z)
+      const entry = s.feint ? above(s.over[0]) : gripAt(first, first.from)
+      if (s.hover) entry.y += .9
+      const leave = s.feint ? above(s.over[1]) : gripAt(last, last.to)
       const rest = p => V(p.x * .6 + dir * 2, 4, dir * 18)
       const reach = (p, u) => { // u=0 fuera de cuadro, u=1 agarrando
         const e = smooth(u)
@@ -223,8 +343,8 @@ window.setup = (cfg, plan) => {
         v.y += 1.2 * Math.sin(Math.PI * e)
         return v
       }
-      if (t < s.enterEnd) handPos = reach(gripAt(first, first.from), (t - s.start) / (s.enterEnd - s.start))
-      else if (t >= s.exitStart && t < s.end) handPos = reach(gripAt(last, last.to), 1 - (t - s.exitStart) / (s.end - s.exitStart))
+      if (t < s.enterEnd) handPos = reach(entry, (t - s.start) / (s.enterEnd - s.start))
+      else if (t >= s.exitStart && t < s.end) handPos = reach(leave, 1 - (t - s.exitStart) / (s.end - s.exitStart))
       s.carries.forEach((c, i) => {
         if (t < c.t0) return
         const u = clamp((t - c.t0) / (c.t1 - c.t0)), e = smooth(u)
@@ -243,9 +363,17 @@ window.setup = (cfg, plan) => {
           }
         }
       })
-      if (t >= s.enterEnd && t < first.t0) handPos = gripAt(first, first.from)
+      if (s.feint && t >= s.enterEnd && t < s.exitStart) handPos = entry.lerp(leave, smooth((t - s.enterEnd) / (s.exitStart - s.enterEnd) * 3 - 1))
+      if (!s.feint && t >= s.enterEnd && t < first.t0) handPos = entry.lerp(gripAt(first, first.from), s.hover ? smooth((t - first.t0 + .35) / .3) : 1)
+      for (const n of s.nudges ?? []) {
+        if (t < n.t0) continue
+        const e = smooth((t - n.t0) / (n.t1 - n.t0))
+        meshes[n.id].position.set(mix(n.from.x, n.to.x, e), 0, mix(n.from.z, n.to.z, e))
+        meshes[n.id].rotation.y = mix(n.from.rot, n.to.rot, e)
+      }
       if (handPos) {
         hand.visible = true
+        if (hard) handPos.add(V(.012 * Math.sin(t * 9), .01 * Math.sin(t * 11 + 1), .012 * Math.sin(t * 7 + 2))) // pulso
         hand.position.copy(handPos)
         hand.rotation.y = Math.atan2(dir * 2.5 - handPos.x * .5, dir * 11 - handPos.z * .4)
       }
@@ -255,28 +383,50 @@ window.setup = (cfg, plan) => {
   // Deriva lenta más una autoexposición que reacciona con retraso a la mano.
   const phase = rand() * 6
   const exposure = t => {
+    if (hard) {
+      // Autoexposición brusca: salta al entrar o salir la mano y también sin motivo.
+      let g = 1
+      for (const s of visits) g += hard.autoExposure * .7 * (smooth((t - s.start - .35) / .25) - smooth((t - s.end - .2) / .3))
+      let prev = 1
+      for (const j of plan.gains) if (t >= j.t) { g += (j.gain - prev) * smooth((t - j.t) / .2); prev = j.gain }
+      return cfg.light.exposure * g
+    }
     let h = 0
     for (const s of plan.steps) h += smooth((t - s.start - .4) / .8) * (1 - smooth((t - s.end) / .9))
     return cfg.light.exposure * (1 + .025 * Math.sin(t * .37 + phase) + .012 * Math.sin(t * 1.9) + .045 * h)
   }
 
-  const corners = [[-4, -4], [4, -4], [4, 4], [-4, 4]].map(([x, z]) => {
-    const p = V(x, 0, z).project(cam)
+  const project = () => [[-4, -4], [4, -4], [4, 4], [-4, 4]].map(([x, z]) => {
+    const p = distort(V(x, 0, z).project(cam))
     return [(p.x + 1) / 2 * W, (1 - p.y) / 2 * H].map(v => Math.round(v * 100) / 100)
   })
+  const corners = project()
+  let bump
+  if (hard?.bump) {
+    turn(...hard.bump)
+    bump = { t: Math.round(plan.bumpAt * 100) / 100, corners: project() }
+    turn(0, 0)
+  }
 
   window.renderFrame = (i, fps) => {
     const t = i / fps
     renderer.toneMappingExposure = exposure(t)
-    const moving = plan.steps.some(s => t >= s.start - .1 && t <= s.end + .1)
+    const moving = visits.some(s => t >= s.start - .1 && t <= s.end + .1) || (plan.bumpAt && Math.abs(t - plan.bumpAt - .3) < .4)
+    movePerson(t)
     const n = moving ? 8 : 1 // desenfoque de movimiento: obturador a 1/30 s
-    for (let k = 0; k < n; k++) {
-      pose(t + k / n / 30)
+    for (let j = 0; j < n; j++) {
+      pose(t + j / n / 30)
+      shakeCam(t + j / n / 30)
+      if (k) renderer.setRenderTarget(lensTarget)
       renderer.render(scene, cam)
-      ctx.globalAlpha = 1 / (k + 1)
+      if (k) {
+        renderer.setRenderTarget(null)
+        renderer.render(lensScene, lensCam)
+      }
+      ctx.globalAlpha = 1 / (j + 1)
       ctx.drawImage(renderer.domElement, 0, 0)
     }
     return out.toDataURL('image/jpeg', .96).slice(23)
   }
-  return { corners }
+  return { corners, bump }
 }

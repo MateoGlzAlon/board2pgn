@@ -39,7 +39,7 @@ try {
   })
   await page.goto('http://synth.local/')
   await page.waitForFunction(() => window.setup, null, { timeout: 8000 })
-  const { corners } = await page.evaluate(([c, p]) => window.setup(c, p), [cfg, plan])
+  const { corners, bump } = await page.evaluate(([c, p]) => window.setup(c, p), [cfg, plan])
 
   const ff = spawn('ffmpeg', ['-v', 'error', '-y', '-f', 'image2pipe', '-c:v', 'mjpeg', '-framerate', FPS, '-i', '-',
     '-vf', `gblur=sigma=0.6,noise=c0s=${cfg.noise}:c1s=${cfg.noise >> 1}:c2s=${cfg.noise >> 1}:allf=t,format=yuv420p`,
@@ -60,6 +60,8 @@ try {
   const meta = {
     video: `${name}.mp4`, width: 1280, height: 720, corners, view: cfg.view, synthetic: true,
     moves: plan.steps.map(s => ({ san: s.san, start: round(s.start), end: round(s.end) })),
+    // Solo en los difíciles. bump: esquinas tras el golpe de cámara; todas sin contar la vibración.
+    ...(cfg.hard && { bump, feints: plan.feints.map(f => ({ start: round(f.start), end: round(f.end) })) }),
   }
   writeFileSync(opt.out ? out.replace(/\.mp4$/, '.json') : join(fixtures, `${name}.json`), JSON.stringify(meta, null, 2) + '\n')
   console.log(`${out} (${(total / FPS).toFixed(1)} s)`)

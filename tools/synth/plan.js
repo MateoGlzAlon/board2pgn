@@ -42,8 +42,46 @@ export function makePlan(pgn, cfg, maxPlies = Infinity) {
     return p
   })
 
+  // Las dificultades usan su propio azar para no alterar los vídeos sin ellas.
+  const hard = cfg.hard
+  const hrand = rng(cfg.seed + 5000)
+  const chance = p => hrand() < p
+  const hbetween = (a, b) => a + (b - a) * hrand()
+  const feints = []
+  let bumpAt = null
+
+  // Roza una pieza junto a la casilla: se aparta un poco, sin salirse de su casilla ni pisar a otra.
+  const RADIUS = { p: .29, r: .33, n: .33, b: .32, q: .37, k: .38 }
+  const nudgeNear = (sq, used, t0) => {
+    const [cx, cz] = squareXZ(sq)
+    const near = Object.entries(at).filter(([s, p]) => {
+      const [x, z] = squareXZ(s)
+      return s !== sq && !used.has(p.id) && Math.max(Math.abs(x - cx), Math.abs(z - cz)) === 1
+    })
+    if (!near.length) return []
+    const [s, p] = near[Math.floor(hrand() * near.length)]
+    const [x, z] = squareXZ(s), from = pose[p.id]
+    const a = Math.atan2(from.z - cz, from.x - cx) + hbetween(-.7, .7), d = hbetween(.07, .17)
+    const keep = (v, c) => Math.min(c + .22, Math.max(c - .22, v))
+    const to = { x: keep(from.x + Math.cos(a) * d, x), z: keep(from.z + Math.sin(a) * d, z), rot: from.rot + hbetween(-.5, .5) }
+    const clash = Object.values(at).some(o => o !== p && Math.hypot(pose[o.id].x - to.x, pose[o.id].z - to.z) < RADIUS[o.type] + RADIUS[p.type])
+    if (clash) return []
+    pose[p.id] = to
+    return [{ id: p.id, from, to, t0, t1: t0 + hbetween(.12, .25) }]
+  }
+
   let t = 2
-  const steps = moves.map(m => {
+  const steps = moves.map((m, i) => {
+    if (hard && chance(hard.feint)) {
+      // Amago: la mano entra, duda sobre una o dos casillas y se va sin tocar nada.
+      const over = sq => { const [x, z] = squareXZ(sq); return { x, z } }
+      const other = m.from[0] + (m.color === 'w' ? '3' : '6')
+      const f = { feint: true, color: m.color, start: t, enterEnd: t + hbetween(.5, .8), over: [over(m.from), over(other)], carries: [], nudges: [] }
+      f.exitStart = f.enterEnd + hbetween(1, 2.2)
+      f.end = f.exitStart + hbetween(.5, .75)
+      feints.push(f)
+      t = f.end + hbetween(.9, 1.6)
+    }
     const start = t
     const carries = []
     const carry = (piece, to, high) => {
@@ -59,6 +97,8 @@ export function makePlan(pgn, cfg, maxPlies = Infinity) {
 
     t += between(0.5, 0.75)
     const enterEnd = t
+    const hover = !!hard && chance(hard.hover)
+    if (hover) t += hbetween(1, 2) + .3 // .3 s finales para bajar a la pieza
     if (m.captured) {
       const sq = m.isEnPassant() ? m.to[0] + m.from[1] : m.to
       carry(at[sq], poseAside(m.color), true)
@@ -84,9 +124,12 @@ export function makePlan(pgn, cfg, maxPlies = Infinity) {
       next()
       carry(at[rt + r], poseOn(rt + r, m.color), true)
     }
+    let nudges = []
+    if (hard && chance(hard.nudge)) nudges = nudgeNear(m.to, new Set(carries.map(c => c.id)), carries.at(-1).t1 - .1)
+    if (hard && chance(hard.linger)) t += hbetween(1, 2)
     const exitStart = t
     t += between(0.5, 0.75)
-    const step = { san: m.san, color: m.color, start, enterEnd, carries, exitStart, end: t }
+    const step = { san: m.san, color: m.color, start, enterEnd, carries, exitStart, end: t, ...(hard && { hover, nudges }) }
 
     const real = new Chess(m.after)
     for (const f of 'abcdefgh') for (const r of '12345678') {
@@ -94,7 +137,20 @@ export function makePlan(pgn, cfg, maxPlies = Infinity) {
       if (a?.type !== b?.type || a?.color !== b?.color) throw new Error(`${m.san}: la escena no coincide en ${f + r}`)
     }
     t += between(0.8, 1.7)
+    if (hard?.bump && i === Math.floor(moves.length * .4)) { bumpAt = t; t += 1.5 }
     return step
   })
-  return { pieces, steps, duration: t + 1 }
+  const plan = { pieces, steps, duration: t + 1 }
+  if (!hard) return plan
+
+  const every = (a, b, make) => {
+    const list = []
+    for (let s = hbetween(4, a); s < t; s += hbetween(a, b)) list.push(make(s))
+    return list
+  }
+  return {
+    ...plan, feints, bumpAt,
+    gains: every(7, 16, s => ({ t: s, gain: 1 + hbetween(-1, 1) * hard.autoExposure })),
+    passes: hard.person ? every(12, 24, s => ({ t: s, dur: hbetween(4, 8), dir: chance(.5) ? 1 : -1, stop: hbetween(-4, 4), height: hbetween(0, 5) })) : [],
+  }
 }
