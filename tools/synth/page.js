@@ -220,8 +220,10 @@ window.setup = (cfg, plan) => {
   const mats = Object.fromEntries(['white', 'black'].map(k => [k[0], new THREE.MeshPhysicalMaterial({
     color: cfg.pieces[k], roughness: cfg.pieces.roughness, clearcoat: .35, clearcoatRoughness: .3,
   })]))
+  const size = cfg.pieces.scale ?? 1
   const meshes = plan.pieces.map(p => {
     const m = pieceMesh(p.type, mats[p.color], !!hard)
+    m.scale.setScalar(size)
     m.position.set(p.x, 0, p.z)
     m.rotation.y = p.rot
     if (Math.abs(p.x) > half) m.position.y = -.35
@@ -321,7 +323,7 @@ window.setup = (cfg, plan) => {
   }
 
   const ground = x => Math.abs(x) > half ? -.35 : 0
-  const gripAt = (c, pose) => V(pose.x, ground(pose.x) + GRIP[plan.pieces[c.id].type], pose.z)
+  const gripAt = (c, pose) => V(pose.x, ground(pose.x) + GRIP[plan.pieces[c.id].type] * size, pose.z)
 
   function pose(t) {
     // Se recalcula todo desde cero: el fotograma solo depende de t.
@@ -354,7 +356,7 @@ window.setup = (cfg, plan) => {
         m.rotation.y = mix(c.from.rot, c.to.rot, e)
         if (t < s.exitStart) {
           handPos = m.position.clone()
-          handPos.y += GRIP[plan.pieces[c.id].type]
+          handPos.y += GRIP[plan.pieces[c.id].type] * size
           const n = s.carries[i + 1]
           if (n && t > c.t1) {
             const v = smooth((t - c.t1 - .08) / (n.t0 - c.t1 - .16))

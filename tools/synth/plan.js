@@ -64,7 +64,7 @@ export function makePlan(pgn, cfg, maxPlies = Infinity) {
     const a = Math.atan2(from.z - cz, from.x - cx) + hbetween(-.7, .7), d = hbetween(.07, .17)
     const keep = (v, c) => Math.min(c + .22, Math.max(c - .22, v))
     const to = { x: keep(from.x + Math.cos(a) * d, x), z: keep(from.z + Math.sin(a) * d, z), rot: from.rot + hbetween(-.5, .5) }
-    const clash = Object.values(at).some(o => o !== p && Math.hypot(pose[o.id].x - to.x, pose[o.id].z - to.z) < RADIUS[o.type] + RADIUS[p.type])
+    const clash = Object.values(at).some(o => o !== p && Math.hypot(pose[o.id].x - to.x, pose[o.id].z - to.z) < (RADIUS[o.type] + RADIUS[p.type]) * (cfg.pieces.scale ?? 1))
     if (clash) return []
     pose[p.id] = to
     return [{ id: p.id, from, to, t0, t1: t0 + hbetween(.12, .25) }]

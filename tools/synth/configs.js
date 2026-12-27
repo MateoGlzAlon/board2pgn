@@ -67,4 +67,48 @@ export const configs = {
     noise: 12, crf: 29,
     hard: { lens: 0.06, shake: 0.6, bump: [-1.9, 3.0], nudge: 0.45, hover: 0.2, linger: 0.15, feint: 0.15, autoExposure: 0.2, person: true },
   },
+  // Tone on tone: the pieces almost match the squares.
+  synth_practice1: {
+    seed: 71, view: 'diagonal', captureSide: 1,
+    camera: { elevation: 52, azimuth: -35, distance: 18.5, fov: 34, target: [0, 0, 0.5] },
+    board: { light: '#d2ae7c', dark: '#7a5233', frame: '#5b3a22', grain: 0.11 },
+    pieces: { white: '#cda873', black: '#704e33', roughness: 0.42 },
+    table: '#5a6660',
+    light: { key: [-5, 13, -6], color: '#fff2e0', intensity: 2.3, ambient: 0.5, exposure: 0.8, softness: 7 },
+    skin: '#c99475', sleeve: '#8a8f98',
+    noise: 8, crf: 26,
+  },
+  // Low camera and large pieces: more hidden squares. Cold, dim light.
+  synth_practice2: {
+    seed: 82, view: 'diagonal', captureSide: 1,
+    camera: { elevation: 42, azimuth: -18, distance: 18, fov: 34, target: [0, 0, 0.3] },
+    board: { light: '#b9bcbe', dark: '#55595b', frame: '#22272a', grain: 0.04 },
+    pieces: { white: '#dcdcd6', black: '#2f3234', roughness: 0.28, scale: 1.1 },
+    table: '#7d6a58',
+    light: { key: [7, 10, 5], color: '#dfe9ff', intensity: 1.9, ambient: 0.45, exposure: 0.7, softness: 10 },
+    skin: '#6a4230', sleeve: '#b5583c',
+    noise: 11, crf: 27,
+  },
+  // Small pieces, side corner, warm lamp and the hard options.
+  synth_practice3: {
+    seed: 93, view: 'diagonal', captureSide: -1,
+    camera: { elevation: 56, azimuth: 60, distance: 18.5, fov: 34, target: [0.4, 0, 0.2] },
+    board: { light: '#e2c481', dark: '#a0622f', frame: '#7a4a24', grain: 0.09 },
+    pieces: { white: '#efe0bf', black: '#3a2a1e', roughness: 0.36, scale: 0.87 },
+    table: '#35413a',
+    light: { key: [-8, 11, 3], color: '#ffcf94', intensity: 2.4, ambient: 0.45, exposure: 0.75, softness: 6 },
+    skin: '#d8a88a', sleeve: '#e0ddd4',
+    noise: 12, crf: 28,
+    hard: { lens: 0.05, shake: 0.5, bump: [-2.2, -2.0], nudge: 0.45, hover: 0.2, linger: 0.15, feint: 0.15, autoExposure: 0.18, person: true },
+  },
+  synth_diag4: {
+    seed: 104, view: 'diagonal', captureSide: -1,
+    camera: { elevation: 49, azimuth: 118, distance: 18.5, fov: 34, target: [0.4, 0, -0.2] },
+    board: { light: '#e5dabd', dark: '#74733f', frame: '#54331f', grain: 0.06 },
+    pieces: { white: '#d9c08e', black: '#221d1b', roughness: 0.4, scale: 1.04 },
+    table: '#6b7785',
+    light: { key: [5, 12, 7], color: '#fff6ea', intensity: 2.4, ambient: 0.5, exposure: 0.75, softness: 6 },
+    skin: '#a8714f', sleeve: '#3f3350',
+    noise: 9, crf: 26,
+  },
 }
