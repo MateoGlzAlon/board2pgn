@@ -20,3 +20,20 @@ export function buildPgn({ moves, white, black, result, date }) {
   chess.setHeader('Result', result)
   return chess.pgn({ maxWidth: 80 }) + '\n'
 }
+
+const KEY = 'digichess'
+
+export const newGame = () => ({ moves: [], white: '', black: '', result: '*', date: new Date().toLocaleDateString('sv') })
+
+export function loadGame() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEY))
+    chessAt(saved.moves) // lanza si está dañada
+    return saved
+  } catch { return newGame() }
+}
+
+export function saveGame(game) {
+  if (game.moves.length) localStorage.setItem(KEY, JSON.stringify(game))
+  else localStorage.removeItem(KEY)
+}

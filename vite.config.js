@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 import basicSsl from '@vitejs/plugin-basic-ssl'
+import react from '@vitejs/plugin-react'
 
 const doble = {
   name: 'detector-doble',
@@ -9,5 +10,5 @@ const doble = {
 }
 
 export default defineConfig(({ mode }) => ({
-  plugins: [mode === 'movil' && basicSsl(), mode === 'doble' && doble],
+  plugins: [react(), mode === 'movil' && basicSsl(), mode === 'doble' && doble],
 }))

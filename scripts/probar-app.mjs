@@ -75,6 +75,7 @@ async function wholeGame(name, size) {
     if (t < 7900) assert.ok(Math.abs(gray - t / 1000 * 20 * 255 / 219) < 4, `fotograma equivocado en ${t}: ${gray}`)
   })
   assert.ok(Math.abs(frames.at(-1)[0] - 8000) < 60)
+  assert.equal(await page.evaluate(() => globalThis.detectoresCreados), 1, 'StrictMode no duplica el detector')
 
   await page.click('#undo')
   assert.equal((await sans(page)).length, 4)
@@ -117,7 +118,14 @@ async function wholeGame(name, size) {
   await page.keyboard.press('Enter')
   await page.locator('#moves [data-san=a6]').waitFor()
   assert.equal((await sans(page)).length, 6)
+  assert.equal(await page.evaluate(() => globalThis.detectoresCreados), 1)
   await shot(page, `${name}-6-camara`)
+  const track = await page.evaluateHandle(() => document.querySelector('#video').srcObject.getTracks()[0])
+  await page.click('#go-home')
+  assert.equal(await track.evaluate(t => t.readyState), 'ended', 'la cámara se apaga al salir')
+  const stopped = (await reg()).frames.length
+  await page.waitForTimeout(400)
+  assert.equal((await reg()).frames.length, stopped, 'el bucle se detiene al salir')
   await page.context().close()
 }
 

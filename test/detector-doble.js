@@ -14,6 +14,7 @@ export function createDetector({ width, height, corners }) {
   const chess = new Chess()
   const times = []
   const script = [...(globalThis.guion ?? DEFAULT)]
+  globalThis.detectoresCreados = (globalThis.detectoresCreados ?? 0) + 1
   const log = globalThis.registroDoble = { width, height, corners, frames: [] }
   let state = null
   let pending = false
