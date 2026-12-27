@@ -4,7 +4,7 @@
 import { boardProjection, validCorners } from './corners.js'
 
 const REACH = 0.035 // largest marking error per axis, as a part of the image width
-const STARTS = 2500
+const STARTS = 1500
 const rotate = (corners, turns) => corners.map((_, i) => corners[(i + turns) % 4])
 const isDark = (file, row) => (file + row) % 2 === 1
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x))
@@ -23,12 +23,15 @@ export function refineCorners(rgba, width, height, corners) {
   // Marked a quarter turn off, the pieces stand on the outer files and a1 looks light.
   const fits = [0, 1].map(turns => ({ turns, ...fit(image, rotate(corners, turns), contrast, width * REACH) }))
   const [best, other] = fits.sort((a, b) => b.quality - a.quality)
-  const moved = Math.max(...best.corners.map((p, i) => Math.hypot(p[0] - corners[(i + best.turns) % 4][0], p[1] - corners[(i + best.turns) % 4][1])))
+  const marked = rotate(corners, best.turns)
+  const moved = Math.max(...best.corners.map((p, i) => Math.hypot(p[0] - marked[i][0], p[1] - marked[i][1])))
   if (!validCorners(best.corners) || best.quality < 0.6 || best.quality - other.quality < 0.1 || moved > width * REACH * 1.6) return unsure
 
   const side = whiteSide(image, best.corners, contrast)
+  // Lens distortion bends the grid a little, so a new fit cannot improve marks that already lie on it.
+  const good = moved < width * 0.005 && gridFit(image, marked, contrast).offset < 0.45
   return {
-    corners: rotate(best.corners, 4 - best.turns),
+    corners: good ? corners : rotate(best.corners, 4 - best.turns),
     confident: true,
     flipped: side === null ? null : (best.turns + side) * 90,
   }
@@ -95,7 +98,7 @@ function fit(image, marked, contrast, reach) {
   for (const { corners: rough } of climbed.slice(0, 2)) {
     const corners = snap(image, rough, contrast)
     // The lines between the pieces look the same one square away, but the squares there do not alternate.
-    const quality = edgeQuality(image, corners, contrast) * score(corners)
+    const quality = gridFit(image, corners, contrast).quality * score(corners)
     if (quality > best.quality) best = { corners, quality }
   }
   return best
@@ -180,16 +183,19 @@ function solve(A) {
   return A.map((row, i) => row[A.length] / row[i])
 }
 
-// Part of the edges of the empty ranks that lie on the grid, 0 to 1.
-function edgeQuality(image, corners, contrast) {
-  if (!validCorners(corners)) return 0
+// quality: part of the edges of the empty ranks that lie on the grid, 0 to 1. offset: their mean distance to it, in px.
+function gridFit(image, corners, contrast) {
+  if (!validCorners(corners)) return { quality: 0, offset: Infinity }
   const at = boardProjection(corners)
-  let good = 0
+  let good = 0, found = 0, sum = 0
   for (const edge of MIDDLE) {
     const e = findEdge(image, at, edge, 0.2)
-    if (e.step > contrast * 0.3 && Math.abs(e.offset) < Math.max(1, e.square * 0.06)) good++
+    if (!(e.step > contrast * 0.3)) continue
+    found++
+    sum += Math.abs(e.offset)
+    if (Math.abs(e.offset) < Math.max(1, e.square * 0.06)) good++
   }
-  return good / MIDDLE.length
+  return { quality: good / MIDDLE.length, offset: sum / found }
 }
 
 // 0 if the light pieces are at the bottom (ranks 1 and 2), 2 if they are at the top, null if unclear.

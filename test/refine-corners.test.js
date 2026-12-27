@@ -13,15 +13,18 @@ function draw(corners, { pieces = true, board = true } = {}) {
   const px = new Uint8ClampedArray(W * H * 4).fill(255)
   const [a, b, c, d] = corners, at = boardProjection(corners)
   const paint = (x, y, v) => { const i = (y * W + x) * 4; px[i] = px[i + 1] = px[i + 2] = v }
+  const sum = new Float32Array(W * H), count = new Float32Array(W * H) // like a camera, a pixel on an edge mixes both sides
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) paint(x, y, 110 + noise(12))
   if (!board) return px
-  const span = Math.ceil(1.6 * Math.max(...[[a, b], [b, c], [c, d], [d, a]].map(([p, q]) => Math.hypot(p[0] - q[0], p[1] - q[1]))))
+  const span = Math.ceil(3 * Math.max(...[[a, b], [b, c], [c, d], [d, a]].map(([p, q]) => Math.hypot(p[0] - q[0], p[1] - q[1]))))
   for (let j = 0; j < span; j++) for (let i = 0; i < span; i++) {
-    const u = i / span * 8, v = j / span * 8, file = Math.floor(u), row = Math.floor(v)
+    const u = (i + 0.5) / span * 8, v = (j + 0.5) / span * 8, file = Math.floor(u), row = Math.floor(v)
     const [x, y] = at(u / 8, v / 8).map(Math.floor)
     const piece = pieces && (row < 2 || row > 5) && Math.hypot(u % 1 - 0.5, v % 1 - 0.5) < 0.33
-    paint(x, y, (piece ? (row < 2 ? 35 : 215) : (file + row) % 2 ? 80 : 190) + noise(12))
+    sum[y * W + x] += piece ? (row < 2 ? 35 : 215) : (file + row) % 2 ? 80 : 190
+    count[y * W + x]++
   }
+  count.forEach((n, i) => { if (n) paint(i % W, Math.floor(i / W), sum[i] / n + noise(12)) })
   return px
 }
 
@@ -50,7 +53,7 @@ for (const [name, corners] of Object.entries(VIEWS)) {
 }
 
 test('exact corners stay where they are', () => {
-  for (const corners of Object.values(VIEWS)) assert.ok(error(refineCorners(draw(corners), W, H, corners).corners, corners) < 1.5)
+  for (const corners of Object.values(VIEWS)) assert.deepEqual(refineCorners(draw(corners), W, H, corners), { corners, confident: true, flipped: 0 })
 })
 
 test('tells how far the board is turned and keeps the marked order', () => {
