@@ -12,8 +12,9 @@ onmessage = ({ data }) => {
     const events = detector.push(new Uint8ClampedArray(data.rgba), data.t) ?? []
     postMessage({ type: 'push', t: data.t, events, moves: events.some(e => e.type === 'move') ? detector.history() : null })
   } else {
-    // A fix can cross with a move detected meanwhile and stop being legal: the reply shows the real list.
-    try { data.type === 'play' ? detector.play(data.san) : detector.undo() } catch (e) { console.warn(e) }
+    // A move answers one position: a double click, or a move detected meanwhile, makes it out of date.
+    if (data.type === 'undo') detector.undo()
+    else if (detector.history().length === data.ply) detector.play(data.san)
     postMessage({ type: 'fix', events: [], moves: detector.history() })
   }
 }

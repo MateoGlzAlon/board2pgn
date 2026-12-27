@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Board from './Board.jsx'
 import { buildPgn, chessAt } from './game.js'
+import { useKeepFocus } from './useKeepFocus.js'
 
 const NO_SQUARES = []
 
 export default function Game({ game, status, notice, onPlay, onUndo, onDismiss, onDetails }) {
   const { moves } = game
+  const panel = useRef(null)
+  useKeepFocus(panel)
   const [viewPly, setViewPly] = useState(null) // null: follow the last move
   const ply = Math.min(viewPly ?? moves.length, moves.length)
   const live = ply === moves.length
@@ -26,7 +29,7 @@ export default function Game({ game, status, notice, onPlay, onUndo, onDismiss, 
 
   return (
     <>
-      <div id="game">
+      <div id="game" ref={panel} tabIndex={-1}>
         <p id="status" role="status" data-state={status.state}>{status.text}</p>
         <div role="alert">
           {notice && <Notice notice={notice} fits={fits} onPlay={play} onDismiss={onDismiss} />}
