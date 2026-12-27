@@ -23,7 +23,8 @@ const LIMITE_MS = 15 * 60 * 1000
 
 const AYUDA = `Uso: node tools/evaluar.js [opciones]
   --detector <ruta>   detector a probar (por defecto src/detector.js)
-  --partidas <a,b>    solo esas (por defecto las 5 oficiales y las 2 pruebas aparte)
+  --partidas <a,b>    solo esas (por defecto las 5 oficiales y las 2 pruebas aparte);
+                      cualquier otra con .json y .pgn, como synth_dura1, sale en la tabla aparte
   --fixtures <dir>    otra carpeta de fixtures; se mira antes que test/fixtures
   --samples <dir>     carpeta de vídeos (por defecto samples/ del repositorio principal)
   --fps <n>           fotogramas por segundo que recibe el detector (por defecto 8)
@@ -31,6 +32,11 @@ const AYUDA = `Uso: node tools/evaluar.js [opciones]
   --salida <archivo>  dónde guardar la tabla, con todos los detalles
 Sin --salida, solo una ejecución completa con src/detector.js actualiza docs/resultados.md,
 y ahí los detalles de ${RESERVADA} no aparecen.`
+
+// samples/ no está en git: solo existe en el repositorio principal, no en los worktrees.
+export function carpetaSamples() {
+  return path.join(execFileSync('git', ['-C', RAIZ, 'rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8' }).trim(), '../samples')
+}
 
 export function jugadasDePgn(pgn) {
   const c = new Chess()
@@ -130,7 +136,7 @@ async function evaluar({ nombre, detector, dirs, samples, fps }) {
     return { ...base, estado: ok ? 'OK' : 'FALLO', detalle: `${r.correctas}/${r.total} medias jugadas; diferencia: ${r.diferencia}` }
   }
   const r = comparar(jugadasDePgn(texto).map(m => m.san), obtenidas.map(m => m.san))
-  return { ...base, ...r, estado: r.exacto ? 'EXACTO' : 'FALLO' }
+  return { ...base, ...r, detalle: `${r.correctas}/${r.total} medias jugadas; diferencia: ${r.diferencia}`, estado: r.exacto ? 'EXACTO' : 'FALLO' }
 }
 
 function enProceso(tarea) {
@@ -155,7 +161,7 @@ function informe(res, { ocultar }) {
     return [n, r.vista ?? vista, (r.sintetica ?? sint) ? 'sintética' : 'real',
       r.total === undefined ? '-' : `${r.correctas}/${r.total}`, r.diferencia ?? r.detalle, r.dudas, r.ilegales, r.estado]
   })
-  const aparte = APARTE.filter(n => res[n]).map(n => [n, res[n].vista, res[n].detalle, res[n].dudas, res[n].ilegales, res[n].estado])
+  const aparte = Object.keys(res).filter(n => !(n in OFICIALES)).map(n => [n, res[n].vista, res[n].detalle, res[n].dudas, res[n].ilegales, res[n].estado])
   const trozos = []
   if (partidas.length) {
     trozos.push(tabla(['Partida', 'Vista', 'Tipo', 'Correctas', 'Primera diferencia', 'Dudas', 'Ilegales', 'Resultado'], partidas))
@@ -164,7 +170,7 @@ function informe(res, { ocultar }) {
   if (aparte.length) {
     trozos.push('Pruebas aparte (no cuentan como partidas):')
     trozos.push(tabla(['Vídeo', 'Vista', 'Detalle', 'Dudas', 'Ilegales', 'Resultado'], aparte))
-    trozos.push('cam_example no es legal: OK si avisa al menos una vez y no inventa jugadas. knightvision_3s dura 3,5 s: OK si registra al menos 1 de 2 medias jugadas y ninguna equivocada.')
+    if (APARTE.some(n => res[n])) trozos.push('cam_example no es legal: OK si avisa al menos una vez y no inventa jugadas. knightvision_3s dura 3,5 s: OK si registra al menos 1 de 2 medias jugadas y ninguna equivocada.')
   }
   return trozos.join('\n\n') + '\n'
 }
@@ -177,14 +183,11 @@ async function main() {
   if (o.help) return console.log(AYUDA)
   const todas = [...Object.keys(OFICIALES), ...APARTE]
   const elegidas = o.partidas?.split(',') ?? todas
-  const raras = elegidas.filter(n => !todas.includes(n))
-  if (raras.length) throw new Error(`partida desconocida: ${raras.join(', ')}. Hay: ${todas.join(', ')}`)
   const fps = Number(o.fps)
   if (!(fps > 0)) throw new Error('--fps debe ser un número mayor que 0')
   const detector = path.resolve(o.detector ?? path.join(RAIZ, 'src/detector.js'))
   if (!existsSync(detector)) throw new Error(`no existe el detector ${detector}`)
-  const samples = path.resolve(o.samples ?? path.join(
-    execFileSync('git', ['-C', RAIZ, 'rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8' }).trim(), '../samples'))
+  const samples = path.resolve(o.samples ?? carpetaSamples())
   const dirs = [...(o.fixtures ? [path.resolve(o.fixtures)] : []), path.join(RAIZ, 'test/fixtures')]
 
   const res = {}
