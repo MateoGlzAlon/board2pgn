@@ -11,4 +11,5 @@ const fakeDetector = {
 
 export default defineConfig(({ mode }) => ({
   plugins: [react(), mode === 'phone' && basicSsl(), mode === 'fake' && fakeDetector],
+  worker: { plugins: () => [mode === 'fake' && fakeDetector] },
 }))

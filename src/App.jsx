@@ -135,23 +135,22 @@ export default function App() {
         moves: base.moves,
         signal,
         isWaiting: () => wait.current.paused || (kind === 'file' && wait.current.notice?.type === 'ambiguous'),
-        onEvents,
+        onReply,
         onProgress: value => { if (progress.current) progress.current.value = value },
       })
-      detector.current = run.detector
+      detector.current = run
       run.done.then(() => { if (!signal.aborted) setStatus({ state: 'finished', text: 'Video finished' }) }, fail)
     } catch (e) { fail(e) }
   }
 
-  function onEvents(events) {
+  function onReply({ type, events, moves }) {
+    if (type === 'fix') changeNotice(null)
     for (const e of events) {
       if (e.type === 'state') {
         setStatus(e.state === 'moving' ? { state: 'moving', text: 'Hand over the board' } : { state: 'stable', text: 'Ready' })
-      } else if (e.type === 'move') {
-        changeNotice(null)
-        setMoves(detector.current.history())
-      } else changeNotice(e)
+      } else changeNotice(e.type === 'move' ? null : e)
     }
+    if (moves) setMoves(moves)
   }
 
   function calibrate() {
@@ -179,10 +178,8 @@ export default function App() {
   // ---- corrections
 
   function play(san) {
-    if (detector.current) {
-      detector.current.play(san)
-      setMoves(detector.current.history())
-    } else {
+    if (detector.current) detector.current.play(san)
+    else {
       const { from, to } = chessAt(game.moves).move(san)
       setMoves([...game.moves, { san, from, to }])
     }
@@ -190,10 +187,8 @@ export default function App() {
   }
 
   function undo() {
-    if (detector.current) {
-      detector.current.undo()
-      setMoves(detector.current.history())
-    } else setMoves(game.moves.slice(0, -1))
+    if (detector.current) detector.current.undo()
+    else setMoves(game.moves.slice(0, -1))
     changeNotice(null)
   }
 
