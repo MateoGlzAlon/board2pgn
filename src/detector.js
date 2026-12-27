@@ -557,13 +557,21 @@ export function createDetector({ width, height, corners, debug }) {
       for (const s of best.squares) for (const p of shape((best.after[s] ?? before[s]).type, s).outer) keep[p] = 0
       return keep
     }
+    // Something else changed as well: the move may be half done (castling), so give it time.
+    // A new piece elsewhere never expires: accepting now would skip a move silently.
+    const pendingChange = best => unexplained(best, before, changes)
+      .some(([s, x]) => x.gain > 0.2 && (t - since.get(s) < DWELL_WARN || x.to !== EMPTY && !before[s]))
+    // Weak differences that were already there before the last move are residue, not a reply
+    const last = history.at(-1)?.t ?? -Infinity
+    const residue = best => {
+      const own = best.squares.filter(s => changes.has(s))
+      return own.length > 0 && own.every(s => since.get(s) < last && changes.get(s).gain < 0.45)
+    }
     const doubt = r && denies(r.best.after)
     // In calm, rivals that contradict what a square shows do not count
-    const wins = r => r.margin >= MIN_MARGIN || dwell >= DWELL_WEAK && r.margin > -0.1 && r.clean >= 0.2 && (r.best.worst > 0.15 || dwell >= DWELL_DOUBT)
+    const wins = r => r.margin >= MIN_MARGIN || dwell >= DWELL_WEAK && r.margin > (dwell >= DWELL_DOUBT ? -0.25 : -0.1) && r.clean >= 0.2 && (r.best.worst > 0.15 || dwell >= DWELL_DOUBT)
     if (r && !r.twins.length && wins(r) && base > r.best.cost
-      && (dwell >= DWELL_DOUBT || !maybeCastling(r.best) && r.best.worst >= MIN_WORST) && (!doubt || dwell >= DWELL_DOUBT && !hand)
-      // Something else changed as well: the move may be half done (castling), so give it time
-      && !unexplained(r.best, before, changes).some(([s, x]) => x.gain > 0.2 && t - since.get(s) < DWELL_WARN)) {
+      && (dwell >= DWELL_DOUBT || !maybeCastling(r.best) && r.best.worst >= MIN_WORST) && (!doubt || dwell >= DWELL_DOUBT && !hand) && !pendingChange(r.best) && !residue(r.best)) {
       const firm = r.margin > 0.15 && r.best.worst > 0.1
       if (dwell >= (firm ? DWELL_MOVE : DWELL_WEAK) && !hand) return accept(r.best.moves, t, true, leftover(r))
       if (dwell < DWELL_MOVE && clear(r)) return accept(r.best.moves, t, false)
@@ -577,7 +585,7 @@ export function createDetector({ width, height, corners, debug }) {
       if (key !== twoKey && (dwell >= DWELL_MOVE ? !hand : quietFor(strong.map(([s]) => s), t))) {
         twoKey = key
         const two = rankTwo(before, changes, base)
-        if (two && two.margin >= MIN_MARGIN && (dwell >= DWELL_MOVE || clear(two))) return accept(two.best.moves, t, dwell >= DWELL_MOVE, leftover(two))
+        if (two && two.margin >= MIN_MARGIN && !pendingChange(two.best) && !residue(two.best) && (dwell >= DWELL_MOVE || clear(two))) return accept(two.best.moves, t, dwell >= DWELL_MOVE, leftover(two))
       }
     }
     // Piezas ya posadas que ninguna jugada explica todavía
