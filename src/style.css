@@ -49,12 +49,12 @@ button:disabled, select:disabled { opacity: .45; cursor: default; }
 .grid, .grid-shadow { fill: none; vector-effect: non-scaling-stroke; stroke: #ffe14d; stroke-width: 1.5; }
 .grid-shadow { stroke: #000a; stroke-width: 3.5; }
 #overlay text { fill: #fff; stroke: #000; stroke-width: .22em; paint-order: stroke; font-weight: 700; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
-.corner { cursor: grab; touch-action: none; outline: none; }
+.corner { cursor: grab; outline: none; }
 .corner .hit { fill: transparent; }
 .corner .ring { fill: #0003; stroke: #ffe14d; stroke-width: 3; }
 .corner .center { fill: #ffe14d; }
 .corner:focus-visible .ring { stroke: #fff; stroke-width: 5; }
-[data-screen=calibrate] #overlay { cursor: crosshair; }
+[data-screen=calibrate] #overlay { cursor: crosshair; touch-action: none; }
 
 #progress { width: 100%; accent-color: var(--green); margin-bottom: 8px; }
 

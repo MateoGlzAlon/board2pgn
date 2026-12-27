@@ -129,6 +129,28 @@ async function wholeGame(name, size) {
   await page.context().close()
 }
 
+// Arrastrar con el dedo en una pantalla baja: la página podría desplazarse y soltar la esquina.
+async function touchDrag() {
+  const page = await open({ width: 390, height: 500 })
+  await page.setInputFiles('#video-file', clip)
+  await page.click('#place-corners')
+  const spot = async i => {
+    const b = await page.locator('.corner .center').nth(i).boundingBox()
+    return { x: b.x + b.width / 2, y: b.y + b.height / 2 }
+  }
+  const from = await spot(0)
+  const scroll = await page.evaluate(() => scrollY)
+  const cdp = await page.context().newCDPSession(page)
+  const touch = (type, dy) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: from.x, y: from.y + dy }] })
+  await touch('touchStart', 0)
+  for (let dy = 5; dy <= 80; dy += 5) await touch('touchMove', dy)
+  await touch('touchEnd')
+  const to = await spot(0)
+  assert.equal(await page.evaluate(() => scrollY), scroll, 'la página se ha desplazado al arrastrar')
+  assert.ok(Math.abs(to.y - from.y - 80) < 3, `la esquina se ha movido ${to.y - from.y} px en vez de 80`)
+  await page.context().close()
+}
+
 async function cornersFromUrl() {
   const page = await open({ width: 390, height: 844 }, '?corners=' + CORNERS.flat())
   await page.setInputFiles('#video-file', clip)
@@ -144,6 +166,7 @@ try {
     wholeGame('movil', { width: 390, height: 844 }),
     wholeGame('escritorio', { width: 1440, height: 900 }),
     cornersFromUrl(),
+    touchDrag(),
   ])
   assert.deepEqual(errors, [])
 } finally {

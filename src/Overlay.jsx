@@ -34,7 +34,7 @@ export default function Overlay({ size: [w, h], corners, editing, onChange }) {
       const i = +handle.dataset.i, [x, y] = point(e)
       drag.current = { i, dx: corners[i][0] - x, dy: corners[i][1] - y }
       svg.current.setPointerCapture(e.pointerId)
-      handle.focus()
+      handle.focus({ preventScroll: true })
       e.preventDefault()
     },
     onPointerMove(e) {
