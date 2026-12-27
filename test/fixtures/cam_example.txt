@@ -1,0 +1,21 @@
+# cam_example.mp4 - orden fisico, origen-destino, segundo aprox. en que ya se ve hecha
+# No es una partida legal: negras mueven dos veces seguidas en 7 y 13; blancas en 9; 18 ignora un jaque
+1 f2f4 5
+2 f7f5 7
+3 g1h3 8
+4 b8c6 11
+5 e2e4 17
+6 f5e4 19
+7 g8f6 22
+8 f1c4 26
+9 d1h5 26
+10 f6h5 30
+11 h1f1 32
+12 d7d5 35
+13 c8h3 38
+14 g2h3 41
+15 h5f4 45
+16 d2d3 49
+17 f4d3 52
+18 f1f3 54
+19 g7g5 57
