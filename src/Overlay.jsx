@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { boardProjection, validCorners } from './geometry.js'
+import { boardProjection, validCorners } from './corners.js'
 
 export const CORNER_NAMES = ['a8', 'h8', 'h1', 'a1']
 const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }

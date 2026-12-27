@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom'
 import { analyze, closeSource, openCamera, openFile } from './capture.js'
 import Game from './Game.jsx'
 import { chessAt, loadGame, newGame, saveGame } from './game.js'
-import { cornersFromUrl, validCorners } from './geometry.js'
+import { cornersFromUrl, validCorners } from './corners.js'
 import Overlay, { CORNER_NAMES } from './Overlay.jsx'
 
 const same = (a, b) => JSON.stringify([a?.type, a?.options, a?.squares]) === JSON.stringify([b?.type, b?.options, b?.squares])

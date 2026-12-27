@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Chess } from 'chess.js'
-import { boardProjection, validCorners, cornersFromUrl } from '../src/geometry.js'
+import { boardProjection, validCorners, cornersFromUrl } from '../src/corners.js'
 import { buildPgn } from '../src/game.js'
 
 const quad = [[100, 50], [500, 80], [620, 400], [20, 380]]
