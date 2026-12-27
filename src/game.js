@@ -6,9 +6,6 @@ export function chessAt(moves, ply = moves.length) {
   return chess
 }
 
-const LETTERS = { K: 'R', Q: 'D', R: 'T', B: 'A', N: 'C' }
-export const spanish = san => san.replace(/[KQRBN]/g, l => LETTERS[l])
-
 export function buildPgn({ moves, white, black, result, date }) {
   const chess = chessAt(moves)
   const clean = name => name?.replace(/["\\\r\n]/g, ' ').trim() || '?'
@@ -28,7 +25,7 @@ export const newGame = () => ({ moves: [], white: '', black: '', result: '*', da
 export function loadGame() {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY))
-    chessAt(saved.moves) // lanza si está dañada
+    chessAt(saved.moves) // throws if damaged
     return saved
   } catch { return newGame() }
 }

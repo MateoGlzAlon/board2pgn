@@ -1,28 +1,28 @@
 # digichess
 
-Graba un tablero real con la cámara y obtén un tablero digital en vivo y un PGN. El vídeo no sale del dispositivo.
+Film a real chessboard and get a live digital board and a PGN. The video never leaves your device.
 
-## Arrancar
+## Start
 
 ```sh
 npm install
-npm run dev      # en este ordenador: http://localhost:5173
-npm run movil    # para el móvil, en la misma wifi
+npm run dev      # on this computer: http://localhost:5173
+npm run phone    # for your phone, on the same Wi-Fi
 ```
 
-Con `npm run movil`, abre en el móvil la dirección `https://192.168…:4173` que sale como «Network». El certificado es propio, así que el navegador avisa la primera vez: elige continuar (en iPhone, «Mostrar detalles» y «visitar este sitio web»). Sin HTTPS el móvil no deja usar la cámara.
+With `npm run phone`, open the `https://192.168…:4173` address listed as "Network" on your phone. The certificate is self-signed, so the browser warns you the first time: choose to continue (on iPhone, "Show Details", then "visit this website"). Without HTTPS, phones do not allow the camera.
 
-## Usar
+## Use
 
-1. Elige la cámara o un vídeo que empiece en la posición inicial.
-2. Toca las esquinas exteriores del tablero en orden a8, h8, h1, a1 y ajusta la rejilla.
-3. Juega. Si hay una duda, elige la jugada. Al acabar, descarga el PGN.
+1. Choose the camera, or a video that starts from the initial position.
+2. Tap the outer corners of the board in the order a8, h8, h1, a1 and adjust the grid.
+3. Play. If the app is unsure, pick the move. At the end, download the PGN.
 
-## Desarrollo
+## Development
 
-- `npm test`: pruebas de Node.
-- `npm run test:app [carpeta]`: recorre la app en Chromium y guarda capturas (necesita ffmpeg).
-- `npm run dev:doble`: la app con un detector de mentira que sigue un guion.
-- `?corners=x,y,x,y,x,y,x,y`: esquinas a8, h8, h1, a1 en px del vídeo; salta la calibración.
+- `npm test`: Node tests.
+- `npm run test:app [folder]`: walks through the app in Chromium and saves screenshots (needs ffmpeg).
+- `npm run dev:fake`: the app with a fake detector that follows a script.
+- `?corners=x,y,x,y,x,y,x,y`: corners a8, h8, h1, a1 in video px; skips calibration.
 
-Las piezas de `src/board.js` están dibujadas para este proyecto.
+The pieces in `src/Board.jsx` were drawn for this project.

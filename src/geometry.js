@@ -1,4 +1,4 @@
-// Homografía que lleva el cuadrado unidad (a8, h8, h1, a1) a las cuatro esquinas.
+// Homography from the unit square (a8, h8, h1, a1) to the four corners.
 export function boardProjection([[x0, y0], [x1, y1], [x2, y2], [x3, y3]]) {
   const sx = x0 - x1 + x2 - x3, sy = y0 - y1 + y2 - y3
   const dx1 = x1 - x2, dx2 = x3 - x2, dy1 = y1 - y2, dy2 = y3 - y2
@@ -14,7 +14,7 @@ export function boardProjection([[x0, y0], [x1, y1], [x2, y2], [x3, y3]]) {
   }
 }
 
-// Convexas y en el sentido del reloj: una cámara nunca ve a8-h8-h1-a1 al revés.
+// Convex and clockwise: a camera never sees a8-h8-h1-a1 the other way round.
 export function validCorners(corners) {
   return corners?.length === 4 && corners.flat().every(Number.isFinite) && corners.every((p, i) => {
     const q = corners[(i + 1) % 4], r = corners[(i + 2) % 4]

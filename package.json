@@ -6,9 +6,9 @@
     "dev": "vite",
     "build": "vite build",
     "test": "node --test",
-    "dev:doble": "vite --mode doble",
-    "movil": "vite build && vite preview --mode movil --host",
-    "test:app": "node scripts/probar-app.mjs"
+    "dev:fake": "vite --mode fake",
+    "phone": "vite build && vite preview --mode phone --host",
+    "test:app": "node scripts/walkthrough.mjs"
   },
   "dependencies": {
     "chess.js": "^1.4.0",

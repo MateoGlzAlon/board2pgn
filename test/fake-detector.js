@@ -1,5 +1,5 @@
-// Doble de src/detector.js para desarrollar la app: misma API, sigue un guion por tiempo en vez de mirar la imagen.
-// Solo se usa con `vite --mode doble`. globalThis.guion = [[segundo, evento], ...]
+// Stand-in for src/detector.js: same API, but follows a timed script instead of looking at the picture.
+// Only used with `vite --mode fake`. globalThis.fakeScript = [[second, event], ...]
 import { Chess } from 'chess.js'
 
 const DEFAULT = [
@@ -13,9 +13,9 @@ const DEFAULT = [
 export function createDetector({ width, height, corners }) {
   const chess = new Chess()
   const times = []
-  const script = [...(globalThis.guion ?? DEFAULT)]
-  globalThis.detectoresCreados = (globalThis.detectoresCreados ?? 0) + 1
-  const log = globalThis.registroDoble = { width, height, corners, frames: [] }
+  const script = [...(globalThis.fakeScript ?? DEFAULT)]
+  globalThis.detectorsCreated = (globalThis.detectorsCreated ?? 0) + 1
+  const log = globalThis.fakeLog = { width, height, corners, frames: [] }
   let state = null
   let pending = false
   const move = (san, t) => {
@@ -26,7 +26,7 @@ export function createDetector({ width, height, corners }) {
   }
   return {
     push(rgba, t) {
-      if (rgba.length !== width * height * 4) throw new Error('fotograma de tamaño incorrecto')
+      if (rgba.length !== width * height * 4) throw new Error('wrong frame size')
       log.frames.push([t, rgba[(width * (height >> 1) + (width >> 1)) * 4]])
       const events = []
       const next = script[0] && script[0][0] * 1000 - t < 400 ? 'moving' : 'stable'

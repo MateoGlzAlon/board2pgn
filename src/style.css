@@ -96,6 +96,6 @@ button:disabled, select:disabled { opacity: .45; cursor: default; }
   [data-screen=game][data-source=none] #work { grid-template-columns: minmax(0, 1fr) 340px; }
   [data-screen=game] #stage { --tall: 70dvh; }
 }
-/* Alto fijo: si el texto cambia de líneas, el vídeo no se mueve bajo el dedo. */
+/* Fixed height: the video must not shift under the finger when the text wraps. */
 #corner-prompt { min-height: 4.4em; }
 @media (min-width: 700px) { #corner-prompt { max-width: none; min-height: 1.5em; } }

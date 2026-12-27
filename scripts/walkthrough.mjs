@@ -1,4 +1,4 @@
-// Recorre la app en Chromium con el doble del detector: npm run test:app [carpeta para capturas]
+// Walks through the app in Chromium with the fake detector: npm run test:app [screenshot folder]
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync } from 'node:fs'
@@ -10,11 +10,11 @@ import { createServer } from 'vite'
 
 const out = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'digichess-'))
 const clip = join(out, 'clip.webm')
-// El brillo sube con el tiempo (20 por segundo): así se comprueba que cada fotograma es el de su instante.
+// Brightness rises with time (20 per second), which proves each frame belongs to its timestamp.
 execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=black:s=640x480:r=30:d=8',
   '-vf', "geq=lum='16+20*T':cb=128:cr=128", '-c:v', 'libvpx', '-b:v', '1M', clip])
 
-const server = await createServer({ mode: 'doble', logLevel: 'error', server: { port: 0 } })
+const server = await createServer({ mode: 'fake', logLevel: 'error', server: { port: 0 } })
 await server.listen()
 const url = server.resolvedUrls.local[0]
 const browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] })
@@ -32,11 +32,11 @@ async function open(size, path = '') {
 }
 const shot = (page, name) => page.screenshot({ path: join(out, name + '.png'), fullPage: true })
 const sans = page => page.locator('#moves button').evaluateAll(bs => bs.map(b => b.dataset.san))
-const noOverflow = async page => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'desborda a lo ancho')
+const noOverflow = async page => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'overflows sideways')
 
 async function wholeGame(name, size) {
   const page = await open(size)
-  await shot(page, `${name}-1-inicio`)
+  await shot(page, `${name}-1-home`)
   await noOverflow(page)
   await page.setInputFiles('#video-file', clip)
   await page.locator('[data-screen=calibrate]').waitFor()
@@ -50,32 +50,32 @@ async function wholeGame(name, size) {
   await page.mouse.down()
   await page.mouse.move(...at(CORNERS[3]), { steps: 5 })
   await page.mouse.up()
-  await shot(page, `${name}-2-calibrar`)
+  await shot(page, `${name}-2-calibrate`)
   await noOverflow(page)
   await page.click('#start')
 
   await page.locator('#notice[data-type=ambiguous]').waitFor()
-  const reg = () => page.evaluate(() => globalThis.registroDoble)
-  ;(await reg()).corners.flat().forEach((n, i) => assert.ok(Math.abs(n - CORNERS.flat()[i]) < 3, `esquina desplazada: ${n} en vez de ${CORNERS.flat()[i]}`))
-  await shot(page, `${name}-3-duda`)
+  const reg = () => page.evaluate(() => globalThis.fakeLog)
+  ;(await reg()).corners.flat().forEach((n, i) => assert.ok(Math.abs(n - CORNERS.flat()[i]) < 3, `corner off: ${n} instead of ${CORNERS.flat()[i]}`))
+  await shot(page, `${name}-3-doubt`)
   const waiting = (await reg()).frames.length
   await page.waitForTimeout(400)
-  assert.equal((await reg()).frames.length, waiting, 'el vídeo espera la respuesta')
+  assert.equal((await reg()).frames.length, waiting, 'the video waits for the answer')
   await page.click('#notice [data-san=Nc6]')
   await page.locator('#notice[data-type=illegal]').waitFor()
   await page.locator('#status[data-state=finished]').waitFor()
-  await shot(page, `${name}-4-ilegal`)
+  await shot(page, `${name}-4-illegal`)
   await noOverflow(page)
   await page.click('#notice [data-san=Bb5]')
   assert.deepEqual(await sans(page), ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5'])
 
   const { frames } = await reg()
   frames.forEach(([t, gray], i) => {
-    if (i) assert.ok(t > frames[i - 1][0] && t - frames[i - 1][0] <= 190, `hueco en ${t}`)
-    if (t < 7900) assert.ok(Math.abs(gray - t / 1000 * 20 * 255 / 219) < 4, `fotograma equivocado en ${t}: ${gray}`)
+    if (i) assert.ok(t > frames[i - 1][0] && t - frames[i - 1][0] <= 190, `gap at ${t}`)
+    if (t < 7900) assert.ok(Math.abs(gray - t / 1000 * 20 * 255 / 219) < 4, `wrong frame at ${t}: ${gray}`)
   })
   assert.ok(Math.abs(frames.at(-1)[0] - 8000) < 60)
-  assert.equal(await page.evaluate(() => globalThis.detectoresCreados), 1, 'StrictMode no duplica el detector')
+  assert.equal(await page.evaluate(() => globalThis.detectorsCreated), 1, 'StrictMode must not create two detectors')
 
   await page.click('#undo')
   assert.equal((await sans(page)).length, 4)
@@ -86,7 +86,7 @@ async function wholeGame(name, size) {
   await page.click('#next')
   assert.equal(await page.locator('[data-square=e4] [data-piece=wp]').count(), 1)
 
-  await page.fill('#white', 'Ana')
+  await page.fill('#white', 'Ann')
   await page.selectOption('#result', '1-0')
   await page.reload()
   await page.click('#open-saved')
@@ -94,17 +94,17 @@ async function wholeGame(name, size) {
   await page.click('#undo')
   await page.selectOption('#manual-move', 'Bb5')
   await page.click('#add-move')
-  await shot(page, `${name}-5-guardada`)
+  await shot(page, `${name}-5-saved`)
   await noOverflow(page)
   const [file] = await Promise.all([page.waitForEvent('download'), page.click('#download')])
   const chess = new Chess()
   chess.loadPgn(readFileSync(await file.path(), 'utf8'))
   assert.deepEqual(chess.history(), ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5'])
-  assert.equal(chess.getHeaders().White, 'Ana')
+  assert.equal(chess.getHeaders().White, 'Ann')
   assert.equal(chess.getHeaders().Result, '1-0')
 
-  // reanudar con la cámara desde la partida guardada, y colocar las esquinas solo con teclado
-  await page.evaluate(() => { globalThis.guion = [[1, { type: 'move', san: 'a6' }]] })
+  // resume the saved game with the camera, placing the corners by keyboard only
+  await page.evaluate(() => { globalThis.fakeScript = [[1, { type: 'move', san: 'a6' }]] })
   await page.click('#go-home')
   await page.click('#use-camera')
   await page.locator('[data-screen=calibrate]').waitFor()
@@ -118,18 +118,18 @@ async function wholeGame(name, size) {
   await page.keyboard.press('Enter')
   await page.locator('#moves [data-san=a6]').waitFor()
   assert.equal((await sans(page)).length, 6)
-  assert.equal(await page.evaluate(() => globalThis.detectoresCreados), 1)
-  await shot(page, `${name}-6-camara`)
+  assert.equal(await page.evaluate(() => globalThis.detectorsCreated), 1)
+  await shot(page, `${name}-6-camera`)
   const track = await page.evaluateHandle(() => document.querySelector('#video').srcObject.getTracks()[0])
   await page.click('#go-home')
-  assert.equal(await track.evaluate(t => t.readyState), 'ended', 'la cámara se apaga al salir')
+  assert.equal(await track.evaluate(t => t.readyState), 'ended', 'the camera turns off on leaving')
   const stopped = (await reg()).frames.length
   await page.waitForTimeout(400)
-  assert.equal((await reg()).frames.length, stopped, 'el bucle se detiene al salir')
+  assert.equal((await reg()).frames.length, stopped, 'the loop stops on leaving')
   await page.context().close()
 }
 
-// Arrastrar con el dedo en una pantalla baja: la página podría desplazarse y soltar la esquina.
+// Finger drag on a short screen: the page could scroll and drop the corner.
 async function touchDrag() {
   const page = await open({ width: 390, height: 500 })
   await page.setInputFiles('#video-file', clip)
@@ -146,8 +146,8 @@ async function touchDrag() {
   for (let dy = 5; dy <= 80; dy += 5) await touch('touchMove', dy)
   await touch('touchEnd')
   const to = await spot(0)
-  assert.equal(await page.evaluate(() => scrollY), scroll, 'la página se ha desplazado al arrastrar')
-  assert.ok(Math.abs(to.y - from.y - 80) < 3, `la esquina se ha movido ${to.y - from.y} px en vez de 80`)
+  assert.equal(await page.evaluate(() => scrollY), scroll, 'the page scrolled while dragging')
+  assert.ok(Math.abs(to.y - from.y - 80) < 3, `the corner moved ${to.y - from.y} px instead of 80`)
   await page.context().close()
 }
 
@@ -155,16 +155,16 @@ async function cornersFromUrl() {
   const page = await open({ width: 390, height: 844 }, '?corners=' + CORNERS.flat())
   await page.setInputFiles('#video-file', clip)
   await page.locator('[data-screen=game]').waitFor()
-  assert.deepEqual(await page.evaluate(() => globalThis.registroDoble.corners), CORNERS)
+  assert.deepEqual(await page.evaluate(() => globalThis.fakeLog.corners), CORNERS)
   await page.click('#go-home')
-  await page.setInputFiles('#video-file', { name: 'x.mp4', mimeType: 'video/mp4', buffer: Buffer.from('nada') })
-  await page.locator('#error', { hasText: 'no puede leer' }).waitFor()
+  await page.setInputFiles('#video-file', { name: 'x.mp4', mimeType: 'video/mp4', buffer: Buffer.from('nothing') })
+  await page.locator('#error', { hasText: 'cannot read' }).waitFor()
 }
 
 try {
   await Promise.all([
-    wholeGame('movil', { width: 390, height: 844 }),
-    wholeGame('escritorio', { width: 1440, height: 900 }),
+    wholeGame('phone', { width: 390, height: 844 }),
+    wholeGame('desktop', { width: 1440, height: 900 }),
     cornersFromUrl(),
     touchDrag(),
   ])
@@ -173,4 +173,4 @@ try {
   await browser.close()
   await server.close()
 }
-console.log('App correcta. Capturas en', out)
+console.log('App OK. Screenshots in', out)

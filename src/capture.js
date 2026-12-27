@@ -1,8 +1,8 @@
-// Cámara, vídeo y bucle de análisis. Sin React: la interfaz solo recibe los eventos.
+// Camera, video and analysis loop. No React here: the interface only receives events.
 import { createDetector } from './detector.js'
 
-const STEP = 1 / 8 // segundos entre fotogramas analizados
-const MAX_SIDE = 1280 // fotogramas mayores se reducen antes de analizarlos
+const STEP = 1 / 8 // seconds between analyzed frames
+const MAX_SIDE = 1280 // larger frames are scaled down before analysis
 
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 
@@ -20,7 +20,7 @@ function seek(video, t) {
   return seeked
 }
 
-// Instante del siguiente fotograma mostrado, o null si no llega ninguno.
+// Time of the next displayed frame, or null if none arrives.
 const nextFrame = video => new Promise(resolve => {
   const id = video.requestVideoFrameCallback?.((_, { mediaTime }) => { clearTimeout(timer); resolve(mediaTime) })
   const timer = setTimeout(() => { video.cancelVideoFrameCallback?.(id); resolve(null) }, 500)
@@ -52,21 +52,21 @@ export async function openCamera(video, deviceId, signal, onEnded) {
   const cameras = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput')
   return {
     cameraId: track.getSettings().deviceId,
-    cameras: cameras.map((c, i) => ({ id: c.deviceId, label: c.label || `Cámara ${i + 1}` })),
+    cameras: cameras.map((c, i) => ({ id: c.deviceId, label: c.label || `Camera ${i + 1}` })),
   }
 }
 
 export async function openFile(video, file) {
   const ready = once(video, 'loadeddata')
   video.src = URL.createObjectURL(file)
-  video.play().then(() => video.pause(), () => {}) // Safari en iPhone no carga imagen sin play()
+  video.play().then(() => video.pause(), () => {}) // Safari on iPhone loads no picture without play()
   await ready
   video.pause()
-  if (!Number.isFinite(video.duration)) await seek(video, 1e9) // grabaciones webm sin duración
+  if (!Number.isFinite(video.duration)) await seek(video, 1e9) // webm recordings without a duration
   await seek(video, 0)
 }
 
-// Devuelve el detector y `done`, que termina al acabar el vídeo o al abortar `signal`.
+// Returns the detector and `done`, which settles when the video ends or `signal` aborts.
 export function analyze({ video, corners, moves, signal, isWaiting, onEvents, onProgress }) {
   const w = video.videoWidth, h = video.videoHeight
   const scale = Math.min(1, MAX_SIDE / Math.max(w, h))
@@ -96,8 +96,8 @@ export function analyze({ video, corners, moves, signal, isWaiting, onEvents, on
     }
   }
 
-  // Va por el tiempo del vídeo: lo reproduce y, si se pierde algún tramo, vuelve atrás y lo rellena.
-  // Saltar siempre sería más simple, pero en vídeos con pocos fotogramas clave cada salto cuesta ~200 ms.
+  // Follows video time: plays the file and, if a stretch is missed, goes back and fills it in.
+  // Always seeking would be simpler, but with sparse keyframes each seek costs ~200 ms.
   async function file() {
     const end = video.duration
     let last = 0
@@ -116,7 +116,7 @@ export function analyze({ video, corners, moves, signal, isWaiting, onEvents, on
         await sleep(50)
         continue
       }
-      if (!video.ended) video.play().catch(() => {}) // si no puede reproducir, avanza a saltos
+      if (!video.ended) video.play().catch(() => {}) // if it cannot play, it advances by seeking
       const t = video.ended ? end : await nextFrame(video)
       if (signal.aborted) return
       if (t === null) {
@@ -136,7 +136,7 @@ export function analyze({ video, corners, moves, signal, isWaiting, onEvents, on
   return { detector, done: (video.srcObject ? camera() : file()).finally(awake) }
 }
 
-// Pantalla encendida durante el análisis; el navegador la suelta al cambiar de app y hay que volver a pedirla.
+// Keeps the screen on during analysis; the browser drops the lock when switching apps, so ask again.
 function keepAwake(video, signal) {
   let lock = null, over = false
   const ask = async () => {
@@ -145,7 +145,7 @@ function keepAwake(video, signal) {
     try {
       lock = await navigator.wakeLock?.request('screen')
       if (over) lock?.release()
-    } catch { /* batería baja o no disponible */ }
+    } catch { /* low battery or unsupported */ }
   }
   const release = () => {
     over = true

@@ -1,7 +1,7 @@
 import { memo } from 'react'
 import { chessAt } from './game.js'
 
-// Piezas dibujadas para este proyecto, en una caja de 45x45.
+// Pieces drawn for this project, in a 45x45 box.
 const base = <path d="M10 34.5h25v5H10z" />
 const SHAPES = {
   p: <><path d="M17 20.5h11l-2 2.5c.6 5 2.5 8.5 6 11.5H13c3.5-3 5.4-6.5 6-11.5z"/><circle cx="22.5" cy="14.5" r="6"/>{base}</>,
@@ -29,7 +29,7 @@ export default memo(function Board({ moves, ply, marked }) {
   }))
   return (
     <div id="board">
-      <svg viewBox="0 0 360 360" role="img" aria-label={`Tablero digital${last ? `, última jugada de ${last.from} a ${last.to}` : ''}`}>
+      <svg viewBox="0 0 360 360" role="img" aria-label={`Digital board${last ? `, last move ${last.from} to ${last.to}` : ''}`}>
         {squares}
       </svg>
     </div>

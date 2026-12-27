@@ -7,14 +7,14 @@ const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], Arrow
 export default function Overlay({ size: [w, h], corners, editing, onChange }) {
   const svg = useRef(null)
   const drag = useRef(null)
-  const onCorner = useRef(false) // el toque empezó sobre una esquina: no añade otra
+  const onCorner = useRef(false) // the press started on a corner: do not add another
   const [shown, setShown] = useState(w)
   useEffect(() => {
     const observer = new ResizeObserver(([entry]) => setShown(entry.contentRect.width || w))
     observer.observe(svg.current)
     return () => observer.disconnect()
   }, [w])
-  const px = w / shown // un px de pantalla, en px del vídeo
+  const px = w / shown // one screen px, in video px
 
   const point = e => {
     const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.current.getScreenCTM().inverse())
@@ -59,11 +59,11 @@ export default function Overlay({ size: [w, h], corners, editing, onChange }) {
 
   const middle = corners.reduce((sum, p) => sum + p[1], 0) / corners.length
   return (
-    <svg id="overlay" ref={svg} viewBox={`0 0 ${w} ${h}`} aria-label="Esquinas del tablero" {...events}>
+    <svg id="overlay" ref={svg} viewBox={`0 0 ${w} ${h}`} aria-label="Board corners" {...events}>
       {validCorners(corners) && <Grid corners={corners} editing={editing} fontSize={14 * px} />}
       {editing && corners.map(([x, y], i) => (
         <g key={i} className="corner" data-i={i} tabIndex={0} role="button" onKeyDown={e => nudge(e, i)}
-          aria-label={`Esquina ${CORNER_NAMES[i]}. Muévela con las flechas`} transform={`translate(${x} ${y}) scale(${px})`}>
+          aria-label={`Corner ${CORNER_NAMES[i]}. Move it with the arrow keys`} transform={`translate(${x} ${y}) scale(${px})`}>
           <circle className="hit" r="24" /><circle className="ring" r="13" /><circle className="center" r="2.5" />
           <text y={corners.length < 4 || y < middle ? -24 : 24} fontSize="14">{CORNER_NAMES[i]}</text>
         </g>
