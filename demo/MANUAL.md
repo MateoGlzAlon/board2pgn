@@ -1,74 +1,75 @@
 # digichess manual
 
-> **DRAFT.** Written from the app's interface and rehearsed with a synthetic video.
-> **PENDING** marks what still has to be checked in the final app.
-
 digichess watches a real chessboard through a fixed camera and records the game on a digital board and in a PGN file.
 
-## 1. Start it
+## Quick start
 
-1. Install [Node.js](https://nodejs.org) and open a terminal in the project folder.
-2. Run `npm install`.
-3. Run `npm run dev`.
-4. Open `http://localhost:5173` in Chrome or Safari. **PENDING: Safari.**
+1. Open [Docker](https://docs.docker.com/get-docker/) and run `make provision` in the project folder.
+2. Open `http://localhost:8080` and choose **Use the camera** or **Open a video**.
+3. Tap the outer corners of the board in this order: **a8, h8, h1, a1**. Press **Start**.
+4. Play. The moves are recorded on their own.
+5. Press **Download PGN**.
 
-**With Docker: PENDING.** To be written once it has been tested.
+To stop the app, run `make deprovision`.
 
-**On your phone** (**PENDING**: this whole block):
+> **Not tested yet:** phones, live cameras and Safari. The main steps were checked in Chromium with video files.
 
-1. Connect the phone and the computer to the same Wi-Fi.
-2. Run `npm run phone`.
-3. On the phone, open the `https://…:4173` address shown as "Network".
-4. Accept the browser's certificate warning.
-
-## 2. Place the camera
+## Place the phone
 
 1. Set up the pieces in the initial position.
-2. Rest the camera where it sees all 64 squares, from above or at an angle.
-3. Do not move it during the game.
+2. Fix the phone on a stand or a shelf so that it cannot move. Do not hold it.
+3. Make sure all 64 squares are in the picture. Directly above the board is best. An angle also works if the pieces do not hide each other much.
+4. Avoid strong shadows and reflections on the board.
+5. Do not touch the phone or the board until the game ends.
 
-**PENDING:** which angles work well, from `docs/results.md`.
+## Open the app on a phone (not tested yet)
 
-## 3. Choose the camera or a video
+1. Connect the phone and the computer to the same Wi-Fi.
+2. Run `make provision`. It prints an address like `https://192.168.1.20:8443`.
+3. Open that address on the phone and accept the certificate warning.
+4. Press **Use the camera** and allow access.
 
-- **Use the camera:** allow access when the browser asks. **PENDING.**
-- **Open a video:** choose a file that starts from the initial position.
+## Mark the corners
 
-The video is analyzed on your device and is never uploaded.
-
-## 4. Mark the corners
-
-1. Tap the outer corners of the 64 squares, not of the frame, in this order: **a8, h8, h1, a1**.
+1. Tap the corners of the 64 squares, not of the frame.
 2. Check that the grid lines up with the squares and that White is on ranks 1 and 2.
-3. If it does not line up, drag the corners. **PENDING.**
+3. Drag a corner to adjust it.
 4. Press **Start**.
 
-## 5. Play
+## Play
 
 1. Make your move and take your hand away.
 2. The move appears on the digital board and in the list.
 
-A video is analyzed at close to its real speed. Keep the tab visible: hiding it pauses the analysis.
+A video must start from the initial position. It is analyzed at close to its real speed, on your device, and is never uploaded. Keep the tab visible: hiding it pauses the analysis.
 
-## 6. If something goes wrong
+## If something goes wrong
 
 | What you see | What to do |
 | --- | --- |
 | "Which move was played?" | Press the right move. A video waits for your answer. |
-| "No legal move explains the change…" | Fix the board or pick the move. **PENDING.** |
+| "No legal move explains the change on …" | Put the pieces back as they should be, or pick the move under **Fix a move**. **Dismiss** hides the warning. A video does not wait. |
 | A wrong move | **Pause** → **Undo last move** → pick the right one in "Choose a move…" → **Add** → **Resume**. |
-| The camera has moved | Press **Recalibrate** and mark the corners again. With a video, the analysis starts over. **PENDING.** |
+| A promotion to a rook, bishop or knight | The app assumes a queen. **Undo last move**, then add the right one, such as `b8=N`. |
+| The grid no longer lines up | Press **Recalibrate**, adjust the corners and press **Start**. With a video, the analysis starts over and the moves are deleted. |
+| `make provision` says a port is taken | Run `make provision HTTP_PORT=8081 HTTPS_PORT=8444` and open that port. |
 
-## 7. Save and replay the game
+## Replay and save
 
-1. Use **Previous** and **Next**, or tap a move in the list, to go through the game.
+1. Use **Previous** and **Next**, or tap a move in the list.
 2. Add the names and the result if you want.
 3. Press **Download PGN**. Any chess program can open the file.
 
-The game is saved in the browser. To return to it, press **View game** on the Home screen. **PENDING.**
+The browser keeps the last game. On the Home screen, **View game** opens it and **Delete and start over** removes it. Opening a new video replaces it.
+
+## Without Docker
+
+1. Install [Node.js](https://nodejs.org) 22 or newer.
+2. Run `npm install`, then `npm run dev`.
+3. Open `http://localhost:5173`.
 
 ## Limits
 
 - The game must start from the initial position.
-- **PENDING:** promoting to a piece other than a queen.
-- **PENDING:** measured accuracy, to be copied from `docs/results.md`.
+- Most of the angled views were tested with synthetic videos, not real ones.
+- **PENDING:** measured accuracy, from `docs/results.md`.
