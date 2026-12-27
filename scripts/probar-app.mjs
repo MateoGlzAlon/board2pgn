@@ -71,7 +71,7 @@ async function wholeGame(name, size) {
 
   const { frames } = await reg()
   frames.forEach(([t, gray], i) => {
-    if (i) assert.ok(t - frames[i - 1][0] <= 125 + 1e-6, `hueco en ${t}`)
+    if (i) assert.ok(t > frames[i - 1][0] && t - frames[i - 1][0] <= 190, `hueco en ${t}`)
     if (t < 7900) assert.ok(Math.abs(gray - t / 1000 * 20 * 255 / 219) < 4, `fotograma equivocado en ${t}: ${gray}`)
   })
   assert.ok(Math.abs(frames.at(-1)[0] - 8000) < 60)

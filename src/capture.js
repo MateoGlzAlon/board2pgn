@@ -20,6 +20,12 @@ function seek(video, t) {
   return seeked
 }
 
+// Instante del siguiente fotograma mostrado, o null si no llega ninguno.
+const nextFrame = video => new Promise(resolve => {
+  const id = video.requestVideoFrameCallback?.((_, { mediaTime }) => { clearTimeout(timer); resolve(mediaTime) })
+  const timer = setTimeout(() => { video.cancelVideoFrameCallback?.(id); resolve(null) }, 500)
+})
+
 export function closeSource(video) {
   video.srcObject?.getTracks().forEach(t => t.stop())
   if (video.src) URL.revokeObjectURL(video.src)
@@ -90,19 +96,40 @@ export function analyze({ video, corners, moves, signal, isWaiting, onEvents, on
     }
   }
 
-  // Avanza por el tiempo del vídeo, no por el reloj: si el equipo es lento tarda más, pero no se salta nada.
+  // Va por el tiempo del vídeo: lo reproduce y, si se pierde algún tramo, vuelve atrás y lo rellena.
+  // Saltar siempre sería más simple, pero en vídeos con pocos fotogramas clave cada salto cuesta ~200 ms.
   async function file() {
     const end = video.duration
-    for (let i = 0; ; i++) {
-      const t = Math.min(i * STEP, end)
-      while (!signal.aborted && isWaiting()) await sleep(50)
-      if (signal.aborted) return
+    let last = 0
+    const jump = async t => {
+      video.pause()
       await seek(video, t)
       if (signal.aborted) return
       push(t * 1000)
+      last = t
       onProgress(t / end)
-      if (t === end) return
     }
+    await jump(0)
+    while (!signal.aborted && last < end) {
+      if (isWaiting() || document.hidden) {
+        video.pause()
+        await sleep(50)
+        continue
+      }
+      if (!video.ended) video.play().catch(() => {}) // si no puede reproducir, avanza a saltos
+      const t = video.ended ? end : await nextFrame(video)
+      if (signal.aborted) return
+      if (t === null) {
+        if (!video.ended && !document.hidden) await jump(Math.min(last + STEP, end))
+      } else if (t === end || t - last > STEP * 1.5) {
+        while (!signal.aborted && !isWaiting() && last < t) await jump(Math.min(last + STEP, t))
+      } else if (t - last > STEP * 0.8) {
+        push(t * 1000)
+        last = t
+        onProgress(t / end)
+      }
+    }
+    video.pause()
   }
 
   const awake = keepAwake(video, signal)
