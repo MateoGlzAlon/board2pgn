@@ -47,7 +47,7 @@ El vídeo se analiza en tu dispositivo y no se envía a ningún sitio.
 2. Mira el estado: «Mano encima del tablero» mientras mueves, «Listo» cuando el tablero está quieto.
 3. La jugada aparece en el tablero digital y en la lista.
 
-Con un vídeo, el análisis va a su propio ritmo, no a la velocidad real.
+Con un vídeo, el análisis va casi a la velocidad real. No ocultes la pestaña: se pausa.
 
 La app usa las letras españolas: R rey, D dama, T torre, A alfil, C caballo.
 
