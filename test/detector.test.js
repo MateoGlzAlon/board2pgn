@@ -130,3 +130,22 @@ test('after undo() another move can be detected or chosen', () => {
   assert.deepEqual(b.show(after('e4')), [])
   assert.deepEqual(sans(b.show(after('e4', 'c5'))), ['c5'])
 })
+
+test('a rook moved first waits for the king: castling is one move', () => {
+  const { show } = rig()
+  const line = ['e4', 'e5', 'Nf3', 'Nf6', 'Bc4', 'Bc5']
+  show(START)
+  line.forEach((m, i) => show(after(...line.slice(0, i + 1))))
+  assert.deepEqual(sans(show(after(...line, 'Rf1'), 1500)), [])
+  assert.deepEqual(sans(show(after(...line, 'O-O'))), ['O-O'])
+})
+
+test('recovers by itself after a passing change that no move explains', () => {
+  const { show } = rig()
+  show(START)
+  const odd = START.replace('8/8/8/8', '8/8/3Q4/8')
+  assert.deepEqual(sans(show(odd)), ['illegal'])
+  assert.deepEqual(sans(show(START)), [])
+  assert.deepEqual(sans(show(after('e4'))), ['e4'])
+  assert.deepEqual(sans(show(after('e4', 'e5'))), ['e5'])
+})

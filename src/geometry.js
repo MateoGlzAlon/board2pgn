@@ -1,5 +1,5 @@
-// Geometría del tablero: homografía + cámara aproximada para saber qué píxeles tapa cada pieza.
-// Coordenadas de tablero: x = columna 0..8 (a..h), y = fila desde arriba 0..8 (8..1), z = altura, en casillas.
+// Board geometry: homography + approximate camera, to know which pixels each piece covers.
+// Board coordinates: x = file 0..8 (a..h), y = row from the top 0..8 (8..1), z = height, in squares.
 
 const SIZE = { p: [0.30, 0.95], n: [0.36, 1.25], b: [0.35, 1.45], r: [0.37, 1.1], q: [0.38, 1.7], k: [0.38, 1.9] }
 
@@ -28,16 +28,16 @@ export function homography(corners) {
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 
-// Devuelve project(x,y,z) -> [u,v] y la posición de la cámara en el tablero.
+// Returns project(x,y,z) -> [u,v] and the camera position over the board.
 export function camera(corners, width, height) {
   const H = homography(corners)
   const L = Math.max(width, height), cx = width / 2, cy = height / 2
-  // Quita el punto principal y escala a L
+  // Remove the principal point and scale to L
   const col = i => [(H[i] - cx * H[6 + i]) / L, (H[3 + i] - cy * H[6 + i]) / L, H[6 + i]]
   let [h1, h2, h3] = [col(0), col(1), col(2)]
   const n = Math.hypot(h1[0], h1[1], h2[0], h2[1])
   ;[h1, h2, h3] = [h1, h2, h3].map(h => h.map(v => v / n))
-  // Focal por ortogonalidad; casi en vertical no se puede medir, así que tira hacia f = L.
+  // Focal length from orthogonality; it cannot be measured almost overhead, so it leans towards f = L.
   const a = [h1[0] * h2[0] + h1[1] * h2[1], h1[0] ** 2 + h1[1] ** 2 - h2[0] ** 2 - h2[1] ** 2]
   const b = [h1[2] * h2[2], h1[2] ** 2 - h2[2] ** 2]
   const k = 0.002
@@ -73,7 +73,7 @@ export function hull(points) {
   return [...half(p), ...half(p.reverse())]
 }
 
-// Silueta aproximada (cono truncado) de una pieza sobre la casilla (cx, cy)
+// Approximate silhouette (truncated cone) of a piece on square (cx, cy)
 export function silhouette(project, type, sq, grow = 1) {
   const [r, h] = SIZE[type]
   const cx = sq % 8 + 0.5, cy = (sq >> 3) + 0.5, pts = []

@@ -1,20 +1,20 @@
 import { Chess } from 'chess.js'
 import { camera, homography, silhouette } from './geometry.js'
 
-// Ajustes generales (tiempos en ms, áreas en casillas)
-const SETTLE = 300 // un píxel cuenta como quieto tras este tiempo sin cambiar
+// General settings (times in ms, areas in squares)
+const SETTLE = 300 // a pixel counts as still after this time without changing
 const DWELL_MOVE = 350
 const DWELL_WEAK = 1100 // the same, when the evidence is thin
 const DWELL_SEEN = 600
 const DWELL_DOUBT = 2500 // after a settled board that contradicted the move
 const DWELL_WARN = 1500
-const MAX_MOTION = 0.25 // casillas en movimiento con las que aún se considera quieto
-const DWELL_BUSY = 500 // si sigue habiendo movimiento en otra parte del tablero
-const MIN_SUM = 0.35 // mejora total mínima frente a "no ha pasado nada"
-const MIN_WORST = -0.08 // ninguna de ellas puede empeorar más que esto
-const MIN_MARGIN = 0.04 // ventaja mínima sobre la segunda jugada
+const MAX_MOTION = 0.25 // moving area, in squares, still considered calm
+const DWELL_BUSY = 500 // when something still moves elsewhere on the board
+const MIN_SUM = 0.35 // smallest total gain over "nothing happened"
+const MIN_WORST = -0.08 // no changed square may get worse than this
+const MIN_MARGIN = 0.04 // smallest lead over the second best move
 
-const RELIEF = 0.01 // cuánto relieve nuevo delata una pieza
+const RELIEF = 0.01 // how much new relief gives a piece away
 
 const FILES = 'abcdefgh'
 const name = s => FILES[s % 8] + (8 - (s >> 3))
@@ -25,7 +25,7 @@ export function createDetector({ width, height, corners, debug }) {
   const chess = new Chess()
   const { project, eye } = camera(corners, width, height)
 
-  // --- Muestras: rejilla sobre la zona del tablero, promediando step x step píxeles ---
+  // --- Samples: grid over the board area, averaging step x step pixels ---
   const quad = corners.map((c, i) => Math.hypot(c[0] - corners[(i + 1) % 4][0], c[1] - corners[(i + 1) % 4][1]))
   const step = Math.max(1, Math.round((quad[0] + quad[1] + quad[2] + quad[3]) / 4 / 170))
   const all = []
@@ -79,11 +79,11 @@ export function createDetector({ width, height, corners, debug }) {
   }
   const shapes = {}
   const shape = (type, s) => shapes[type + s] ??= { core: raster(silhouette(project, type, s, 0.72)), outer: raster(silhouette(project, type, s, 1.25)) }
-  // De lejos a cerca: lo cercano tapa
+  // Far to near: what is near covers the rest
   const order = Array.from({ length: 64 }, (_, s) => s).sort((a, b) => dist(b) - dist(a))
   function dist(s) { return Math.hypot(s % 8 + 0.5 - eye[0], (s >> 3) + 0.5 - eye[1]) }
 
-  // Qué se debería ver en cada muestra con estas piezas: vacío, borde o pieza (y de qué casilla)
+  // What each sample should show with these pieces: empty, edge or piece (and from which square)
   const boardOf = c => c.board().flat()
   function render(pieces, kind, owner) {
     kind.fill(EMPTY); owner.fill(-1)
@@ -119,8 +119,8 @@ export function createDetector({ width, height, corners, debug }) {
   }
 
   const lum = (a, b, q) => a[q * 3] + a[q * 3 + 1] + a[q * 3 + 2] - b[q * 3] - b[q * 3 + 1] - b[q * 3 + 2]
-  // Coste 0..1 entre dos imágenes. Una sombra baja el brillo de forma lisa y cuesta poco;
-  // una pieza del mismo tono que la casilla se delata por el relieve.
+  // Cost 0..1 between two images. A shadow lowers the brightness smoothly and costs little;
+  // a piece with the same tone as its square is given away by its relief.
   let shift = 0 // brightness change of the last diff()
   function diff(a, b, p, g) {
     const x = p % gw, l = x ? p - 1 : p, r = x < gw - 1 ? p + 1 : p, u = p >= gw ? p - gw : p, w = p < n - gw ? p + gw : p
@@ -130,12 +130,12 @@ export function createDetector({ width, height, corners, debug }) {
     const m = shift = (d0 + d1 + d2) / 3
     // Practically identical: skip the expensive part
     if (Math.max(Math.abs(d0), Math.abs(d1), Math.abs(d2)) < 0.03 && relief < 0.004) return 0
-    // Color: lo que sobra después de oscurecer o aclarar b por un factor
+    // Colour: what remains after darkening or lightening b by a factor
     const a0 = Math.exp(a[o] - g[0]) - 24, a1 = Math.exp(a[o + 1] - g[1]) - 24, a2 = Math.exp(a[o + 2] - g[2]) - 24
     const b0 = Math.exp(b[o]) - 24, b1 = Math.exp(b[o + 1]) - 24, b2 = Math.exp(b[o + 2]) - 24
     const f = Math.max(0, (a0 * b0 + a1 * b1 + a2 * b2) / (b0 * b0 + b1 * b1 + b2 * b2 + 1))
     const c = Math.log((a0 + 24) / (f * b0 + 24)) ** 2 + Math.log((a1 + 24) / (f * b1 + 24)) ** 2 + Math.log((a2 + 24) / (f * b2 + 24)) ** 2
-    // En lo oscuro el códec de vídeo desvía el color varios niveles
+    // In dark areas the video codec shifts the colour by several levels
     const noise = 0.012 + 36 / (Math.min(a0, a1, a2) + 24) ** 2
     return c / noise + relief / RELIEF
   }
@@ -150,7 +150,7 @@ export function createDetector({ width, height, corners, debug }) {
     }
   }
 
-  // Aprende de la referencia el color de las casillas vacías y de cada bando
+  // Learns from the reference the colour of the empty squares and of each side
   function calibrate() {
     render(boardOf(chess), kind0, owner0)
     ref.set(cur)
@@ -180,7 +180,7 @@ export function createDetector({ width, height, corners, debug }) {
     })
     debug?.({ model, eye, step, gw, gh, area })
   }
-  // brillo y dos ejes de color
+  // brightness and two colour axes
   function feat(src, p, out, g) {
     const o = p * 3, r = src[o] - g[0], q = src[o + 1] - g[1], b = src[o + 2] - g[2]
     out[0] += (r + q + b) / 3; out[1] += r - q; out[2] += q - b
@@ -201,7 +201,7 @@ export function createDetector({ width, height, corners, debug }) {
     }
     return [w[0] - 4 * w[1] - 4 * w[2], w[1], w[2]]
   }
-  // Donde la posición dice "vacío", guarda el aspecto real salvo que esté en sombra
+  // Where the position says "empty", keep the real look unless it is in shadow
   function learnEmpty() {
     for (let p = 0; p < n; p++) {
       if (kind0[p] !== EMPTY) continue
@@ -274,8 +274,8 @@ export function createDetector({ width, height, corners, debug }) {
       cSame[p] = toCost(diff(cur, ref, p, gain), shift, 0.6)
       const d = diff(cur, empty, p, gain)
       cEmpty[p] = toCost(d, shift, 0.6)
-      cShade[p] = toCost(d, shift, 6) // vacía pero en sombra profunda
-      if (kind0[p] === EMPTY && squareOf[p] >= 0) cSame[p] = Math.min(cSame[p], cEmpty[p]) // la referencia pudo quedar en sombra
+      cShade[p] = toCost(d, shift, 6) // empty but in deep shadow
+      if (kind0[p] === EMPTY && squareOf[p] >= 0) cSame[p] = Math.min(cSame[p], cEmpty[p]) // the reference may have been taken in shadow
       f[0] = f[1] = f[2] = 0
       feat(cur, p, f, gain)
       for (const k of [0, 1]) {
@@ -286,7 +286,7 @@ export function createDetector({ width, height, corners, debug }) {
     }
   }
 
-  // Coste de explicar la imagen con estas piezas, en casillas
+  // Cost of explaining the image with these pieces, in squares
   function costAt(p, pieces) {
     const k = kind1[p]
     if (squareOf[p] < 0 && k === EMPTY && kind0[p] === EMPTY) return 0
@@ -326,7 +326,7 @@ export function createDetector({ width, height, corners, debug }) {
     return base + sum / area
   }
 
-  // Coste medio de cada explicación en el núcleo de la casilla, sin contar lo que tapan otras piezas
+  // Mean cost of each explanation in the core of the square, leaving out what other pieces cover
   function squareCosts(s, type, skip, shift = 0) {
     const { core } = shape(type, s), r = [0, 0, 0, 0]
     let c = 0, shade = 0
@@ -339,7 +339,7 @@ export function createDetector({ width, height, corners, debug }) {
   }
   const kindOf = pc => !pc ? EMPTY : pc.color === 'w' ? WHITE : BLACK
 
-  // Casillas cuyo contenido parece haber cambiado: Map casilla -> {to: qué parece, gain}
+  // Squares whose content seems to have changed: Map square -> {to: what it looks like, gain}
   function readChanges(pieces, min) {
     owner1.fill(-1)
     const out = new Map()
@@ -368,7 +368,7 @@ export function createDetector({ width, height, corners, debug }) {
     return out
   }
 
-  // Comprueba una hipótesis casilla a casilla. Todas las que cambian deben encajar.
+  // Checks a hypothesis square by square. Every square that changes must fit.
   const reachStep = Math.round(Math.sqrt(area) * 0.15), nudges = [reachStep, -reachStep, reachStep * gw, -reachStep * gw]
   function verify(before, after, strict) {
     render(after, kind1, owner1)
@@ -379,7 +379,7 @@ export function createDetector({ width, height, corners, debug }) {
       if (a === b) continue
       squares.push(s)
       const c = squareCosts(s, (after[s] ?? before[s]).type)
-      if (c.seen < 0.2) { hidden++; continue } // tapada: ni a favor ni en contra
+      if (c.seen < 0.2) { hidden++; continue } // covered: neither for nor against
       if (c.seen > 0.4 && c.same < 0.05 && (strict || c.by[b] > 0.15)) return null // in plain view and it looks exactly as before
       let g = c.same - c.by[b]
       // A piece off centre, or corners a few pixels off: look for it around the middle too
@@ -387,7 +387,7 @@ export function createDetector({ width, height, corners, debug }) {
         const near = squareCosts(s, after[s].type, null, d)
         if (near.seen > 0.5) g = Math.max(g, near.same - near.by[b])
       }
-      gains.set(s, g); sum += g; worst = Math.min(worst, g < 0 ? g * c.seen : g) // medio tapada: pesa menos en contra
+      gains.set(s, g); sum += g; worst = Math.min(worst, g < 0 ? g * c.seen : g) // half covered: counts less against
     }
     return hidden * 2 > squares.length ? null : { sum, worst, squares, gains }
   }
@@ -402,8 +402,8 @@ export function createDetector({ width, height, corners, debug }) {
   const stale = (s, x) => old.has(s) && x.gain < Math.min(0.45, old.get(s) + 0.12)
   let strongKey = '', strongSince = 0
   let firstT = 0, twoKey = ''
-  let pending = false // tras play(): el próximo tablero estable es la referencia
-  let blocked = null // jugada deshecha que no se repite hasta que cambie el tablero
+  let pending = false // after play(): the next still board is the reference
+  let blocked = null // undone move, not repeated until the board changes
   let seen = [], warned = new Set()
   const past = [] // referencias anteriores, para undo()
 
@@ -420,7 +420,7 @@ export function createDetector({ width, height, corners, debug }) {
   function adopt(whole, keep) {
     for (let p = 0; p < n; p++) {
       if (keep?.[p]) continue
-      // Con una mano encima, solo aprende lo que encaja con la posición
+      // With a hand over the board, learn only what fits the position
       if (!whole) {
         const k = kind1[p], same = k === kind0[p] && owner1[p] === owner0[p]
         const c = same ? cSame[p] : k === EMPTY ? cEmpty[p] : k === WHITE ? cWhite[p] : k === BLACK ? cBlack[p] : 0
@@ -452,7 +452,7 @@ export function createDetector({ width, height, corners, debug }) {
   const same = (a, b) => a && b && a.from === b.from && a.to === b.to
   const legal = () => chess.moves({ verbose: true }).filter(m => !m.promotion || m.promotion === 'q')
 
-  // Puntúa candidatas [{moves, after}] y decide
+  // Scores candidates [{moves, after}] and decides
   function rank(before, cands, changes, base, dwell = 0) {
     // The longer the board stays calm, the less evidence is needed
     const minSum = dwell >= DWELL_WEAK ? 0.25 : MIN_SUM, minWorst = dwell >= DWELL_DOUBT ? -0.35 : MIN_WORST
@@ -464,7 +464,7 @@ export function createDetector({ width, height, corners, debug }) {
       if (v) v.sum += base - c.cost
       if (!v || v.sum < minSum * c.moves.length || v.worst < minWorst) continue
       if (v.worst < MIN_WORST && Math.max(...v.gains.values()) < 0.4) continue
-      // Nada que haya cambiado con claridad puede quedar sin explicar
+      // Nothing that clearly changed may stay unexplained
       const clash = [...changes].filter(([s]) => v.squares.includes(s)).concat(unexplained(v, before, changes))
       if (clash.some(([s, x]) => x.gain > 0.35 && !stale(s, x) && kindOf(c.after[s]) !== x.to && (v.gains.get(s) ?? 0) < Math.min(0.4, x.gain - 0.2)
         && !(x.to === BLACK && !c.after[s] && x.shade < 0.4))) continue
@@ -541,18 +541,18 @@ export function createDetector({ width, height, corners, debug }) {
     if (state === 'stable') for (const s of calm.keys()) if (isVisible(s) && !changes.has(s)) calm.delete(s)
     if (dwell >= DWELL_WEAK && !hand) for (const [s, x] of changes) if (x.gain > 0.35 && x.to !== EMPTY && !stale(s, x)) calm.set(s, x)
     const base = cost(before)
-    // Casillas con diferencias, aunque no se sepa qué hay en ellas
+    // Squares with differences, even if what is on them is unknown
     const touched = new Float32Array(64)
     for (let p = 0; p < n; p++) if (squareOf[p] >= 0) touched[squareOf[p]] += cSame[p] / area
     const worst = Math.max(...touched)
-    // El primer fotograma suele venir borroso: se repite la referencia durante el arranque
+    // The first frame is often blurred: take the reference again during startup
     if (t - firstT < 1000) {
       if (dwell >= DWELL_MOVE) calibrate()
       return []
     }
     if (worst < 0.08) {
       if (dwell >= DWELL_SEEN && !changes.size) { seen = []; warned = new Set() }
-      // Tablero en calma y sin cambios: refresca la referencia (luz, primer fotograma borroso)
+      // Calm and unchanged board: refresh the reference (light, blurred first frame)
       if (dwell >= DWELL_SEEN && !changes.size && !blocked) {
         render(before, kind1, owner1)
         adopt(true)
@@ -567,7 +567,7 @@ export function createDetector({ width, height, corners, debug }) {
     if (!r && !changes.size) return []
     if (blocked && cands[0].blocked) return [] // the undone move is still on the board
     debug?.({ maps: { gw, gh, raw, cSame, cEmpty, visible, kind0, gain }, t, state, moving, dwell, unknown, base, top: cands.slice(0, 3).map(c => c.moves[0].san + ' ' + c.cost.toFixed(2)), tops: cands.slice(0, 2).map(c => { const v = verify(before, c.after); return v && [...v.gains].map(([s, g]) => name(s) + g.toFixed(2)).join(' ') }), best: r && [r.best.moves[0].san, r.best.sum, r.best.worst, r.margin], changes: [...changes].map(([s, x]) => name(s) + 'e?wb'[x.to] + x.gain.toFixed(2) + (x.to === BLACK ? '~' + x.shade.toFixed(2) : '')).join(' ') })
-    // Con movimiento en otra parte hace falta una ventaja mucho mayor
+    // With movement elsewhere, a much larger lead is needed
     const clear = r => r.best.sum > 0.7 && r.margin > 0.2 && r.best.worst > 0.3 && quietFor(r.best.squares, t)
     // Samples of other squares that seem to have changed too: maybe the next move, so do not absorb them
     const leftover = ({ best }) => {
@@ -607,7 +607,7 @@ export function createDetector({ width, height, corners, debug }) {
         if (two && two.margin >= MIN_MARGIN && !pendingChange(two.best) && !residue(two.best) && (dwell >= DWELL_MOVE || clear(two) && covered(two.best))) return accept(two.best, t, dwell >= DWELL_MOVE, leftover(two), changes)
       }
     }
-    // Piezas ya posadas que ninguna jugada explica todavía
+    // Pieces already placed that no move explains yet
     const settled = !hand && t - strongSince >= DWELL_SEEN && placed.length && quietFor(strong.map(([s]) => s), t)
     // Something left a square and something landed: a resting hand rarely looks like that
     if (settled && !r && strong.length > placed.length) seen.push(new Map(strong))
@@ -626,7 +626,7 @@ export function createDetector({ width, height, corners, debug }) {
     return [{ type: 'illegal', squares, t }]
   }
 
-  // Dos medias jugadas seguidas sin pausa entre ellas
+  // Two half moves in a row without a pause between them
   function rankTwo(before, changes, base) {
     if ([...changes.values()].filter(x => x.gain > 0.25).length < 2) return null
     const cands = [], at = n => changes.has(index(n))
@@ -634,7 +634,7 @@ export function createDetector({ width, height, corners, debug }) {
       if (same(a, blocked) || !at(a.from)) continue
       chess.move(a)
       const mid = boardOf(chess)
-      // Si ya vimos un tablero quieto que contradice la primera, el orden sería inventado
+      // A still board already contradicted the first one, so the order would be invented
       if (!denies(mid)) for (const b of legal()) {
         if (!at(b.from) && b.from !== a.to || !at(b.to) && b.to !== a.from) continue
         chess.move(b); cands.push({ moves: [a, b], after: boardOf(chess) }); chess.undo()
@@ -653,7 +653,7 @@ export function createDetector({ width, height, corners, debug }) {
       if (Math.abs(raw[o] - anchor[o]) + Math.abs(raw[o + 1] - anchor[o + 1]) + Math.abs(raw[o + 2] - anchor[o + 2]) > 0.42) {
         for (let i = 0; i < 3; i++) anchor[o + i] = cur[o + i] = raw[o + i]
         if (model) changed[p] = t
-      } else for (let i = 0; i < 3; i++) cur[o + i] += (raw[o + i] - cur[o + i]) * 0.4 // media mientras está quieto
+      } else for (let i = 0; i < 3; i++) cur[o + i] += (raw[o + i] - cur[o + i]) * 0.4 // average while still
     }
     // Count solid patches only: vibration and codec noise leave thin lines and dots
     const busy = p => t - changed[p] < SETTLE
