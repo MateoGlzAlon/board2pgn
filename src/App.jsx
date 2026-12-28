@@ -17,6 +17,8 @@ import { useKeepFocus } from './useKeepFocus.js'
 const same = (a, b) => JSON.stringify([a?.type, a?.options, a?.squares]) === JSON.stringify([b?.type, b?.options, b?.squares])
 
 // The board does not match: no legal move explains it, or only the first `ply` moves can be trusted.
+// Off unless the address has ?retry: it repairs a wrong move on a calm board, but not moves the video does not show.
+const RETRY = new URLSearchParams(location.search).has('retry')
 const isLost = e => ['illegal', 'mismatch'].includes(e?.type)
 const noticeOf = e => e?.type === 'mismatch' ? { type: 'illegal', squares: [], t: e.t } : e
 
@@ -306,7 +308,7 @@ export default function App() {
         if (signal.aborted) return
         if (isTrial()) onTrial({ t: Infinity, events: [], ended: true })
         if (signal.aborted) return
-        if (due.current) changeNotice(noticeOf(due.current)) // no time to look again
+        if (due.current?.type === 'mismatch') changeNotice(noticeOf(due.current)) // no time to look again
         setStatus({ state: 'finished', text: 'Video finished' })
       }, fail)
     } catch (e) { fail(e) }
@@ -337,8 +339,8 @@ export default function App() {
     const event = due.current, problem = { goal, base: list.current, sure: event.sure, fix: fix.current }
     due.current = null
     // With hands always over the board it is often a false alarm: there it only tells
-    const plan = !video.current.srcObject && !event.fast && mayRetry(problem, lastRetry.current, spent.current, video.current.duration) && nextTry(problem, [])
-    if (!plan) return changeNotice(noticeOf(event))
+    const plan = RETRY && !video.current.srcObject && !event.fast && mayRetry(problem, lastRetry.current, spent.current, video.current.duration) && nextTry(problem, [])
+    if (!plan) return event.type === 'mismatch' && changeNotice(noticeOf(event)) // the others are already on the screen
     retry.current = { ...problem, event, tries: [], first: { run: detector.current, stop: task.current }, trial: null, clock: performance.now() }
     detector.current.hold()
     changeNotice(null)

@@ -503,7 +503,7 @@ const watchGame = page => page.evaluate(() => {
 
 // A move is in doubt: the app looks again by itself, and two tries agree that it was another one.
 async function looksAgain() {
-  const page = await open({ width: 390, height: 844 }, '?corners=' + CORNERS.flat())
+  const page = await open({ width: 390, height: 844 }, '?retry&corners=' + CORNERS.flat())
   await watchGame(page)
   await page.setInputFiles('#video-file', found)
   await page.locator('#status[data-state=retry]', { hasText: 'Taking another look from 0:02, slower' }).waitFor()
@@ -531,7 +531,7 @@ async function looksAgain() {
 
 // The video ends in the middle of the tries. Fastest makes them faster too, and reloading the page keeps the game as it was.
 async function looksAgainAtTheEnd() {
-  const page = await open({ width: 1280, height: 800 }, '?corners=' + CORNERS.flat())
+  const page = await open({ width: 1280, height: 800 }, '?retry&corners=' + CORNERS.flat())
   await page.setInputFiles('#video-file', foundLate)
   await page.locator('#status[data-state=retry]').waitFor()
   await page.reload()
@@ -552,7 +552,7 @@ async function looksAgainAtTheEnd() {
 
 // No try helps: the first analysis goes on with its notice, once.
 async function looksAgainInVain() {
-  const page = await open({ width: 1280, height: 800 }, '?corners=' + CORNERS.flat())
+  const page = await open({ width: 1280, height: 800 }, '?retry&corners=' + CORNERS.flat())
   await watchGame(page)
   await page.setInputFiles('#video-file', stuck)
   await page.locator('#status[data-state=retry]').waitFor()
@@ -573,7 +573,7 @@ async function looksAgainInVain() {
 
 // A move made by hand ends the search and stays.
 async function typesWhileLooking() {
-  const page = await open({ width: 1280, height: 800 }, '?corners=' + CORNERS.flat())
+  const page = await open({ width: 1280, height: 800 }, '?retry&corners=' + CORNERS.flat())
   await page.setInputFiles('#video-file', found)
   await page.locator('#status[data-state=retry]').waitFor()
   await addMove(page, 'd6')
@@ -582,6 +582,20 @@ async function typesWhileLooking() {
   assert.equal(await page.locator('#status[data-state=retry]').count(), 0)
   assert.equal(page.workers().length, 1)
   assert.equal((await sans(page))[3], 'd6')
+  await page.context().close()
+}
+
+// Without ?retry it only tells.
+async function onlyTells() {
+  const page = await open({ width: 1280, height: 800 }, '?corners=' + CORNERS.flat())
+  await watchGame(page)
+  await page.setInputFiles('#video-file', found)
+  await page.locator('#notice[data-type=illegal]').waitFor()
+  await page.locator('#status[data-state=finished]').waitFor()
+  assert.deepEqual(await sans(page), ['e4', 'e5', 'Nf3', 'Nc6'])
+  assert.equal(page.workersStarted, 1)
+  const { statuses } = await page.evaluate(() => globalThis.seen)
+  assert.ok(!statuses.some(s => /another look/.test(s)))
   await page.context().close()
 }
 
@@ -991,6 +1005,7 @@ try {
     slowVideo(),
     looksAgain(),
     looksAgainInVain(),
+    onlyTells(),
     looksAgainAtTheEnd(),
     typesWhileLooking(),
     slowBrowser(),
