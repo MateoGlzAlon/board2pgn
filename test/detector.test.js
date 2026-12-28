@@ -65,6 +65,13 @@ test('reads two half moves made without a pause', () => {
   assert.deepEqual(sans(show(after('e4', 'e5'))), ['e4', 'e5'])
 })
 
+test('says that a calm game is not a fast one', () => {
+  const { d, show } = rig()
+  show(START)
+  show(after('e4'), 20000)
+  assert.equal(d.fast(), false)
+})
+
 test('sets the result on mate', () => {
   const { d, show } = rig()
   show(START)
@@ -229,6 +236,7 @@ test('follows the game while a hand never leaves the board', () => {
   const line = ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5']
   line.forEach((_, i) => wave(d, after(...line.slice(0, i + 1)), [0, 3, 2, 3], 2500 + i * 5000, 5000))
   assert.deepEqual(sans(d.history().map(m => ({ type: 'move', ...m }))), line)
+  assert.equal(d.fast(), true)
 })
 
 test('asks when a hand hides which piece moved, and goes on with the answer', () => {

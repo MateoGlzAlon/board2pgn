@@ -52,6 +52,7 @@ export function createDetector(options) {
   }
   return {
     push, play: both((d, san) => d.play(san)), jump: both((d, fen) => d.jump(fen)), undo: both(d => d.undo()),
+    fast: () => main === quick, // the reader for fast games has taken over
     fen: () => main.fen(), pgn: () => main.pgn(), history: () => main.history(),
   }
 }

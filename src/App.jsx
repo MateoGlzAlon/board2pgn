@@ -276,7 +276,7 @@ export default function App() {
       if (signal.aborted) return
       if (isTrial()) { // the analysis that waits goes on, and tells if the video is damaged
         console.error(e)
-        return giveUp()
+        return endRetry(retry.current.first, retry.current.event)
       }
       console.error(e)
       setStatus({ state: 'error', text: 'Analysis stopped' })
@@ -353,8 +353,13 @@ export default function App() {
     const r = retry.current, me = r.trial, now = performance.now()
     spent.current += Math.min(now - r.clock, 1000) / 1000 // a pause does not count
     r.clock = now
-    if (moves) me.moves = keepTimes(me.moves, moves)
-    const result = verdict(r, me.moves, { t: t / 1000, events, ended })
+    const before = me.moves.length, doubt = events.find(e => e.type === 'mismatch')
+    if (moves) {
+      me.moves = keepTimes(me.moves, moves)
+      me.doubt = null
+    }
+    if (doubt && (doubt.ply < before || !moves)) me.doubt = doubt
+    const result = verdict(r, me.moves, { t: t / 1000, events, ended, doubt: me.doubt })
     if (!mayRetry(r, null, spent.current, video.current.duration)) return endRetry(r.first, r.event)
     if (result === 'on') return
     r.tries.push({ attempt: me.attempt, moves: me.moves, passed: result === 'passed' })

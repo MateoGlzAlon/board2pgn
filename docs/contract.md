@@ -9,6 +9,7 @@ const events = d.push(rgba, tMs)   // rgba: Uint8ClampedArray width*height*4, 8 
 d.undo(); d.play(san)              // manual fixes; play also answers a doubt
 d.jump(fen)                        // go on from this position and leave a gap
 d.fen(); d.pgn(); d.history()      // history: [{san, from, to, t} or {gap: true, fen, t}]; pgn() only has the moves after the last gap
+d.fast()                           // has the reader for fast games taken over?
 ```
 
 Events:

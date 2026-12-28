@@ -53,9 +53,11 @@ const found = ({ base, sure, fix }, moves) => !same(moves, base) && plies(moves)
   !(fix?.undone && moves[fix.count] && id(moves[fix.count]) === fix.undone)
 
 // 'on', 'passed' or 'lost', after a try has read the video up to second t. Finding nothing new is losing: the notice was right.
-export function verdict(problem, moves, { t, events, ended }) {
+// doubt: the mismatch of this try, if no move has come after it.
+export function verdict(problem, moves, { t, events, ended, doubt }) {
   const has = type => events.some(e => e.type === type)
-  if (has('illegal') || has('mismatch')) return 'lost'
+  if (has('illegal')) return 'lost'
+  if (doubt) return ended || isTime(t, doubt.t / 1000, doubt.ply, moves.length) ? 'lost' : 'on'
   if (has('ambiguous') || ended || t >= problem.goal + PAST) return found(problem, moves) ? 'passed' : 'lost'
   return 'on'
 }

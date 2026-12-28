@@ -31,12 +31,20 @@ test('a try passes if it goes past the problem with something new', () => {
   assert.equal(verdict(problem, more, at(61)), 'on')
   assert.equal(verdict(problem, more, at(62)), 'passed')
   assert.equal(verdict(problem, more, at(61, 'move', 'illegal')), 'lost')
-  assert.equal(verdict(problem, more, at(61, 'mismatch')), 'lost')
   assert.equal(verdict(problem, more, at(55, 'ambiguous')), 'passed')
   assert.equal(verdict(problem, base, at(62)), 'lost', 'nothing new')
   assert.equal(verdict(problem, base.slice(0, 4), at(62)), 'lost', 'fewer moves')
   assert.equal(verdict(problem, more, { t: Infinity, events: [], ended: true }), 'passed')
   assert.equal(verdict({ ...problem, sure: 2 }, game('e4', 'e5', 'Nc3'), at(62)), 'passed', 'invented moves do not count')
+})
+
+test('a try with a move in doubt is lost, but not one whose board is just ahead', () => {
+  const more = [...base, { san: 'a6', t: 58000 }], doubt = (ply, t) => ({ ...at(t), doubt: { ply, t: 61000 } })
+  assert.equal(verdict(problem, more, doubt(5, 61)), 'lost')
+  assert.equal(verdict(problem, more, doubt(6, 61)), 'on')
+  assert.equal(verdict(problem, more, doubt(6, 65)), 'on')
+  assert.equal(verdict(problem, more, doubt(6, 66)), 'lost', 'no move has explained the board')
+  assert.equal(verdict(problem, more, { ...doubt(6, 62), ended: true }), 'lost')
 })
 
 test('two tries have to come to the same position', () => {

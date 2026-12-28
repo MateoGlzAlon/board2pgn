@@ -25,8 +25,8 @@ execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=black:s
 const gap = join(out, 'gap.webm')
 execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=blue:s=640x480:r=30:d=8', '-c:v', 'libvpx', '-b:v', '1M', gap])
 
-// The fake detector gets lost: green, looking again helps; red, it does not.
-const [found, foundLate, stuck] = [['lime', 8], ['lime', 5], ['red', 14]].map(([color, length]) => {
+// The fake detector gets lost: green, looking again helps; red, it does not; magenta, the tries break.
+const [found, foundLate, stuck, broken] = [['lime', 8], ['lime', 5], ['red', 14], ['magenta', 8]].map(([color, length]) => {
   const video = join(out, `${color}-${length}.webm`)
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', `color=${color}:s=640x480:r=30:d=${length}`, '-c:v', 'libvpx', '-b:v', '1M', video])
   return video
@@ -571,6 +571,17 @@ async function looksAgainInVain() {
   await page.context().close()
 }
 
+// A try breaks: the first analysis goes on with its notice.
+async function looksAgainAndBreaks() {
+  const page = await open({ width: 1280, height: 800 }, '?corners=' + CORNERS.flat())
+  await page.setInputFiles('#video-file', broken)
+  await page.locator('#notice[data-type=illegal]').waitFor()
+  await page.locator('#status[data-state=finished]').waitFor()
+  assert.equal(page.workersStarted, 2)
+  assert.deepEqual(await sans(page), ['e4', 'e5'])
+  await page.context().close()
+}
+
 // A move made by hand ends the search and stays.
 async function typesWhileLooking() {
   const page = await open({ width: 1280, height: 800 }, '?corners=' + CORNERS.flat())
@@ -991,6 +1002,7 @@ try {
     slowVideo(),
     looksAgain(),
     looksAgainInVain(),
+    looksAgainAndBreaks(),
     looksAgainAtTheEnd(),
     typesWhileLooking(),
     slowBrowser(),
