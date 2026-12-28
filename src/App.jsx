@@ -307,10 +307,12 @@ export default function App() {
 
   function goOnFromHere() {
     const kept = game.moves.slice(0, view), lost = game.moves.length - kept.length
-    const go = () => { changePaused(false); run(source, { ...game, moves: kept }, at) }
+    // Not from `at`: a hand could be making the next move then, and the detector would take it as already made.
+    const from = (kept.at(-1)?.t ?? 0) / 1000
+    const go = () => { changePaused(false); run(source, { ...game, moves: kept }, from) }
     if (!lost) return go()
     setQuestion({
-      title: `Analyze again from ${clock(at)}?`, action: 'Analyze again', onYes: go,
+      title: `Analyze again from ${clock(from)}?`, action: 'Analyze again', onYes: go,
       text: `The ${lost === 1 ? 'move' : `${lost} moves`} after this point will be deleted and looked for again.`,
     })
   }
@@ -321,7 +323,8 @@ export default function App() {
   function play(san, ply = game.moves.length) {
     if (at !== null) {
       const { from, to } = chessAt(game.moves, ply).move(san)
-      return run(source, { ...game, moves: [...game.moves.slice(0, ply), { san, from, to, t: at * 1000 }] }, at)
+      const t = Math.min(at * 1000, game.moves[ply]?.t ?? Infinity) // the moment of the move it replaces
+      return run(source, { ...game, moves: [...game.moves.slice(0, ply), { san, from, to, t }] }, t / 1000)
     }
     setView(null)
     if (detector.current) detector.current.play(san, game.moves.length)

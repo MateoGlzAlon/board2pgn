@@ -553,7 +553,7 @@ async function lookBack() {
   assert.deepEqual((await sans(page)).slice(0, 2), ['e4', 'c5'])
   await page.locator('#status[data-state=finished]').waitFor()
   const { frames } = await page.workers().at(-1).evaluate(() => globalThis.fakeLog)
-  assert.ok(frames[0][0] > 2100 && frames[0][0] < 2700, `goes on from there, not from ${frames[0][0]}`)
+  assert.ok(Math.abs(frames[0][0] - 2000) < 200, `goes on from the changed move, not from ${frames[0][0]}`)
 
   // the last move can be changed too
   await page.locator('#moves button').last().click()
@@ -570,9 +570,14 @@ async function lookBack() {
   await page.click('#confirm-cancel')
   await dialogClosed(page)
   assert.equal((await sans(page)).length, 3)
+  // just before the next move, when a hand could be over the board, it goes on from the last move kept
+  await seek(0.24)
+  await second(1.92)
   await page.click('#go-on')
   await page.click('#confirm-ok')
   await page.waitForFunction(() => document.querySelectorAll('#moves button').length === 2)
+  const [[first]] = await page.workers().at(-1).evaluate(() => globalThis.fakeLog.frames)
+  assert.ok(Math.abs(first - 1000) < 200, `goes on from the last move kept, not from ${first}`)
 
   // leaving while looking back does not leave the saved game stuck there
   await page.click('#moves [data-san=e4]')
