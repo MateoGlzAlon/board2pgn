@@ -13,7 +13,7 @@ import { markByFinger, randomFrom } from './finger.js'
 const ROOT = path.resolve(import.meta.dirname, '..')
 const { values: o } = parseArgs({ options: {
   game: { type: 'string', default: 'synth_diag1' },
-  second: { type: 'string', default: 'synth_vert1' }, // shown sped up at the end
+  second: { type: 'string', default: 'synth_vert1' }, // shown at the end, with the Fastest button
   app: { type: 'string', default: ROOT },
   fixtures: { type: 'string', default: path.join(ROOT, 'test/fixtures') },
   out: { type: 'string', default: path.join(ROOT, 'demo/demo.mp4') },
@@ -30,9 +30,7 @@ const first = load(o.game)
 const second = load(o.second)
 const VIEW = { width: 1600, height: 900 }
 const STRIP = 108 // height kept under the app for the captions
-const CORRECT_AT = 4 // plies before showing the correction
-const FAST = 4 // speed of the stretches between the correction and the end of the first video
-const FASTER = 10 // speed of the second video
+const CORRECT_AT = 3 // plies before showing the correction
 const FINGER_ERROR = 0.03 // the corners are marked this far off at most, as a part of the video width, to show the automatic fit
 const MAX_SECONDS = 90
 const tmp = mkdtempSync(path.join(tmpdir(), 'demo-'))
@@ -44,7 +42,6 @@ try {
   browser = await chromium.launch()
   const context = await browser.newContext({ viewport: VIEW, locale: 'en-US', recordVideo: { dir: tmp, size: VIEW } })
   const page = await context.newPage()
-  const startedAt = Date.now()
   const failures = []
   page.on('pageerror', e => failures.push(e.message))
 
@@ -82,7 +79,7 @@ try {
   const press = async sel => { await moveTo(sel); await page.waitForTimeout(250); await app.click(sel) }
   const plies = () => app.locator('#moves button').count()
 
-  await caption('digichess: film a real board, get the game as PGN', 3500)
+  await caption('digichess: film a real board, get the game as PGN', 2200)
 
   const choose = async (game, replaces) => {
     await app.setInputFiles('#video-file', game.file)
@@ -106,11 +103,11 @@ try {
 
   await caption('1. Open a video or use the camera')
   await moveTo('label[for=video-file]')
-  await page.waitForTimeout(1500)
+  await page.waitForTimeout(1000)
   await choose(first)
-  await caption('2. Tap the four corners, in any order. Close is enough', 1500)
+  await caption('2. Tap the four corners, in any order. Close is enough', 1000)
   await markCorners(first, 250)
-  await caption('The grid fits itself and finds the White side', 3000)
+  await caption('The grid fits itself and finds the White side', 2500)
   await press('#start')
   await app.waitForSelector('[data-screen=game]')
   await caption('3. Moves are recorded automatically')
@@ -119,10 +116,7 @@ try {
   // Follows the video until the condition holds; if the app asks, picks the move given by the PGN.
   let doubts = 0
   let { expected } = first
-  let speed = FAST
   let running = 'Moves are recorded automatically'
-  const stretches = [] // [start, end, speed], in seconds of the recording
-  const now = () => (Date.now() - startedAt) / 1000
   const follow = async done => {
     const deadline = Date.now() + 300_000
     while (!(await done())) {
@@ -130,13 +124,11 @@ try {
       if (await app.locator('#error:not([hidden])').count()) throw new Error(await app.locator('#error').innerText())
       if (await app.locator('#notice[data-type=ambiguous]:not([hidden])').count()) {
         doubts++
-        if (stretches.length) stretches.at(-1)[1] = now() // the doubt is shown at normal speed
         const option = `#notice [data-san="${expected[await plies()].san}"]`
         if (!(await app.locator(option).count())) throw new Error('the doubt does not offer the correct move')
         await caption('When in doubt, the app asks', 2000)
         await press(option)
         await caption(running)
-        if (stretches.length) stretches.push([now(), null, speed])
         await moveTo('#pause')
       }
       await page.waitForTimeout(20)
@@ -159,27 +151,29 @@ try {
   await hasMoves(n)
   await page.waitForTimeout(1200)
   await press('#pause')
-  running = `The analysis picks up where it was (sped up ×${FAST})`
+  running = '5. Videos can go faster: 2× or 4×'
   await caption(running)
-  stretches.push([now(), null, speed])
+  await press('#speed')
+  await page.waitForTimeout(500)
+  await press('#speed')
+  await moveTo('#moves-title') // so that the pointer does not cover the speed
   await follow(finished)
-  stretches.at(-1)[1] = now()
   await caption('End of the video', 1500)
 
-  await caption('5. Replay the game with the arrow keys')
+  await caption('6. Replay the game with the arrow keys')
   await press('#first')
   await page.waitForTimeout(700)
   for (let i = 0; i < 6; i++) { await page.keyboard.press('ArrowRight'); await page.waitForTimeout(600) }
   await press('#last')
   await page.waitForTimeout(1000)
 
-  await caption('6. Save the game as PGN')
+  await caption('7. Save the game as PGN')
   await press('#save')
   await caption('Add the names and the result if you want', 1500)
   await moveTo('#download')
   const [download] = await Promise.all([page.waitForEvent('download'), app.click('#download')])
   const pgn = readFileSync(await download.path(), 'utf8')
-  await caption(`${download.suggestedFilename()}\n${pgn.split('\n\n').at(-1).trim()}`, 4000)
+  await caption(`${download.suggestedFilename()}\n${pgn.split('\n\n').at(-1).trim()}`, 3000)
 
   const check = (name, game, moves) => {
     const r = compare(game.expected.map(m => m.san), moves)
@@ -189,20 +183,20 @@ try {
   check(o.game, first, movesFromPgn(pgn).map(m => m.san))
 
   expected = second.expected
-  speed = FASTER
-  running = `Another angle: camera above the board (sped up ×${FASTER})`
+  running = 'Another angle, with the camera above the board'
   await press('#go-home')
-  await caption(running, 1000)
-  stretches.push([now(), null, speed])
+  await caption(running)
   await choose(second, true)
-  await markCorners(second, 400)
-  await page.waitForTimeout(4000)
+  await markCorners(second, 50)
   await press('#start')
   await app.waitForSelector('[data-screen=game]')
+  running = '“Fastest” analyzes a video as fast as the computer can'
   await caption(running)
-  await moveTo('#pause')
+  if ((await app.getAttribute('#fastest', 'aria-pressed')) !== 'true') await press('#fastest')
+  await moveTo('#moves-title')
+  const fastFrom = Date.now()
   await follow(finished)
-  stretches.at(-1)[1] = now()
+  console.log(`Fastest took ${(Date.now() - fastFrom) / 1000} s`)
   await caption('digichess: from your board to PGN', 2500)
   check(o.second, second, await app.locator('#moves button').evaluateAll(l => l.map(b => b.dataset.san)))
   if (failures.length) throw new Error(failures.join('; '))
@@ -210,9 +204,7 @@ try {
 
   await context.close() // finishes writing the webm
   const mp4 = path.join(tmp, 'demo.mp4') // copied only if everything is right, to keep the previous one
-  const saved = stretches.map(([a, b, x]) => `clip(T-${a},0,${b - a})*${1 - 1 / x}`).join('+')
-  const timing = `setpts='(T-(${saved}))/TB'`
-  execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', await page.video().path(), '-vf', timing, '-c:v', 'libx264', '-crf', '20', '-pix_fmt', 'yuv420p', '-r', '25', '-movflags', '+faststart', mp4])
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', await page.video().path(), '-c:v', 'libx264', '-crf', '20', '-pix_fmt', 'yuv420p', '-r', '25', '-movflags', '+faststart', mp4])
   const seconds = Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', mp4], { encoding: 'utf8' }))
   if (seconds > MAX_SECONDS) throw new Error(`the video lasts ${seconds} s: the limit is ${MAX_SECONDS}`)
   mkdirSync(path.dirname(path.resolve(o.out)), { recursive: true })
