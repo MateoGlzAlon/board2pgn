@@ -193,6 +193,7 @@ dialog::backdrop { background: #0f1f1899; }
   [data-screen=game] #work { gap: 8px; }
   #recalibrate { width: 44px; padding: 0; }
   #recalibrate span { position: absolute; opacity: 0; pointer-events: none; }
+  main:has(#notice) { padding-bottom: 200px; } /* so that the squares behind it can be scrolled into view */
   #notice { position: fixed; z-index: 1; inset: auto 8px calc(8px + env(safe-area-inset-bottom)); box-shadow: 0 8px 32px #0f1f1859; }
 }
 @media (min-width: 600px) and (max-width: 859px) and (min-height: 501px) {
@@ -233,7 +234,7 @@ dialog::backdrop { background: #0f1f1899; }
   [data-source=none] #game, [data-source=none] #record { grid-area: auto; }
 }
 @media (min-width: 1600px) {
-  [data-screen=game][data-shape=wide]:not([data-source=none]) #work { grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1.05fr) 320px; }
+  [data-screen=game][data-shape=wide]:not([data-source=none]) #work { grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1.4fr) 320px; }
   [data-shape=wide]:not([data-source=none]) :is(#game, #record) { grid-area: auto; }
   [data-screen=game][data-shape=wide] #stage { --tall: 70dvh; }
 }
