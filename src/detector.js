@@ -339,6 +339,15 @@ export function createDetector({ width, height, corners, debug }) {
   }
   const kindOf = pc => !pc ? EMPTY : pc.color === 'w' ? WHITE : BLACK
 
+  // A hand often pushes a neighbour inside its own square: the square is not empty if its piece
+  // shows up off centre, clearly closer to its colour than to the empty board.
+  const reachStep = Math.round(Math.sqrt(area) * 0.15), nudges = [reachStep, -reachStep, reachStep * gw, -reachStep * gw]
+  const pushes = [1, 2].flatMap(k => [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]].map(([x, y]) => k * reachStep * (x + y * gw)))
+  const pushed = (s, pc) => pushes.some(d => {
+    const c = squareCosts(s, pc.type, null, d)
+    return c.seen > 0.5 && c.by[kindOf(pc)] < 0.35 && c.by[EMPTY] - c.by[kindOf(pc)] > 0.3
+  })
+
   // Squares whose content seems to have changed: Map square -> {to: what it looks like, gain}
   function readChanges(pieces, min) {
     owner1.fill(-1)
@@ -347,7 +356,7 @@ export function createDetector({ width, height, corners, debug }) {
       const old = kindOf(pieces[s]), c = squareCosts(s, pieces[s]?.type ?? 'p')
       if (c.seen < 0.4) continue
       const to = [EMPTY, WHITE, BLACK].filter(k => k !== old).sort((a, b) => c.by[a] - c.by[b])[0]
-      if (c.same - c.by[to] > min) out.set(s, { to, gain: c.same - c.by[to], shade: c.shade })
+      if (c.same - c.by[to] > min && !(to === EMPTY && pushed(s, pieces[s]))) out.set(s, { to, gain: c.same - c.by[to], shade: c.shade })
     }
     return out
   }
@@ -369,7 +378,6 @@ export function createDetector({ width, height, corners, debug }) {
   }
 
   // Checks a hypothesis square by square. Every square that changes must fit.
-  const reachStep = Math.round(Math.sqrt(area) * 0.15), nudges = [reachStep, -reachStep, reachStep * gw, -reachStep * gw]
   function verify(before, after, strict) {
     render(after, kind1, owner1)
     let sum = 0, worst = Infinity, hidden = 0
