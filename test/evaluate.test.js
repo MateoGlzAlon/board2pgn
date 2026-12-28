@@ -75,9 +75,9 @@ test('command line with fake detectors', t => {
   assert.equal(r.status, 1)
 
   fixture('synth_dura1', 'v.mp4')
-  r = run('return []', '', 'synth_dura1,synth_dura2,synth_diag3')
+  r = run('return []', '', 'synth_dura1,synth_dura3,synth_diag3')
   assert.match(r.stdout, /synth_dura1 .*0\/27.*FAIL/)
-  assert.match(r.stdout, /synth_dura2 .*not run.*RESERVED/)
+  assert.match(r.stdout, /synth_dura3 .*not run.*RESERVED/)
   assert.match(r.stdout, /synth_diag3 .*not run.*RESERVED/)
   assert.equal(r.status, 0)
 

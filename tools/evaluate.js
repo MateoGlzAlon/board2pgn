@@ -19,8 +19,8 @@ const OFFICIAL = {
 }
 const CHECKS = ['cam_example', 'knightvision_3s']
 const PRACTICE = ['synth_practice1', 'synth_practice2', 'synth_practice3', 'synth_diag4']
-const STRESS = ['synth_dura1', 'synth_dura2'] // reported, but never change the exit code
-export const RESERVED = ['synth_diag3', 'synth_diag4', 'synth_dura2']
+const STRESS = ['synth_dura1', 'synth_dura2', 'synth_dura3'] // reported, but never change the exit code
+export const RESERVED = ['synth_diag3', 'synth_diag4', 'synth_dura3']
 const WIDTH = 640
 const MARKS = 3 // times each game is marked with --finger
 const FINGER_ERROR = 0.03 // largest error of each corner, as a part of the image width

@@ -30,4 +30,5 @@ Stress tests (reported only: they do not count and do not change the exit code):
 | Video | View | Detail | Doubts | Illegal | Result |
 | --- | --- | --- | --- | --- | --- |
 | synth_dura1 | diagonal | 33/33 plies; difference: - | 0 | 1 | EXACT |
-| synth_dura2 | diagonal | 18/38 plies; difference: 10. expected d4, detected (nothing) | 0 | 7 | FAIL |
+| synth_dura2 | diagonal | 38/38 plies; difference: - | 0 | 0 | EXACT |
+| synth_dura3 | diagonal | 38/38 plies; difference: - | 0 | 0 | EXACT |

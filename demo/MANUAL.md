@@ -91,6 +91,6 @@ Five full games were tested, and all five came out exact, without help:
 
 - **The three angled games are synthetic videos, made with 3D graphics.** The only real angled video tested is a 3.5-second clip: the app recorded the first of its 2 plies.
 - With the corners marked up to 3 % of the picture width off, all five games were still exact in 3 out of 3 tries each.
-- A harder synthetic video, `synth_dura2`, fails: only the first 18 of its 38 plies are right. In that video the camera gets knocked and the lens bends the picture, among other difficulties.
+- Three harder synthetic videos, where the camera gets knocked and the lens bends the picture, are exact with the corners marked precisely. With corners marked roughly, `synth_dura3` fails in 3 out of 3 tries: only the first 18 of its 38 plies are right, and then the app stops and shows warnings.
 
-A ply is one move by one player. All the results are in [docs/results.md](../docs/results.md).
+A ply is one move by one player. All the results: [precise corners](../docs/results.md) and [rough corners](../docs/results-finger.md).
