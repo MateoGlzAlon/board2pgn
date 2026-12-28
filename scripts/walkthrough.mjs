@@ -163,6 +163,7 @@ async function wholeGame(name, size) {
   await page.click('#open-saved')
   assert.deepEqual(await sans(page), ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4'])
   await page.click('#undo')
+  await waitMoves(page, ['e4', 'e5', 'Nf3', 'Nc6'])
   await addMove(page, 'Bb5')
   await shot(page, `${name}-5-saved`)
   await noOverflow(page)
@@ -183,6 +184,8 @@ async function wholeGame(name, size) {
   assert.notEqual(await x(), before)
   await page.focus('#start')
   await page.keyboard.press('Enter')
+  await page.locator('dialog[open] #board').waitFor()
+  await page.click('#confirm-ok')
   await page.locator('#moves button').nth(5).waitFor()
   assert.equal((await sans(page)).length, 6)
   assert.equal(page.workersStarted, 2)
@@ -364,7 +367,8 @@ async function layout(size) {
   await page.locator('#moves [data-san=e4]').waitFor()
   await check('video', game)
   await page.locator('#notice').waitFor()
-  await check('doubt', [...game, '#notice [data-san=Nc6]'])
+  // On an upright phone or tablet the question covers the buttons, never the board.
+  await check('doubt', [...size.width < 860 && size.height > 500 ? ['#board'] : game, '#notice [data-san=Nc6]'])
   await seed(page, Array(20).fill('Nf3 Nf6 Ng1 Ng8').join(' '))
   await page.click('#open-saved')
   await check('saved', game)
@@ -372,6 +376,8 @@ async function layout(size) {
   await page.click('#resume-camera')
   await page.click('#place-corners')
   await page.click('#start')
+  await check('position', ['#confirm-ok', 'dialog #board'])
+  await page.click('#confirm-ok')
   await page.locator('[data-screen=game]').waitFor()
   await check('long-game', game)
   await page.context().close()
@@ -412,6 +418,51 @@ async function doubleClick() {
   await page.locator('#moves [data-san=O-O]').first().waitFor()
   await page.waitForTimeout(300)
   assert.equal((await sans(page)).length, 11, 'a double click adds one move')
+  await page.context().close()
+}
+
+// The detector plays the move while the dialog is open with that same move chosen.
+async function staleMove() {
+  const page = await open({ width: 1280, height: 800 }, '?corners=' + CORNERS.flat())
+  await page.setInputFiles('#video-file', clip)
+  await page.locator('#moves [data-san=e4]').waitFor()
+  await page.click('#open-add')
+  await page.selectOption('#manual-move', 'e5')
+  await page.locator('#moves [data-san=e5]').waitFor()
+  assert.equal(await page.inputValue('#manual-move'), '')
+  assert.ok(await page.locator('#add-move').isDisabled(), 'an outdated move cannot be added')
+  assert.equal(await page.locator('#error').count(), 0)
+  await page.context().close()
+}
+
+// The permission question stays unanswered: opening the camera can be cancelled, and a late answer changes nothing.
+async function cameraWaits() {
+  const page = await open({ width: 390, height: 844 })
+  const saved = await seed(page, 'd4 d5 c4 e6')
+  await page.evaluate(() => {
+    const ask = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices)
+    navigator.mediaDevices.getUserMedia = options => new Promise(resolve => { globalThis.allow = () => resolve(ask(options)) })
+  })
+  await page.click('#resume-camera')
+  await page.click('#cancel-opening')
+  await page.locator('#use-camera:enabled').waitFor()
+  await page.click('#resume-camera')
+  await page.click('#open-saved')
+  await page.evaluate(() => globalThis.allow())
+  await page.waitForTimeout(500)
+  assert.equal(await page.locator('.app').getAttribute('data-screen'), 'game')
+
+  // A new game without moves gives the saved one back.
+  await page.click('#go-home')
+  await page.click('#use-camera')
+  await page.click('#confirm-ok')
+  await page.evaluate(() => globalThis.allow())
+  await page.click('#place-corners')
+  await page.click('#start')
+  await page.click('#pause')
+  await page.click('#go-home')
+  await page.click('#open-saved')
+  assert.deepEqual(await sans(page), saved)
   await page.context().close()
 }
 
@@ -488,8 +539,10 @@ try {
     keyboardFocus(),
     replaceSaved(),
     boardAndKeys(),
+    staleMove(),
+    cameraWaits(),
   ])
-  const sizes = [[844, 390], [390, 844], [1280, 800], [1920, 1080]]
+  const sizes = [[844, 390], [667, 375], [390, 844], [390, 664], [360, 640], [820, 1180], [1024, 768], [1280, 800], [1366, 768], [1920, 1080]]
   assert.deepEqual((await Promise.all(sizes.map(([width, height]) => layout({ width, height })))).flat(), [])
   assert.deepEqual(errors, [])
 } finally {
