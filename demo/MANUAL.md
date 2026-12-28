@@ -49,7 +49,7 @@ If the game already has moves, the grid does not fit itself. Check it with extra
 
 A video must start from the initial position. It is analyzed on your device and is never uploaded. Keep the tab visible: hiding it pauses the analysis.
 
-To analyze a video sooner, choose a speed from 1× to 8× in the list next to **Pause**. **Fastest** (two arrows on narrow screens) goes straight to 8×. If your device cannot keep up, it goes as fast as it can. If the app has a question, it still stops and waits for your answer. If moves are missing at high speed, change to 1×, go back to the last right move and press **Go on**.
+To analyze a video sooner, choose a speed from 1× to 8× in the list next to **Pause**. **Fastest** (two arrows on narrow screens) goes straight to 8×. If your device cannot keep up, it goes as fast as it can. Safari cannot go above 2×; for more, use Chrome. If the app has a question, it still stops and waits for your answer. If moves are missing at high speed, change to 1×, go back to the last right move and press **Go on**.
 
 ## If something goes wrong
 

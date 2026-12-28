@@ -210,7 +210,7 @@ dialog::backdrop { background: #0f1f1899; }
   [data-screen=game] #board { width: min(100%, 54dvh); }
 }
 
-#speed { padding-inline: 9px 26px; background-position: right 5px center; font-weight: 600; cursor: pointer; font-variant-numeric: tabular-nums; }
+#speed { width: 58px; padding-inline: 9px 26px; background-position: right 5px center; font-weight: 600; cursor: pointer; font-variant-numeric: tabular-nums; }
 [aria-pressed=true], [aria-pressed=true]:enabled:hover { background: var(--amber-soft); border-color: #dcb845; }
 /* A video has four buttons, so the narrow layouts show only the icons. */
 @media (max-width: 859px), (max-height: 500px) {

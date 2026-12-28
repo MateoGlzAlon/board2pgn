@@ -1,6 +1,7 @@
 // Camera, video and analysis loop. No React here: the interface only receives events.
 const STEP = 1 / 8 // seconds between analyzed frames
 const FRAME_WIDTH = 640 // the size tools/evaluate.js measures; smaller videos are not enlarged
+const SAFE_SPEED = 2 // Safari shows almost no pictures above it: one a second
 export const MAX_SPEED = 8 // 60 pictures a second at this speed still show one about every STEP
 const MAX_FROZEN = 4 // seconds of a file without a new picture before calling it damaged
 const MAX_QUEUE = 8 // frames of a file waiting for the detector, about one second
@@ -109,8 +110,9 @@ export function refine(video, corners, signal) {
 // Returns { play, undo, look, done }. `done` settles when the video ends or `signal` aborts.
 // A file is analyzed from second `from`, where the board must already show `moves`.
 // look(seconds) stops the analysis and shows that picture of a file; look(null) goes on where it was.
+// onLimit(speed) tells that this browser cannot play the video faster than that.
 // onReply receives { events, moves? } for each analyzed frame and each fix, in order.
-export function analyze({ video, corners, moves, from = 0, signal, isWaiting, getSpeed, onReply, onProgress }) {
+export function analyze({ video, corners, moves, from = 0, signal, isWaiting, getSpeed, onLimit, onReply, onProgress }) {
   const { width, height, toFrame, grab } = frameReader(video)
   const worker = new Worker(new URL('./detector-worker.js', import.meta.url), { type: 'module' })
   signal.addEventListener('abort', () => worker.terminate())
@@ -185,6 +187,7 @@ export function analyze({ video, corners, moves, from = 0, signal, isWaiting, ge
     let speed = 1
     let top = MAX_SPEED
     let draining = false
+    const limit = () => { top = SAFE_SPEED; onLimit(top) }
     const jump = async t => {
       video.pause()
       speed = 1
@@ -227,9 +230,11 @@ export function analyze({ video, corners, moves, from = 0, signal, isWaiting, ge
         throw Object.assign(new Error('damaged video'), { damagedAt: Math.max(0, last - frozen) })
       }
       if (t === null) {
+        if (speed > SAFE_SPEED && !document.hidden) limit()
         if (!video.ended && !document.hidden) await jump(Math.min(last + STEP, end))
       } else if (t === end || t - last > STEP * (getSpeed() > 1 ? 1.8 : 1.5)) {
-        if (speed > 1) top = Math.max(2, top * 0.95)
+        if (speed > SAFE_SPEED && t - last > 1) limit()
+        else if (speed > 1) top = Math.max(SAFE_SPEED, Math.min(top, getSpeed()) * 0.95)
         while (!signal.aborted && looking === null && !isWaiting() && queue.length < MAX_QUEUE && last < t) await jump(Math.min(last + STEP, t))
       } else if (Math.floor(t / STEP + 0.01) > Math.floor(last / STEP + 0.01)) {
         capture(t)

@@ -13,6 +13,8 @@ import { useKeepFocus } from './useKeepFocus.js'
 
 const same = (a, b) => JSON.stringify([a?.type, a?.options, a?.squares]) === JSON.stringify([b?.type, b?.options, b?.squares])
 
+const speeds = Array.from({ length: MAX_SPEED }, (_, i) => <option key={i} value={i + 1}>{i + 1}×</option>)
+
 const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 
 export default function App() {
@@ -33,6 +35,7 @@ export default function App() {
   const [notice, setNotice] = useState(null) // unresolved ambiguous or illegal event
   const [paused, setPaused] = useState(false)
   const [speed, setSpeed] = useState(1) // of a video, from 1 to MAX_SPEED; slower if this device cannot keep up
+  const [limit, setLimit] = useState(MAX_SPEED) // the fastest this browser can play the open video
   const [error, setError] = useState('')
   const [cameras, setCameras] = useState({ cameras: [], cameraId: '' })
 
@@ -150,6 +153,7 @@ export default function App() {
   async function chooseFile(file) {
     setError('')
     setOpening('file')
+    setLimit(MAX_SPEED)
     const signal = newTask()
     closeSource(video.current)
     try {
@@ -235,6 +239,7 @@ export default function App() {
         signal,
         isWaiting: () => wait.current.paused || wait.current.adding || (kind === 'file' && wait.current.notice?.type === 'ambiguous'),
         getSpeed: () => wait.current.speed,
+        onLimit: value => { setLimit(value); changeSpeed(value) },
         onReply,
         onProgress: value => {
           analyzed.current = value
@@ -394,10 +399,11 @@ export default function App() {
                   {source === 'file' && (
                     <>
                       <select id="speed" aria-label="Speed" title="Speed" value={speed} onChange={e => changeSpeed(+e.target.value)}>
-                        {Array.from({ length: MAX_SPEED }, (_, i) => <option key={i} value={i + 1}>{i + 1}×</option>)}
+                        {speeds.slice(0, limit)}
+                        {limit < MAX_SPEED && <optgroup label="Too fast for this browser" disabled>{speeds.slice(limit)}</optgroup>}
                       </select>
-                      <button id="fastest" aria-pressed={speed === MAX_SPEED} title="Analyze the whole video as fast as possible"
-                        onClick={() => changeSpeed(speed === MAX_SPEED ? 1 : MAX_SPEED)}><Icon name="fast" /><span>Fastest</span></button>
+                      <button id="fastest" aria-pressed={speed === limit} title="Analyze the whole video as fast as possible"
+                        onClick={() => changeSpeed(speed === limit ? 1 : limit)}><Icon name="fast" /><span>Fastest</span></button>
                     </>
                   )}
                   <button id="recalibrate" title="Recalibrate" onClick={recalibrate}><Icon name="corners" /><span>Recalibrate</span></button>

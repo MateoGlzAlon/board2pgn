@@ -471,6 +471,26 @@ async function fastVideo() {
   await page.context().close()
 }
 
+// Safari shows almost no pictures above 2x: the speed goes down to 2x after one jump back, and the list says so.
+async function slowBrowser() {
+  const page = await open({ width: 1280, height: 800 }, '?corners=' + CORNERS.flat())
+  await page.evaluate(() => {
+    const proto = HTMLVideoElement.prototype, ask = proto.requestVideoFrameCallback
+    proto.requestVideoFrameCallback = function (done) { return this.playbackRate > 2 ? 0 : ask.call(this, done) }
+    globalThis.back = 0
+    document.querySelector('#video').addEventListener('seeking', e => { if (e.target.currentTime > 0) globalThis.back++ })
+  })
+  await page.setInputFiles('#video-file', clip)
+  await page.selectOption('#speed', '4')
+  await page.waitForFunction(() => document.querySelector('#speed').value === '2')
+  assert.equal(await page.locator('#speed optgroup[disabled] option').count(), 6)
+  await page.click('#notice [data-san=Nc6]')
+  await page.locator('#status[data-state=finished]').waitFor()
+  assert.ok(await page.evaluate(() => globalThis.back) <= 4, 'the video keeps jumping back')
+  assert.equal(await page.inputValue('#speed'), '2')
+  await page.context().close()
+}
+
 async function busyCamera() {
   const page = await open({ width: 1280, height: 800 })
   await page.evaluate(() => { navigator.mediaDevices.getUserMedia = async () => { throw new DOMException('', 'NotReadableError') } })
@@ -691,6 +711,7 @@ try {
     cameraWaits(),
     frozenVideo(),
     fastVideo(),
+    slowBrowser(),
   ])
   const sizes = [[844, 390], [667, 375], [390, 844], [390, 664], [360, 640], [820, 1180], [1024, 768], [1280, 800], [1366, 768], [1600, 792], [1920, 1080]]
   assert.deepEqual((await Promise.all(sizes.map(([width, height]) => layout({ width, height })))).flat(), [])
