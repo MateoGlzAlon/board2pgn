@@ -49,7 +49,7 @@ If the game already has moves, the grid does not fit itself. Check it with extra
 
 A video must start from the initial position. It is analyzed on your device and is never uploaded. Keep the tab visible: hiding it pauses the analysis.
 
-To analyze a video sooner, choose a speed from 1× to 8× in the list next to **Pause**. **Fastest** (two arrows on narrow screens) goes straight to 8×. If your device cannot keep up, it goes as fast as it can. If the app has a question, it still stops and waits for your answer. If moves are missing at high speed, change to 1×, go back to the last right move and press **Go on from here**.
+To analyze a video sooner, choose a speed from 1× to 8× in the list next to **Pause**. **Fastest** (two arrows on narrow screens) goes straight to 8×. If your device cannot keep up, it goes as fast as it can. If the app has a question, it still stops and waits for your answer. If moves are missing at high speed, change to 1×, go back to the last right move and press **Go on**.
 
 ## If something goes wrong
 
@@ -57,14 +57,13 @@ To analyze a video sooner, choose a speed from 1× to 8× in the list next to **
 | --- | --- |
 | "Which move was played?" | Press the right move. If it is not there, use **Add move**. **None of these** hides the question without adding a move. A video waits for your answer; a camera does not. |
 | "The real board does not match the digital one…" | Put the pieces back as they should be, or press the move that was played. **Ignore** hides the warning. A video does not wait. |
-| An earlier wrong move, in a video | Press that move in the list, or drag the line under the video. Press **Change** and drag the right piece on the digital board. The video goes on from there and looks for the later moves again. |
-| The latest move is wrong | **Pause** → **Undo** → make the right move on the digital board → **Resume**. |
-| An earlier wrong move, with the camera | **Pause** → **Undo** until that move is gone → make the right moves on the digital board → **Resume**. |
+| A wrong move, in a video | Press that move in the list, or drag the line under the video. Press **Change** and drag the right piece on the digital board. The video goes on from there and looks for the later moves again. |
+| A wrong move, with the camera | **Pause** → **Undo** until that move is gone → make the right moves on the digital board → **Resume**. |
 | A missing move | Go to the moment after it, press **Add move** and make it on the digital board. With the camera, moves can only be added at the end. |
 | "…it is not a legal move" | That piece cannot go there, so nothing changes. Try again or press **Cancel**. |
 | A promotion to a rook, bishop or knight | The app assumes a queen. Correct it like any other wrong move: when you move the pawn, the app asks for the piece. |
 | The grid no longer lines up | Press **Recalibrate** (with videos and on narrow screens, only an icon with four corners), adjust the corners and press **Start**. With a video, the analysis starts over and the moves are deleted. |
-| **Undo** is disabled or missing | You are looking at an earlier move. Press the last arrow button under the board. |
+| **Undo** is disabled or missing | You are looking at one of the moves. Press the last arrow button under the board. |
 | The camera or the video does not open | Press **Cancel** and try again. |
 | `make provision` says a port is taken | Run `make provision HTTP_PORT=8081 HTTPS_PORT=8444` and open that port. |
 

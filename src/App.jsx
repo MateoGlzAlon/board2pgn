@@ -389,7 +389,7 @@ export default function App() {
                   </div>
                 )}
                 <div className="row">
-                  {at !== null ? <button id="go-on" className="primary" title="Analyze again from here" onClick={goOnFromHere}><Icon name="play" /><span>Go on from here</span></button>
+                  {at !== null ? <button id="go-on" className="primary" title="Analyze again from here" onClick={goOnFromHere}><Icon name="play" /><span>Go on</span></button>
                     : <button id="pause" disabled={over} onClick={() => changePaused(!paused)}><Icon name={paused ? 'play' : 'pause'} /><span>{paused ? 'Resume' : 'Pause'}</span></button>}
                   {source === 'file' && (
                     <>
@@ -406,7 +406,7 @@ export default function App() {
             )}
           </div>
           {screen === 'game' && (
-            <Game game={game} turn={source ? null : turn} notice={notice} view={view} lookingBack={at !== null} onView={lookAt} onStep={n => setView(view + n)}
+            <Game game={game} turn={source ? null : turn} notice={notice} view={view} lookingBack={at !== null} onView={lookAt} onMove={ply => lookAt(ply, (game.moves[ply - 1].t ?? 0) / 1000)} onStep={n => setView(view + n)}
               onAdding={value => { wait.current.adding = value && source === 'file'; setAdding(value) }} onPlay={play} onUndo={undo}
               onDismiss={() => changeNotice(null)} onDetails={details => setGame(g => ({ ...g, ...details }))} />
           )}

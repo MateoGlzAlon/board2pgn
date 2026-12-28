@@ -7,7 +7,7 @@ import { useKeepFocus } from './useKeepFocus.js'
 
 const NO_SQUARES = []
 
-export default function Game({ game, turn, notice, view, lookingBack, onView, onStep, onAdding, onPlay, onUndo, onDismiss, onDetails }) {
+export default function Game({ game, turn, notice, view, lookingBack, onView, onMove, onStep, onAdding, onPlay, onUndo, onDismiss, onDetails }) {
   const { moves } = game
   const panel = useRef(null)
   useKeepFocus(panel)
@@ -17,7 +17,7 @@ export default function Game({ game, turn, notice, view, lookingBack, onView, on
   const [escapes, setEscapes] = useState(0) // each Escape drops the picked piece
   const ply = Math.min(view ?? moves.length, moves.length)
   const live = ply === moves.length
-  const goTo = n => { setAdding(null); setPromotion(null); onView(Math.max(0, n)) }
+  const goTo = (n, show = onView) => { setAdding(null); setPromotion(null); show(Math.max(0, n)) }
 
   useEffect(() => setPromotion(null), [moves])
   useEffect(() => {
@@ -82,7 +82,7 @@ export default function Game({ game, turn, notice, view, lookingBack, onView, on
             : notice && !lookingBack && <Notice notice={notice} fits={fits} onPlay={play} onDismiss={onDismiss} />}
         </div>
         <div id="moves-title"><h2>Moves</h2>{turn && <span className="hint">{turn}</span>}</div>
-        <MoveList moves={moves} ply={ply} onSelect={goTo} />
+        <MoveList moves={moves} ply={ply} onSelect={n => goTo(n, onMove)} />
         <div id="actions">
           {lookingBack || adding?.change ? <button id="change" disabled={!ply || !!adding} title="Change this move" onClick={change}><Icon name="undo" />Change</button>
             : <button id="undo" disabled={!moves.length || !live} onClick={onUndo}><Icon name="undo" />Undo</button>}

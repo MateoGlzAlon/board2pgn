@@ -400,6 +400,11 @@ async function layout(size) {
   await page.locator('#progress').fill('0.2') // a phone on its side hides the list during a question, but not the line
   await page.locator('#go-on').waitFor()
   await check('back', ['#board', '#go-on', '#progress', '#change', '#save', '#moves [data-san=e4]'])
+  const line = page.locator('#progress'), top = async () => (await line.boundingBox()).y
+  const before = await top()
+  await page.click('#last')
+  if (Math.abs(await top() - before) > 1) problems.push('back: the line of the video moves')
+  await line.fill('0.2')
   await page.click('#change')
   await pressSquares(page, 'g1', 'g5')
   await check('change', ['#board', '#notice .quiet'])
@@ -528,6 +533,14 @@ async function lookBack() {
   await page.locator('#status[data-state=finished]').waitFor()
   const { frames } = await page.workers().at(-1).evaluate(() => globalThis.fakeLog)
   assert.ok(frames[0][0] > 2100 && frames[0][0] < 2700, `goes on from there, not from ${frames[0][0]}`)
+
+  // the last move can be changed too
+  await page.locator('#moves button').last().click()
+  await status('Looking back')
+  await page.click('#change')
+  await page.click('#notice .quiet')
+  await page.click('#last')
+  await page.locator('#status[data-state=finished]').waitFor()
 
   // the times of the moves before the change are kept, and going on without changes asks first
   await page.click('#moves [data-san=e4]')
@@ -679,7 +692,7 @@ try {
     frozenVideo(),
     fastVideo(),
   ])
-  const sizes = [[844, 390], [667, 375], [390, 844], [390, 664], [360, 640], [820, 1180], [1024, 768], [1280, 800], [1366, 768], [1920, 1080]]
+  const sizes = [[844, 390], [667, 375], [390, 844], [390, 664], [360, 640], [820, 1180], [1024, 768], [1280, 800], [1366, 768], [1600, 792], [1920, 1080]]
   assert.deepEqual((await Promise.all(sizes.map(([width, height]) => layout({ width, height })))).flat(), [])
   assert.deepEqual(errors, [])
 } finally {

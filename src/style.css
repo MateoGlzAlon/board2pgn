@@ -247,13 +247,18 @@ dialog::backdrop { background: #0f1f1899; }
   [data-shape=wide] #record { grid-area: 2 / 1; }
   [data-shape=tall] #work { grid-template: minmax(0, 1fr) / auto minmax(0, 1fr) 300px; }
   [data-shape=tall] #controls { grid-template-columns: 1fr; }
-  [data-source=file] #recalibrate, [data-shape=tall] #pause { width: 44px; padding: 0; }
-  :is([data-source=file] #recalibrate, [data-shape=tall] #pause) span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  [data-source=file] #recalibrate, [data-shape=tall] :is(#pause, #go-on) { width: 44px; padding: 0; }
+  :is([data-source=file] #recalibrate, [data-shape=tall] :is(#pause, #go-on)) span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   [data-shape=tall] #timeline { grid-area: auto; }
   [data-screen=game][data-shape=tall] #stage { --tall: calc(100dvh - var(--header) - 190px); width: min(34vw, var(--tall) * var(--ratio)); }
   [data-screen=game][data-source=none] main { max-width: 1160px; }
   [data-screen=game][data-source=none] #work { grid-template: minmax(0, 1fr) / minmax(0, 1fr) 320px; }
   [data-source=none] #game, [data-source=none] #record { grid-area: auto; }
+}
+/* So that a longer status does not move the line of the video. */
+@media (min-width: 860px) and (max-width: 1199px) {
+  [data-source=file] #controls button { width: 44px; padding: 0; }
+  [data-source=file] #controls button span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 @media (min-width: 1600px) {
   [data-screen=game][data-shape=wide]:not([data-source=none]) #work { grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1.4fr) 320px; }
