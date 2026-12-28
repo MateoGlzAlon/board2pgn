@@ -16,6 +16,11 @@ const clip = join(out, 'clip.webm')
 execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=black:s=640x480:r=30:d=8',
   '-vf', "geq=lum='16+20*T':cb=128:cr=128", '-c:v', 'libvpx', '-b:v', '1M', clip])
 
+// White, a hand over the board, from second 5 to 7 and from 8 to 20.
+const covered = join(out, 'covered.webm')
+execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=black:s=640x480:r=30:d=23',
+  '-vf', "geq=lum='if(between(T,5,7)+between(T,8,20),235,16)':cb=128:cr=128", '-c:v', 'libvpx', '-b:v', '1M', covered])
+
 const audio = join(out, 'audio.webm')
 execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=d=2', '-c:a', 'libopus', audio])
 // Cut at 40%, with the index first so that the browser still opens it.
@@ -553,7 +558,7 @@ async function lookBack() {
   assert.deepEqual((await sans(page)).slice(0, 2), ['e4', 'c5'])
   await page.locator('#status[data-state=finished]').waitFor()
   const { frames } = await page.workers().at(-1).evaluate(() => globalThis.fakeLog)
-  assert.ok(frames[0][0] > 2100 && frames[0][0] < 2700, `goes on from there, not from ${frames[0][0]}`)
+  assert.ok(Math.abs(frames[0][0] - 2000) < 200, `goes on from the changed move, not from ${frames[0][0]}`)
 
   // the last move can be changed too
   await page.locator('#moves button').last().click()
@@ -570,9 +575,14 @@ async function lookBack() {
   await page.click('#confirm-cancel')
   await dialogClosed(page)
   assert.equal((await sans(page)).length, 3)
+  // just before the next move, when a hand could be over the board, it goes on from the last move kept
+  await seek(0.24)
+  await second(1.92)
   await page.click('#go-on')
   await page.click('#confirm-ok')
   await page.waitForFunction(() => document.querySelectorAll('#moves button').length === 2)
+  const [[first]] = await page.workers().at(-1).evaluate(() => globalThis.fakeLog.frames)
+  assert.ok(Math.abs(first - 1000) < 200, `goes on from the last move kept, not from ${first}`)
 
   // leaving while looking back does not leave the saved game stuck there
   await page.click('#moves [data-san=e4]')
@@ -582,6 +592,63 @@ async function lookBack() {
   await page.waitForFunction(() => document.querySelectorAll('#moves button').length === 1)
   await addMove(page, 'e5')
   await waitMoves(page, ['e4', 'e5'])
+  await page.context().close()
+}
+
+// Changing the move just found goes on where the video was, with the same detector.
+async function changeLast() {
+  const page = await open({ width: 1280, height: 800 }, '?corners=' + CORNERS.flat())
+  await page.setInputFiles('#video-file', clip)
+  await page.locator('#notice[data-type=ambiguous]').waitFor()
+  await page.click('#moves [data-san=Nf3]')
+  await page.locator('#status', { hasText: 'Looking back' }).waitFor()
+  await page.click('#change')
+  await drag(page, 'b1', 'c3')
+  await waitMoves(page, ['e4', 'e5', 'Nc3'])
+  await page.locator('#status[data-state=finished]').waitFor()
+  assert.deepEqual(await sans(page), ['e4', 'e5', 'Nc3'])
+  assert.equal(page.workersStarted, 1, 'no new detector')
+  const { frames } = await page.workers()[0].evaluate(() => globalThis.fakeLog)
+  assert.ok(frames.every(([t], i) => !i || t > frames[i - 1][0]), 'no picture is analyzed twice')
+  await page.context().close()
+}
+
+// Undoing a move the video left behind goes back to its moment, so that the moves after it are not lost.
+async function undoLate() {
+  const page = await open({ width: 1280, height: 800 }, '?corners=' + CORNERS.flat())
+  await page.setInputFiles('#video-file', clip)
+  await page.click('#notice [data-san=Nc6]')
+  await page.locator('#status[data-state=finished]').waitFor()
+  await page.click('#undo')
+  await page.locator('#status', { hasText: 'Looking back' }).waitFor()
+  await waitMoves(page, ['e4', 'e5', 'Nf3'])
+  await page.waitForFunction(() => Math.abs(document.querySelector('#video').currentTime - 4) < 0.3)
+  await addMove(page, 'Nf6')
+  await page.waitForFunction(() => document.querySelectorAll('#moves button').length === 5)
+  assert.equal((await sans(page))[3], 'Nf6')
+  const [[first]] = await page.workers().at(-1).evaluate(() => globalThis.fakeLog.frames)
+  assert.ok(Math.abs(first - 4000) < 200, `goes on from the undone move, not from ${first}`)
+  await page.context().close()
+}
+
+// Hands over the board are normal: only a long time without seeing it is told, and it goes away by itself.
+async function hiddenBoard() {
+  const page = await open({ width: 1280, height: 800 }, '?corners=' + CORNERS.flat())
+  await page.setInputFiles('#video-file', covered)
+  await page.evaluate(() => {
+    const status = document.querySelector('#status'), seen = globalThis.seen = []
+    new MutationObserver(() => seen.push([status.dataset.state, status.textContent, document.querySelector('#video').currentTime])).observe(status, { attributes: true, childList: true, characterData: true, subtree: true })
+  })
+  await page.selectOption('#speed', '3')
+  await page.click('#notice [data-san=Nc6]')
+  await page.locator('#status[data-state=hidden]', { hasText: 'Cannot see the board' }).waitFor()
+  await shot(page, 'desktop-11-hidden')
+  await page.locator('#status[data-state=stable]').waitFor()
+  await page.locator('#status[data-state=finished]').waitFor()
+  const seen = await page.evaluate(() => globalThis.seen)
+  const time = seen.find(([state]) => state === 'hidden')[2]
+  assert.ok(time > 17.5 && time < 20.5, `told at second ${time}`)
+  assert.ok(!seen.some(([, text]) => /hand/i.test(text)))
   await page.context().close()
 }
 
@@ -681,6 +748,25 @@ async function touchDrag() {
   await page.context().close()
 }
 
+// A piece follows the finger instead of scrolling the page.
+async function fingerMove(size) {
+  const page = await open(size)
+  await seed(page, 'e4 e5')
+  await page.click('#open-saved')
+  const cdp = await page.context().newCDPSession(page)
+  const middle = async square => {
+    const b = await page.locator(`#game [data-square=${square}] > rect`).first().boundingBox()
+    return [b.x + b.width / 2, b.y + b.height / 2]
+  }
+  const [x0, y0] = await middle('g1'), [x1, y1] = await middle('f3')
+  const touch = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints })
+  await touch('touchStart', [{ x: x0, y: y0 }])
+  for (let i = 1; i <= 6; i++) await touch('touchMove', [{ x: x0 + (x1 - x0) * i / 6, y: y0 + (y1 - y0) * i / 6 }])
+  await touch('touchEnd', [])
+  await waitMoves(page, ['e4', 'e5', 'Nf3'])
+  await page.context().close()
+}
+
 async function cornersFromUrl() {
   const page = await open({ width: 390, height: 844 }, '?corners=' + CORNERS.flat())
   await page.setInputFiles('#video-file', clip)
@@ -700,6 +786,8 @@ try {
     wholeGame('desktop', { width: 1440, height: 900 }),
     cornersFromUrl(),
     touchDrag(),
+    fingerMove({ width: 390, height: 844 }),
+    fingerMove({ width: 844, height: 390 }),
     fitCorners(),
     badFiles(),
     busyCamera(),
@@ -708,6 +796,9 @@ try {
     replaceSaved(),
     boardAndKeys(),
     lookBack(),
+    undoLate(),
+    changeLast(),
+    hiddenBoard(),
     addingWaits(),
     cameraWaits(),
     frozenVideo(),

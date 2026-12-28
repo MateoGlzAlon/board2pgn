@@ -15,6 +15,8 @@ const same = (a, b) => JSON.stringify([a?.type, a?.options, a?.squares]) === JSO
 
 const speeds = Array.from({ length: MAX_SPEED }, (_, i) => <option key={i} value={i + 1}>{i + 1}×</option>)
 
+const HIDDEN = 10000 // ms of video without a calm board or a new move before saying so; hands take up to 7.5 s in the samples
+
 const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 
 export default function App() {
@@ -45,6 +47,7 @@ export default function App() {
   const time = useRef(null)
   const analyzed = useRef(0) // part of the video already analyzed, from 0 to 1
   const detector = useRef(null)
+  const hidden = useRef(null) // { moving, ms, t, told }: for how long the board has not been seen
   const task = useRef(null) // AbortController of the opening or analysis in progress
   const fitting = useRef(null) // AbortController of the corner fit in progress
   const wait = useRef({ paused: false, notice: null, adding: false, speed: 1 }) // read by the loop without going through render
@@ -222,6 +225,7 @@ export default function App() {
     setError('')
     changeNotice(null)
     setStatus({ state: 'stable', text: '' })
+    hidden.current = { moving: false, ms: 0, t: from * 1000, told: false }
     setScreen('game')
     const fail = e => {
       if (signal.aborted) return
@@ -251,14 +255,22 @@ export default function App() {
     } catch (e) { fail(e) }
   }
 
-  function onReply({ type, events, moves }) {
+  function onReply({ type, t, events, moves }) {
     if (type === 'fix') changeNotice(null)
-    for (const e of events) {
-      if (e.type === 'state') {
-        setStatus(e.state === 'moving' ? { state: 'moving', text: 'Hand over the board' } : { state: 'stable', text: '' })
-      } else changeNotice(e.type === 'move' ? null : e)
-    }
+    else watchHidden(t, events)
+    for (const e of events) if (e.type !== 'state') changeNotice(e.type === 'move' ? null : e)
     if (moves) setMoves(moves)
+  }
+
+  // Hands come and go all the time, and moves are found under them: only a long time without seeing the board matters.
+  function watchHidden(t, events) {
+    const h = hidden.current
+    for (const e of events) if (e.type === 'state') h.moving = e.state === 'moving'
+    h.ms = h.moving && !events.some(e => e.type === 'move') ? h.ms + Math.min(t - h.t, 1000) : 0 // a pause does not count
+    h.t = t
+    const told = h.ms > HIDDEN
+    if (told !== h.told) setStatus(told ? { state: 'hidden', text: 'Cannot see the board' } : { state: 'stable', text: '' })
+    h.told = told
   }
 
   function calibrate() {
@@ -307,24 +319,36 @@ export default function App() {
 
   function goOnFromHere() {
     const kept = game.moves.slice(0, view), lost = game.moves.length - kept.length
-    const go = () => { changePaused(false); run(source, { ...game, moves: kept }, at) }
+    // Not from `at`: a hand could be making the next move then, and the detector would take it as already made.
+    const from = (kept.at(-1)?.t ?? 0) / 1000
+    const go = () => { changePaused(false); run(source, { ...game, moves: kept }, from) }
     if (!lost) return go()
     setQuestion({
-      title: `Analyze again from ${clock(at)}?`, action: 'Analyze again', onYes: go,
+      title: `Analyze again from ${clock(from)}?`, action: 'Analyze again', onYes: go,
       text: `The ${lost === 1 ? 'move' : `${lost} moves`} after this point will be deleted and looked for again.`,
     })
   }
 
   // ---- corrections
 
+  // The analysis is well past the last move, so later ones may have been missed.
+  const leftBehind = () => analyzed.current * video.current.duration - game.moves.at(-1).t / 1000 > 3
+
   // `ply`: moves before this one. While looking back it replaces all the later ones, which are looked for again.
   function play(san, ply = game.moves.length) {
-    if (at !== null) {
+    const redo = at !== null && ply === game.moves.length - 1 && status.state !== 'error' && !leftBehind()
+    if (redo) { // the detector keeps what it has learnt of the board, which a new one could not
+      detector.current.undo()
+      setAt(null)
+      detector.current.look(null)
+      showTime(analyzed.current)
+    } else if (at !== null) {
       const { from, to } = chessAt(game.moves, ply).move(san)
-      return run(source, { ...game, moves: [...game.moves.slice(0, ply), { san, from, to, t: at * 1000 }] }, at)
+      const t = Math.min(at * 1000, game.moves[ply]?.t ?? Infinity) // the moment of the move it replaces
+      return run(source, { ...game, moves: [...game.moves.slice(0, ply), { san, from, to, t }] }, t / 1000)
     }
     setView(null)
-    if (detector.current) detector.current.play(san, game.moves.length)
+    if (detector.current) detector.current.play(san, ply)
     else {
       const { from, to } = chessAt(game.moves).move(san)
       setMoves([...game.moves, { san, from, to }])
@@ -333,6 +357,14 @@ export default function App() {
   }
 
   function undo() {
+    // If the video went on after this move, stay at its moment: what came later has to be looked for again.
+    if (source === 'file' && at === null && leftBehind()) {
+      const { t } = game.moves.at(-1)
+      setView(game.moves.length - 1)
+      setAt(t / 1000)
+      detector.current?.look(t / 1000)
+      showTime(t / 1000 / video.current.duration)
+    }
     if (detector.current) detector.current.undo()
     else setMoves(game.moves.slice(0, -1))
     changeNotice(null)
