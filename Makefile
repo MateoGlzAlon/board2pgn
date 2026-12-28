@@ -62,7 +62,7 @@ provision: ## Build and start the app in Docker (detached) and wait until it is 
 	@echo "Phone on the same network: https://$(or $(LAN_IP),<address of this computer>):$(HTTPS_PORT) (accept the certificate warning)"
 
 deprovision: ## Stop the app and remove its container and network
-	$(COMPOSE) down --remove-orphans
+	$(COMPOSE) down --remove-orphans -v
 
 logs: ## Follow the logs of the app (Ctrl-C to stop)
 	$(COMPOSE) logs -f
