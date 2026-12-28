@@ -51,19 +51,25 @@ test('two tries have to come to the same position', () => {
   assert.ok(isSettled([line('Nf3'), line('Nc3'), line('Nf3')]))
 })
 
-test('looks again at once if a move is in doubt, and otherwise gives the next move some time', () => {
+test('acts at once if a move is in doubt, and otherwise gives the next move some time', () => {
   assert.ok(isTime(60, 60, 3, 5))
   assert.ok(!isTime(64, 60, 5, 5))
   assert.ok(isTime(65, 60, 5, 5))
 })
 
+test('looks again only if a certain move is in doubt, and not in fast games', () => {
+  assert.ok(mayRetry({ ...problem, sure: 4 }, null, 0, 100))
+  assert.ok(!mayRetry(problem, null, 0, 100), 'all the moves are trusted')
+  assert.ok(!mayRetry({ ...problem, sure: 4, fast: true }, null, 0, 100))
+})
+
 test('the same problem is not looked at twice, nor for too long', () => {
-  const may = (goal, last, base = problem.base, spent = 0) => mayRetry({ ...problem, goal, base, sure: base.length }, last, spent, 100)
+  const may = (goal, last, base = problem.base, spent = 0) => mayRetry({ ...problem, goal, base, sure: base.length - 1 }, last, spent, 100)
   assert.ok(may(60, null, base, 79))
   assert.ok(!may(60, null, base, 80))
   assert.ok(!may(60, { goal: 60, failed: false }))
   assert.ok(may(70, { goal: 60, failed: false }))
   assert.ok(!may(70, { goal: 60, failed: true }), 'no new move since then')
   assert.ok(may(70, { goal: 60, failed: true }, [...base, { san: 'a6', t: 65000 }]))
-  assert.ok(!may(70, { goal: 60, failed: true }, []))
+  assert.ok(!may(70, { goal: 60, failed: true }, base.slice(0, 1)))
 })

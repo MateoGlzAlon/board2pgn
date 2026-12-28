@@ -12,6 +12,7 @@
 - Shows the moves live on a digital board.
 - Analyzes a video at 1× to 8×.
 - Asks you when it is not sure which move was played.
+- Looks again, by itself, at the part of a video where one of its moves looks wrong.
 - Lets you go back in a video, change a wrong move and go on from there.
 - Accepts only legal moves when you correct the game by hand.
 - Saves the game as PGN, which any chess program can open.

@@ -37,7 +37,7 @@ const FOUND = [
 const STUCK = [
   [1, { type: 'move', san: 'e4' }],
   [2, { type: 'move', san: 'e5' }],
-  [3, { type: 'illegal', squares: ['c3', 'f6'] }],
+  [3, { type: 'mismatch', ply: 1 }],
   [10, { type: 'move', san: 'Nf3' }],
 ]
 
@@ -65,7 +65,7 @@ export function createDetector({ width, height, corners, attempt = 0 }) {
       if (!log.frames.length) {
         const middle = (width * (height >> 1) + (width >> 1)) * 4
         const colour = rgba[middle + 1] > rgba[middle] + 100 ? 'green' : rgba[middle] > rgba[middle + 1] + 100 && rgba[middle] > rgba[middle + 2] + 100 ? 'red' : null
-        const [first, again] = colour === 'green' ? [DOUBTED, FOUND] : [STUCK, STUCK.filter(([, e]) => e.type === 'illegal')]
+        const [first, again] = colour === 'green' ? [DOUBTED, FOUND] : [STUCK, STUCK.filter(([, e]) => e.type === 'mismatch')]
         if (attempt) script = [...again]
         else if (colour && !entries.length) script = [...first]
         else if (entries.length) script = [[1, { type: 'move', san: chess.moves()[0] }]]

@@ -12,7 +12,7 @@ export const TRIES = [
 ]
 const AGREE = 2 // tries that have to come to the same position, because one alone is wrong too often
 const PAST = 2 // seconds a try has to go on after the problem
-const WAIT = 5 // seconds for a new move to explain the board, when no move is in doubt: often it is just ahead
+const WAIT = 5 // seconds for a new move to explain the board before telling, when no move is in doubt: often it is just ahead
 const SPENT = duration => 30 + duration / 2 // most seconds to spend looking again at a video of this length
 
 const fens = moves => {
@@ -23,16 +23,17 @@ const plies = moves => { const c = chessAt(moves); return c.moveNumber() * 2 + (
 const id = m => m.san ?? m.fen
 const same = (a, b) => a.length === b.length && a.every((m, i) => id(m) === id(b[i]))
 
-// problem: { goal: second of the video, base: moves found so far, sure: how many of them are trusted, fix }
+// problem: { goal: second of the video, base: moves found so far, sure: how many of them are trusted, fix, fast: read with the rules for fast games }
 // fix: the last correction by hand { count, t, undone }. The first `count` moves and the video before second t are not looked at again.
 
+// Only a move in doubt is worth another look: moves that the video does not show cannot be found, and in fast games the doubt is often a false alarm.
 // Every new problem has to be later in the video than the last one, so this always ends.
 // After giving up, the game must have gone on too: if not, it is still the same problem.
-export const mayRetry = ({ goal, base, sure, fix }, last, spent, duration) =>
-  spent < SPENT(duration) && sure >= (fix?.count ?? 0) &&
+export const mayRetry = ({ goal, base, sure, fix, fast }, last, spent, duration) =>
+  !fast && sure < base.length && spent < SPENT(duration) && sure >= (fix?.count ?? 0) &&
   (!last || (goal > last.goal && (!last.failed || base.at(-1)?.t / 1000 >= last.goal)))
 
-// Is it time to look again? `asked` is the second of the event, with `sure` of `count` moves trusted.
+// Is it time to act? `asked` is the second of the event, with `sure` of `count` moves trusted.
 export const isTime = (now, asked, sure, count) => sure < count || now >= asked + WAIT
 
 // The next try, or null. tries: the ones made so far, { attempt, moves, passed }.

@@ -27,7 +27,10 @@ Games start from the initial position with a fixed camera. Promotion defaults to
 - `undo()`: the undone move is not emitted again while the board stays the same. It is re-armed when the board changes. A different move can still be emitted or chosen with `play`.
 
 ## Looking again
-Off by default: the app only tells, for `mismatch` as for `illegal`. With `?retry` in the address, in a video with a calm board, `illegal` and `{type:'mismatch', ply, t}` (only the first `ply` moves are trusted) make the app read that part again with a new detector, which gets the trusted moves, `attempt: 1, 2...` and the options of `TRIES` in `src/retry.js`. If all the moves are trusted, it first waits 5 s for a new one. A try replaces the game only if another one agrees with it; if not, the first detector, which waits meanwhile, goes on. With the reader for fast games (`fast()` is true) the app only tells.
+`{type:'mismatch', ply, t}` says that only the first `ply` moves are trusted.
+- If `ply` is less than the number of moves, a move is in doubt. In a video with a calm board, the app reads that part again with a new detector, which gets the trusted moves, `attempt: 1, 2...` and the options of `TRIES` in `src/retry.js`. The game changes only if two tries agree. If not, the first detector, which waits meanwhile, goes on, and the app tells.
+- If `ply` is the number of moves, the board may just be ahead. The app only tells, if no move arrives in 5 s.
+- It only tells, too, for `illegal`, with a camera, with the reader for fast games (`fast()` is true), when the move in doubt was made by hand, and when the tries of that video have taken 30 s plus half its length.
 
 ## Files per video
 - Video: `samples/<name>.<ext>`, ignored by git

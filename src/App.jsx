@@ -16,10 +16,7 @@ import { useKeepFocus } from './useKeepFocus.js'
 
 const same = (a, b) => JSON.stringify([a?.type, a?.options, a?.squares]) === JSON.stringify([b?.type, b?.options, b?.squares])
 
-// The board does not match: no legal move explains it, or only the first `ply` moves can be trusted.
-// Off unless the address has ?retry: it repairs a wrong move on a calm board, but not moves the video does not show.
-const RETRY = new URLSearchParams(location.search).has('retry')
-const isLost = e => ['illegal', 'mismatch'].includes(e?.type)
+// To the person, a mismatch (only the first `ply` moves can be trusted) is the same as a board that no legal move explains.
 const noticeOf = e => e?.type === 'mismatch' ? { type: 'illegal', squares: [], t: e.t } : e
 
 const HIDDEN = 10000 // ms of video without a calm board or a new move before saying so; hands take up to 7.5 s in the samples
@@ -308,7 +305,7 @@ export default function App() {
         if (signal.aborted) return
         if (isTrial()) onTrial({ t: Infinity, events: [], ended: true })
         if (signal.aborted) return
-        if (due.current?.type === 'mismatch') changeNotice(noticeOf(due.current)) // no time to look again
+        if (due.current) changeNotice(noticeOf(due.current)) // no time to look again
         setStatus({ state: 'finished', text: 'Video finished' })
       }, fail)
     } catch (e) { fail(e) }
@@ -322,13 +319,12 @@ export default function App() {
       due.current = null
     } else watchHidden(t, events)
     if (moves) setMoves(moves)
-    if (moved && due.current?.sure >= before) due.current = null // the board was only ahead
+    if (moved && due.current?.ply >= before) due.current = null // the board was only ahead
     for (const e of events) {
-      const sure = e.ply ?? before
-      if (isLost(e) && (sure < before || !moved)) due.current = { ...e, sure, fast }
+      if (e.type === 'mismatch' && (e.ply < before || !moved)) due.current = { ...e, fast }
       if (!['state', 'mismatch'].includes(e.type)) changeNotice(['move', 'gap'].includes(e.type) ? null : e)
     }
-    if (due.current && isTime(t / 1000, due.current.t / 1000, due.current.sure, list.current.length)) lookAgain(t / 1000)
+    if (due.current && isTime(t / 1000, due.current.t / 1000, due.current.ply, list.current.length)) lookAgain(t / 1000)
   }
 
   // ---- looking again at a part of a video that does not match
@@ -336,11 +332,10 @@ export default function App() {
   // The analysis that found the problem waits with all it has learnt, and goes on if the tries do not agree on something better.
   function lookAgain(goal) {
     if (retry.current || wait.current.at !== null || wait.current.adding) return // later, with the next picture
-    const event = due.current, problem = { goal, base: list.current, sure: event.sure, fix: fix.current }
+    const event = due.current, problem = { goal, base: list.current, sure: event.ply, fix: fix.current, fast: event.fast }
     due.current = null
-    // With hands always over the board it is often a false alarm: there it only tells
-    const plan = RETRY && !video.current.srcObject && !event.fast && mayRetry(problem, lastRetry.current, spent.current, video.current.duration) && nextTry(problem, [])
-    if (!plan) return event.type === 'mismatch' && changeNotice(noticeOf(event)) // the others are already on the screen
+    const plan = !video.current.srcObject && mayRetry(problem, lastRetry.current, spent.current, video.current.duration) && nextTry(problem, [])
+    if (!plan) return changeNotice(noticeOf(event))
     retry.current = { ...problem, event, tries: [], first: { run: detector.current, stop: task.current }, trial: null, clock: performance.now() }
     detector.current.hold()
     changeNotice(null)

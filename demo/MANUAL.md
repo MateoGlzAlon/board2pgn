@@ -51,7 +51,7 @@ A video must start from the initial position. It is analyzed on your device and 
 
 To analyze a video sooner, set a speed of up to 8× next to **Pause**: use the arrows or type it. **Fastest** (two arrows on narrow screens) goes straight to 8×. If your device cannot keep up, it goes as fast as it can. Safari cannot go above 2×; for more, use Chrome. If the app has a question, it still stops and waits for your answer. The speed goes down to 0.1×. If moves are missing at high speed, change to 1×, go back to the last right move and press **Go on**.
 
-If the real board stops matching the digital one, the app tells you. On trial: with `?retry` at the end of the address, it also looks at that part of a video again by itself, slower, up to three times. The game only changes if two of those times agree.
+If the real board stops matching the digital one, the app tells you. In a video, if one of the moves in the list looks wrong, it first looks at that part again by itself, slower, up to three times. Meanwhile you can pause, look back or add a move by hand. The game only changes if two of those times agree. It does not look again for moves that the video does not show, in fast games with hands always over the board, or at a move you made by hand.
 
 ## If something goes wrong
 
