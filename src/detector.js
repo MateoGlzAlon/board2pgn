@@ -495,7 +495,9 @@ export function createDetector({ width, height, corners, debug }) {
     if (best.moves.length > 1 || best.squares.length === 4) return [] // castling shows in four squares
     const [m] = best.moves
     const unclear = (c, limit) => { const g = c.gains.get(index(c.moves[0].from)); return g === undefined || (limit < 0 ? g > limit : g < limit) }
-    if (!unclear(best, 0.1)) return []
+    // Two pieces that explain the same landing about equally well
+    const close = cands.filter(c => c !== best && c.moves[0].to === m.to && c.cost - best.cost < MIN_MARGIN && !tells(before, best.after, c.after, 0.5))
+    if (close.length || !unclear(best, 0.1)) return close
     return cands.filter(c => {
       if (c === best || c.moves[0].to !== m.to) return false
       const v = verify(before, c.after, true)
@@ -666,6 +668,9 @@ export function createDetector({ width, height, corners, debug }) {
       // A still board already contradicted the first one, so the order would be invented
       if (!denies(mid)) for (const b of legal()) {
         if (!at(b.from) && b.from !== a.to || !at(b.to) && b.to !== a.from) continue
+        // The reply cannot have been on the board long before the move it answers
+        const first = since.get(index(a.to)), second = since.get(index(b.to))
+        if (first - second > 1000) continue
         chess.move(b); cands.push({ moves: [a, b], after: boardOf(chess), loose: !at(a.from) }); chess.undo()
       }
       chess.undo()
