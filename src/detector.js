@@ -346,8 +346,8 @@ function reader({ width, height, corners, debug, fast = false }) {
     }
   }
   // 0..1: how little a look [brightness, colour, colour] resembles the pieces of a side
-  function unlike(side, f) {
-    const { m, v } = model[side]
+  function unlike(side, f, looks = model) {
+    const { m, v } = looks[side]
     return 1 - Math.exp(-((f[0] - m[0]) ** 2 / v[0] + (f[1] - m[1]) ** 2 / v[1] + (f[2] - m[2]) ** 2 / v[2]) / 6)
   }
   function calibrate() {
@@ -596,6 +596,58 @@ function reader({ width, height, corners, debug, fast = false }) {
       gains.set(s, g); sum += g; worst = Math.min(worst, g < 0 ? g * c.seen : g) // half covered: counts less against
     }
     return hidden * 2 > squares.length ? null : { sum, worst, squares, gains }
+  }
+
+  // --- Does the board still show this position? ---
+  // Everything else compares with looks learnt on the way, and a wrong move teaches a wrong look. This uses only
+  // what was learnt on the starting position. A square is against the position when another content fits it better.
+  const AGAINST = 0.35, PLAIN = 0.2 // lead that counts as against, and lead that counts as seen for sure
+  const HOLD = 4000, LATE = 1500 // ms: how long it has to last, and how long after a move it still blames that move
+  let start = null // looks of the first position: { empty, ref, model }
+  let shown = null, count = [], warnedPly = null // side on each square, [time, moves] pairs, last answer
+  const against = new Array(64).fill(null) // { t, ply } since when, and the moves there were just before
+  const touched = new Array(64).fill(null) // { t, ply, seen } the last move that changed the square
+  const changedAt = new Float64Array(64), lookedLike = Array.from({ length: 64 }, () => [-1, -1, -1, -1])
+  function mismatch(t) {
+    if (!start || t - firstT < 1000) { start = { empty: empty.slice(), ref: ref.slice(), model }; return [] }
+    const pieces = boardOf(chess), kinds = pieces.map(kindOf), moves = history.length, light = [0, 0, 0], f = [0, 0, 0]
+    const before = count.length ? count.at(-1)[1] : 0
+    if (shown) for (let s = 0; s < 64; s++) if (kinds[s] !== shown[s]) {
+      touched[s] = moves >= before && moves ? { t, ply: Math.min(before, moves - 1), seen: lookedLike[s][kinds[s]] > changedAt[s] } : null
+      changedAt[s] = t; against[s] = null
+    }
+    shown = kinds
+    if (moves !== before || !count.length) count.push([t, moves])
+    for (let ch = 0; ch < 3; ch++) {
+      const v = []
+      for (let p = 0; p < n; p += 29) if (squareOf[p] >= 0 && visible[p]) v.push(cur[p * 3 + ch] - start.ref[p * 3 + ch])
+      light[ch] = v.length ? median(v) : 0
+    }
+    render(pieces, kind1, owner1)
+    let ply = Infinity
+    for (let s = 0; s < 64; s++) {
+      const { core } = shape(pieces[s]?.type ?? 'p', s), by = [0, 0, 0, 0]
+      let c = 0
+      for (const p of core) {
+        if (!visible[p] || owner1[p] >= 0 && owner1[p] !== s) continue
+        c++; f[0] = f[1] = f[2] = 0; feat(cur, p, f, light)
+        by[EMPTY] += toCost(diff(cur, start.empty, p, light), shift, 0.6); by[WHITE] += unlike(0, f, start.model); by[BLACK] += unlike(1, f, start.model)
+      }
+      if (c < core.length / 2) continue
+      const [best, second] = [EMPTY, WHITE, BLACK].sort((a, b) => by[a] - by[b]), k = kinds[s]
+      if (by[second] - by[best] >= PLAIN * c) lookedLike[s][best] = t
+      const lead = (by[k] - by[k === best ? second : best]) / c
+      if (lead <= AGAINST) { against[s] = null; if (lead < -PLAIN) touched[s] = null; continue }
+      const a = against[s] ??= { t, ply: count.findLast(([when]) => when <= t - LATE)?.[1] ?? 0 }, own = touched[s]
+      if (t - a.t < HOLD) continue
+      // The square never showed what a recorded move put there: that move is in doubt
+      if (own && a.t <= own.t + LATE && (!fast || !own.seen)) ply = Math.min(ply, own.ply)
+      // With hands over the board the record is always a little behind, so only a calm reader takes the rest as wrong
+      else if (!fast) ply = Math.min(ply, a.ply, moves)
+    }
+    const news = ply < (warnedPly ?? Infinity)
+    warnedPly = ply < Infinity ? news ? ply : warnedPly : null
+    return ply < Infinity && news ? [{ type: 'mismatch', ply, t }] : []
   }
 
   // --- Bucle ---
@@ -957,7 +1009,6 @@ function reader({ width, height, corners, debug, fast = false }) {
   // On a calm board the strict rules decide. When hands leave no calm, the games being followed do.
   let lastCalm = 0
   function evaluate(t, moving) {
-    measure(t)
     const events = calmRules(t, moving)
     if (t - firstT < 1000) { lastCalm = t; root = null; return events }
     if (events.some(e => e.type === 'move')) {
@@ -1207,7 +1258,9 @@ function reader({ width, height, corners, debug, fast = false }) {
     }
     if (t - lastEval < 200) return events
     lastEval = t
-    events.push(...evaluate(t, moving / area))
+    measure(t)
+    const doubt = mismatch(t) // before the position changes
+    events.push(...evaluate(t, moving / area), ...doubt)
     return events
   }
 

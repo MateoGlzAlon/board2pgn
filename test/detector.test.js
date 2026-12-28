@@ -36,14 +36,16 @@ function draw(fen, pushed = {}) {
 const START = new Chess().fen()
 const after = (...sans) => { const c = new Chess(); sans.forEach(m => c.move(m)); return c.fen() }
 
+const isNews = e => !['state', 'mismatch'].includes(e.type)
+
 function rig() {
   const d = createDetector({ width: SIZE, height: SIZE, corners })
   let t = 0
-  // Shows a position for some time and returns the events, without state changes
+  // Shows a position for some time and returns the events, without state changes and mismatches
   const show = (fen, ms = 2500, pushed) => {
     const px = draw(fen, pushed), out = []
     for (const end = t + ms; t < end; t += 125) out.push(...d.push(px.slice(), t))
-    return out.filter(e => e.type !== 'state')
+    return out.filter(isNews)
   }
   return { d, show }
 }
@@ -216,7 +218,7 @@ function wave(d, fen, [c, r, w, h], from, ms) {
       const o = (y * SIZE + x) * 4, v = (x + y + shift) % 100 < 50 ? 0 : 50
       px[o] = 200 - v; px[o + 1] = 120 - v; px[o + 2] = 130 - v
     }
-    out.push(...d.push(px, t).filter(e => e.type !== 'state'))
+    out.push(...d.push(px, t).filter(isNews))
   }
   return out
 }
@@ -237,6 +239,15 @@ test('asks when a hand hides which piece moved, and goes on with the answer', ()
   assert.deepEqual(out[0].options.toSorted(), ['Qa5+', 'a5'])
   d.play('Qa5+')
   assert.deepEqual(sans(wave(d, after('d4', 'c6', 'c4', 'Qa5+', 'Nc3'), [0, 0, 4, 2], 30000, 8000)), ['Nc3'])
+})
+
+test('tells which moves cannot be trusted when the board stops matching the game', () => {
+  const { d } = rig()
+  const see = (fen, from, to) => { const out = []; for (let t = from; t < to; t += 125) out.push(...d.push(draw(fen), t)); return out.filter(e => e.type === 'mismatch') }
+  assert.deepEqual([see(START, 0, 2500), see(after('e4'), 2500, 5000), see(after('e4', 'e5'), 5000, 7500)].flat(), [])
+  d.play('Nf3') // it was never played
+  const [first] = see(after('e4', 'e5'), 7500, 15000)
+  assert.equal(first?.ply, 2)
 })
 
 test('missed moves typed while the hand of the next one comes in do not lose it', () => {
