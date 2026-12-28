@@ -236,6 +236,25 @@ async function fitCorners() {
   assert.ok(off(await marks(page), CORNERS) > 15, 'a change by hand is not fitted again')
   await page.click('#clear-corners')
   assert.equal(await page.locator('.corner').count(), 0)
+
+  // corners placed by the app are only a start: they are fitted when the player asks
+  await page.click('#go-home')
+  await page.setInputFiles('#video-file', boards[1])
+  await page.click('#place-corners')
+  await page.locator('h2', { hasText: 'Drag each ring to a corner' }).waitFor()
+  assert.ok(await page.locator('#start').isEnabled())
+  assert.equal(await page.locator('#rotate-corners').count(), 0)
+  for (let i = 0; i < 4; i++) {
+    await page.mouse.move(...await onPicture(page, (await marks(page))[i]))
+    await page.mouse.down()
+    await page.mouse.move(...await onPicture(page, rough[i]), { steps: 5 })
+    await page.mouse.up()
+  }
+  assert.ok(off(await marks(page), rough) < 3, 'the corners stay where they are dropped')
+  await page.click('#fit-corners')
+  await page.locator('#rotate-corners:enabled').waitFor()
+  assert.equal(await page.locator('#fit-corners').count(), 0)
+  assert.ok(off(await marks(page), turnCorners(CORNERS, 1)) < 3, 'Fit the grid snaps and turns the corners')
   await page.context().close()
 }
 
@@ -337,7 +356,10 @@ async function layout(size) {
   await page.setInputFiles('#video-file', clip)
   await page.click('#place-corners')
   await page.locator('#start:enabled').waitFor()
-  await check('calibrate', ['#start', '#overlay'])
+  await check('placed', ['#start', '#fit-corners', '#overlay'])
+  await page.click('#fit-corners')
+  await page.locator('#rotate-corners:enabled').waitFor()
+  await check('calibrate', ['#start', '#rotate-corners', '#overlay'])
   await page.click('#start')
   await page.locator('#moves [data-san=e4]').waitFor()
   await check('video', game)
