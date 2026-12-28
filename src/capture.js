@@ -1,8 +1,9 @@
 // Camera, video and analysis loop. No React here: the interface only receives events.
+import { MAX_SPEED } from './speed.js'
+
 const STEP = 1 / 8 // seconds between analyzed frames
 const FRAME_WIDTH = 640 // the size tools/evaluate.js measures; smaller videos are not enlarged
 const SAFE_SPEED = 2 // Safari shows almost no pictures above it: one a second
-export const MAX_SPEED = 8 // 60 pictures a second at this speed still show one about every STEP
 const MAX_FROZEN = 4 // seconds of a file without a new picture before calling it damaged
 const MAX_QUEUE = 8 // frames of a file waiting for the detector, about one second
 
@@ -23,10 +24,10 @@ async function seek(video, t) {
   await seeked
 }
 
-// Time of the next displayed frame, or null if none arrives.
+// Time of the next displayed frame, or null if none arrives. A slow video takes longer to show it.
 const nextFrame = video => new Promise(resolve => {
   const id = video.requestVideoFrameCallback?.((_, { mediaTime }) => { clearTimeout(timer); resolve(mediaTime) })
-  const timer = setTimeout(() => { video.cancelVideoFrameCallback?.(id); resolve(null) }, 500)
+  const timer = setTimeout(() => { video.cancelVideoFrameCallback?.(id); resolve(null) }, 500 / Math.min(1, video.playbackRate))
 })
 
 export function closeSource(video) {

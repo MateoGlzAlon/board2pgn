@@ -25,6 +25,10 @@ execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=black:s
 const gap = join(out, 'gap.webm')
 execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=blue:s=640x480:r=30:d=8', '-c:v', 'libvpx', '-b:v', '1M', gap])
 
+// Eight pictures a second: at 0.1x each one takes more than a second.
+const sparse = join(out, 'sparse.webm')
+execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=black:s=640x480:r=8:d=1.5', '-c:v', 'libvpx', '-b:v', '1M', sparse])
+
 const audio = join(out, 'audio.webm')
 execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=d=2', '-c:a', 'libopus', audio])
 // Cut at 40%, with the index first so that the browser still opens it.
@@ -370,6 +374,22 @@ async function boardAndKeys() {
 }
 
 // What a player needs must be on the screen without scrolling, and not covered by anything.
+// A slow video gives the same pictures to the detector, also with few pictures a second, that take longer to come.
+async function slowVideo() {
+  const page = await open({ width: 1280, height: 800 }, '?corners=' + CORNERS.flat())
+  await page.evaluate(() => {
+    globalThis.jumps = 0
+    document.querySelector('#video').addEventListener('seeking', e => { if (e.target.currentTime > 0) globalThis.jumps++ })
+  })
+  await page.setInputFiles('#video-file', sparse)
+  await setSpeed(page, '0.1')
+  await page.locator('#status[data-state=finished]').waitFor({ timeout: 60000 })
+  assert.ok(await page.evaluate(() => globalThis.jumps) <= 2, 'it plays, without jumping over a picture that is late')
+  const times = await page.workers()[0].evaluate(() => globalThis.fakeLog.frames.map(f => f[0]))
+  assert.ok(times.length >= 8 && times.every((t, i) => !i || (t > times[i - 1] && t - times[i - 1] < 230)), `frames in order and close together: ${times}`)
+  await page.context().close()
+}
+
 async function layout(size) {
   const page = await open(size)
   const name = `${size.width}x${size.height}`, problems = []
@@ -409,6 +429,7 @@ async function layout(size) {
   await page.locator('#progress').fill('0.2') // a phone on its side hides the list during a question, but not the line
   await page.locator('#go-on').waitFor()
   await check('back', ['#board', '#go-on', '#progress', '#change', '#save', '#moves [data-san=e4]'])
+  if (await page.evaluate(() => { const row = document.querySelector('#controls .row'); return row.scrollWidth > row.clientWidth })) problems.push('back: the buttons of the video do not fit')
   const line = page.locator('#progress'), top = async () => (await line.boundingBox()).y
   const before = await top()
   await page.click('#last')
@@ -462,20 +483,34 @@ async function frozenVideo() {
   await page.context().close()
 }
 
+async function setSpeed(page, value) {
+  await page.fill('#speed', value)
+  await page.press('#speed', 'Enter')
+}
+
 // Faster, but with no gaps between the analyzed frames and still waiting for the answer to a question.
 async function fastVideo() {
   const page = await open({ width: 390, height: 844 }, '?corners=' + CORNERS.flat())
   await page.setInputFiles('#video-file', clip)
-  assert.deepEqual(await page.locator('#speed option').allTextContents(), ['1×', '2×', '3×', '4×', '5×', '6×', '7×', '8×'])
-  await page.selectOption('#speed', '3')
+  for (const [typed, shown] of [['0,4', '0.4'], ['0.25', '0.25'], ['99', '8'], ['0', '0.1'], ['fast', '0.1'], ['', '0.1']]) {
+    await setSpeed(page, typed)
+    assert.equal(await page.inputValue('#speed'), shown + '×', `typing "${typed}"`)
+  }
+  await page.press('#speed', 'ArrowUp')
+  assert.equal(await page.inputValue('#speed'), '0.25×')
+  await page.fill('#speed', '2,5')
+  await page.tap('#faster') // counts from what is typed
+  assert.equal(await page.inputValue('#speed'), '3×')
+  await page.tap('#slower')
+  assert.equal(await page.inputValue('#speed'), '2×')
   await page.click('#fastest')
-  assert.equal(await page.inputValue('#speed'), '8')
+  assert.equal(await page.inputValue('#speed'), '8×')
   await page.locator('#notice[data-type=ambiguous]').waitFor()
   await page.waitForTimeout(500)
   assert.deepEqual(await sans(page), ['e4', 'e5', 'Nf3'], 'the question stops a fast video too')
   await page.click('#notice [data-san=Nc6]')
   await page.locator('#status[data-state=finished]').waitFor()
-  assert.equal(await page.inputValue('#speed'), '8', 'the end of the video is not a slow browser')
+  assert.equal(await page.inputValue('#speed'), '8×', 'the end of the video is not a slow browser')
   const times = await page.workers()[0].evaluate(() => globalThis.fakeLog.frames.map(f => f[0]))
   assert.ok(times.every((t, i) => !i || (t > times[i - 1] && t - times[i - 1] < 230)), `frames in order and close together: ${times}`)
   await page.context().close()
@@ -491,13 +526,13 @@ async function slowBrowser() {
     document.querySelector('#video').addEventListener('seeking', e => { if (e.target.currentTime > 0) globalThis.back++ })
   })
   await page.setInputFiles('#video-file', clip)
-  await page.selectOption('#speed', '4')
-  await page.waitForFunction(() => document.querySelector('#speed').value === '2')
-  assert.equal(await page.locator('#speed optgroup[disabled] option').count(), 6)
+  await setSpeed(page, '4')
+  await page.waitForFunction(() => document.querySelector('#speed').value === '2×')
+  assert.ok(await page.locator('#faster').isDisabled())
   await page.click('#notice [data-san=Nc6]')
   await page.locator('#status[data-state=finished]').waitFor()
   assert.ok(await page.evaluate(() => globalThis.back) <= 4, 'the video keeps jumping back')
-  assert.equal(await page.inputValue('#speed'), '2')
+  assert.equal(await page.inputValue('#speed'), '2×')
   await page.context().close()
 }
 
@@ -686,7 +721,7 @@ async function hiddenBoard() {
     const status = document.querySelector('#status'), seen = globalThis.seen = []
     new MutationObserver(() => seen.push([status.dataset.state, status.textContent, document.querySelector('#video').currentTime])).observe(status, { attributes: true, childList: true, characterData: true, subtree: true })
   })
-  await page.selectOption('#speed', '3')
+  await setSpeed(page, '3')
   await page.click('#notice [data-san=Nc6]')
   await page.locator('#status[data-state=hidden]', { hasText: 'Cannot see the board' }).waitFor()
   await shot(page, 'desktop-11-hidden')
@@ -851,6 +886,7 @@ try {
     cameraWaits(),
     frozenVideo(),
     fastVideo(),
+    slowVideo(),
     slowBrowser(),
   ])
   const sizes = [[844, 390], [667, 375], [390, 844], [390, 664], [360, 640], [820, 1180], [1024, 768], [1280, 800], [1366, 768], [1600, 792], [1920, 1080]]

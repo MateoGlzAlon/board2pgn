@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { analyze, closeSource, MAX_SPEED, openCamera, openFile, refine } from './capture.js'
+import { analyze, closeSource, openCamera, openFile, refine } from './capture.js'
 import Board from './Board.jsx'
 import Dialog from './Dialog.jsx'
 import Game from './Game.jsx'
@@ -9,11 +9,11 @@ import Icon from './Icon.jsx'
 import { chessAt, loadGame, newGame, saveGame, turnText } from './game.js'
 import { cornersFromUrl, orderCorners, turnCorners, validCorners } from './corners.js'
 import Overlay from './Overlay.jsx'
+import Speed from './Speed.jsx'
+import { MAX_SPEED } from './speed.js'
 import { useKeepFocus } from './useKeepFocus.js'
 
 const same = (a, b) => JSON.stringify([a?.type, a?.options, a?.squares]) === JSON.stringify([b?.type, b?.options, b?.squares])
-
-const speeds = Array.from({ length: MAX_SPEED }, (_, i) => <option key={i} value={i + 1}>{i + 1}×</option>)
 
 const HIDDEN = 10000 // ms of video without a calm board or a new move before saying so; hands take up to 7.5 s in the samples
 
@@ -36,7 +36,7 @@ export default function App() {
   const [at, setAt] = useState(null) // second of the video shown while looking back; the analysis waits
   const [notice, setNotice] = useState(null) // unresolved ambiguous or illegal event
   const [paused, setPaused] = useState(false)
-  const [speed, setSpeed] = useState(1) // of a video, from 1 to MAX_SPEED; slower if this device cannot keep up
+  const [speed, setSpeed] = useState(1) // of a video, from MIN_SPEED to MAX_SPEED; slower if this device cannot keep up
   const [limit, setLimit] = useState(MAX_SPEED) // the fastest this browser can play the open video
   const [error, setError] = useState('')
   const [cameras, setCameras] = useState({ cameras: [], cameraId: '' })
@@ -430,10 +430,7 @@ export default function App() {
                     : <button id="pause" disabled={over} onClick={() => changePaused(!paused)}><Icon name={paused ? 'play' : 'pause'} /><span>{paused ? 'Resume' : 'Pause'}</span></button>}
                   {source === 'file' && (
                     <>
-                      <select id="speed" aria-label="Speed" title="Speed" value={speed} onChange={e => changeSpeed(+e.target.value)}>
-                        {speeds.slice(0, limit)}
-                        {limit < MAX_SPEED && <optgroup label="Too fast for this browser" disabled>{speeds.slice(limit)}</optgroup>}
-                      </select>
+                      <Speed value={speed} max={limit} onChange={changeSpeed} />
                       <button id="fastest" aria-pressed={speed === limit} title="Analyze the whole video as fast as possible"
                         onClick={() => changeSpeed(speed === limit ? 1 : limit)}><Icon name="fast" /><span>Fastest</span></button>
                     </>
