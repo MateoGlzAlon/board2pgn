@@ -104,6 +104,7 @@ export function createDetector({ width, height, corners, debug }) {
   const cSame = new Float32Array(n), cEmpty = new Float32Array(n), cWhite = new Float32Array(n), cBlack = new Float32Array(n), cShade = new Float32Array(n)
   const visible = new Uint8Array(n)
   const unseen = new Uint8Array(n) // outside the board and behind a piece since the start: nobody knows what is there
+  const blurry = new Uint8Array(n) // reference taken while something (a hand) covered what should be there
   let model = null
 
   function sample(rgba) {
@@ -283,6 +284,7 @@ export function createDetector({ width, height, corners, debug }) {
         const d = (f[0] - m[0]) ** 2 / v[0] + (f[1] - m[1]) ** 2 / v[1] + (f[2] - m[2]) ** 2 / v[2]
         ;(k ? cBlack : cWhite)[p] = 1 - Math.exp(-d / 6)
       }
+      if (blurry[p]) cSame[p] = Math.min(cSame[p], kind0[p] === WHITE ? cWhite[p] : kind0[p] === BLACK ? cBlack[p] : squareOf[p] >= 0 && kind0[p] === EMPTY ? cEmpty[p] : 0)
     }
   }
 
@@ -339,6 +341,15 @@ export function createDetector({ width, height, corners, debug }) {
   }
   const kindOf = pc => !pc ? EMPTY : pc.color === 'w' ? WHITE : BLACK
 
+  // A hand often pushes a neighbour inside its own square: the square is not empty if its piece
+  // shows up off centre, clearly closer to its colour than to the empty board.
+  const reachStep = Math.round(Math.sqrt(area) * 0.15), nudges = [reachStep, -reachStep, reachStep * gw, -reachStep * gw]
+  const pushes = [1, 2].flatMap(k => [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]].map(([x, y]) => k * reachStep * (x + y * gw)))
+  const pushed = (s, pc) => pushes.some(d => {
+    const c = squareCosts(s, pc.type, null, d)
+    return c.seen > 0.5 && c.by[kindOf(pc)] < 0.35 && c.by[EMPTY] - c.by[kindOf(pc)] > 0.3
+  })
+
   // Squares whose content seems to have changed: Map square -> {to: what it looks like, gain}
   function readChanges(pieces, min) {
     owner1.fill(-1)
@@ -347,7 +358,7 @@ export function createDetector({ width, height, corners, debug }) {
       const old = kindOf(pieces[s]), c = squareCosts(s, pieces[s]?.type ?? 'p')
       if (c.seen < 0.4) continue
       const to = [EMPTY, WHITE, BLACK].filter(k => k !== old).sort((a, b) => c.by[a] - c.by[b])[0]
-      if (c.same - c.by[to] > min) out.set(s, { to, gain: c.same - c.by[to], shade: c.shade })
+      if (c.same - c.by[to] > min && !(to === EMPTY && pushed(s, pieces[s]))) out.set(s, { to, gain: c.same - c.by[to], shade: c.shade })
     }
     return out
   }
@@ -369,7 +380,6 @@ export function createDetector({ width, height, corners, debug }) {
   }
 
   // Checks a hypothesis square by square. Every square that changes must fit.
-  const reachStep = Math.round(Math.sqrt(area) * 0.15), nudges = [reachStep, -reachStep, reachStep * gw, -reachStep * gw]
   function verify(before, after, strict) {
     render(after, kind1, owner1)
     let sum = 0, worst = Infinity, hidden = 0
@@ -381,12 +391,14 @@ export function createDetector({ width, height, corners, debug }) {
       const c = squareCosts(s, (after[s] ?? before[s]).type)
       if (c.seen < 0.2) { hidden++; continue } // covered: neither for nor against
       if (c.seen > 0.4 && c.same < 0.05 && (strict || c.by[b] > 0.15)) return null // in plain view and it looks exactly as before
-      let g = c.same - c.by[b]
+      let g = c.same - c.by[b], gap = c.by[b] - c.by[EMPTY]
       // A piece off centre, or corners a few pixels off: look for it around the middle too
       if (b !== EMPTY && g < 0.4) for (const d of nudges) {
         const near = squareCosts(s, after[s].type, null, d)
-        if (near.seen > 0.5) g = Math.max(g, near.same - near.by[b])
+        if (near.seen > 0.5 && near.same - near.by[b] > g) { g = near.same - near.by[b]; gap = near.by[b] - near.by[EMPTY] }
       }
+      // The captured piece is gone but nothing has landed yet: too soon to say who captures
+      if (b !== EMPTY && gap > 0.1) return null
       gains.set(s, g); sum += g; worst = Math.min(worst, g < 0 ? g * c.seen : g) // half covered: counts less against
     }
     return hidden * 2 > squares.length ? null : { sum, worst, squares, gains }
@@ -414,17 +426,18 @@ export function createDetector({ width, height, corners, debug }) {
   }
 
   function remember() {
-    past.push({ ref: ref.slice(), empty: empty.slice(), unseen: unseen.slice() })
+    past.push({ ref: ref.slice(), empty: empty.slice(), unseen: unseen.slice(), blurry: blurry.slice() })
     if (past.length > 12) past.shift()
   }
   function adopt(whole, keep) {
     for (let p = 0; p < n; p++) {
       if (keep?.[p]) continue
       // With a hand over the board, learn only what fits the position
-      if (!whole) {
+      {
         const k = kind1[p], same = k === kind0[p] && owner1[p] === owner0[p]
         const c = same ? cSame[p] : k === EMPTY ? cEmpty[p] : k === WHITE ? cWhite[p] : k === BLACK ? cBlack[p] : 0
-        if (!visible[p] || c > 0.5) continue
+        if (!whole && (!visible[p] || c > 0.5)) continue
+        blurry[p] = c > 0.5 ? 1 : 0
       }
       for (let i = 0; i < 3; i++) ref[p * 3 + i] = cur[p * 3 + i]
     }
@@ -466,15 +479,15 @@ export function createDetector({ width, height, corners, debug }) {
       if (v.worst < MIN_WORST && Math.max(...v.gains.values()) < 0.4) continue
       // Nothing that clearly changed may stay unexplained
       const clash = [...changes].filter(([s]) => v.squares.includes(s)).concat(unexplained(v, before, changes))
-      if (clash.some(([s, x]) => x.gain > 0.35 && !stale(s, x) && kindOf(c.after[s]) !== x.to && (v.gains.get(s) ?? 0) < Math.min(0.4, x.gain - 0.2)
-        && !(x.to === BLACK && !c.after[s] && x.shade < 0.4))) continue
+      if (clash.some(([s, x]) => x.gain > 0.35 && !stale(s, x) && kindOf(c.after[s]) !== x.to && (v.gains.get(s) ?? 0) < Math.min(0.35, x.gain - 0.25)
+        && !(x.to === BLACK && !c.after[s] && x.shade < 0.4))) { c.denied = true; continue }
       good.push(Object.assign(c, v))
     }
     if (!good.length) return null
     const twins = twinsOf(good[0], before, cands)
-    const rival = cands.find(c => c !== good[0])
+    const rival = cands.find(c => c !== good[0]), likely = cands.find((c, i) => c !== good[0] && !c.denied && (i > 5 || !tells(before, good[0].after, c.after, 0.3)))
     const other = good[1]
-    return { best: good[0], twins, clean: other ? other.cost - good[0].cost : 1, margin: rival ? rival.cost - good[0].cost : 1, options: twins.length ? [good[0], ...twins] : good.filter(c => c.cost - good[0].cost < MIN_MARGIN) }
+    return { best: good[0], twins, clean: other ? other.cost - good[0].cost : 1, margin: likely ? likely.cost - good[0].cost : 1, raw: rival ? rival.cost - good[0].cost : 1, options: twins.length ? [good[0], ...twins] : good.filter(c => c.cost - good[0].cost < MIN_MARGIN) }
   }
 
   // Other pieces that could have landed on the same square, when the origin is hidden or unclear
@@ -482,11 +495,14 @@ export function createDetector({ width, height, corners, debug }) {
     if (best.moves.length > 1 || best.squares.length === 4) return [] // castling shows in four squares
     const [m] = best.moves
     const unclear = (c, limit) => { const g = c.gains.get(index(c.moves[0].from)); return g === undefined || (limit < 0 ? g > limit : g < limit) }
-    if (!unclear(best, 0.1)) return []
+    // Two pieces that explain the same landing about equally well
+    const close = cands.filter(c => c !== best && c.moves[0].to === m.to && c.cost - best.cost < MIN_MARGIN && !tells(before, best.after, c.after, 0.5))
+    if (close.length || !unclear(best, 0.1)) return close
     return cands.filter(c => {
       if (c === best || c.moves[0].to !== m.to) return false
       const v = verify(before, c.after, true)
-      return v && unclear({ ...c, gains: v.gains }, -0.35)
+      const g0 = best.gains.get(index(m.from))
+      return v && unclear({ ...c, gains: v.gains }, g0 === undefined ? -0.35 : Math.max(-0.35, g0 - 0.25))
     })
   }
 
@@ -494,6 +510,9 @@ export function createDetector({ width, height, corners, debug }) {
   function maybeCastling({ moves: [m], squares }) {
     const rights = chess.getCastlingRights(m.color), row = m.color === 'w' ? '1' : '8'
     if (m.piece !== 'r' || m.to[1] !== row || squares.length > 2) return false
+    // With the king plainly at home, only the rook's castling square leaves a doubt
+    const king = squareCosts(index('e' + row), 'k')
+    if (!'fd'.includes(m.to[0]) && king.seen > 0.4 && king.same < 0.15) return false
     return rights.k && m.from === 'h' + row || rights.q && m.from === 'a' + row
   }
 
@@ -568,7 +587,7 @@ export function createDetector({ width, height, corners, debug }) {
     if (blocked && cands[0].blocked) return [] // the undone move is still on the board
     debug?.({ maps: { gw, gh, raw, cSame, cEmpty, visible, kind0, gain }, t, state, moving, dwell, unknown, base, top: cands.slice(0, 3).map(c => c.moves[0].san + ' ' + c.cost.toFixed(2)), tops: cands.slice(0, 2).map(c => { const v = verify(before, c.after); return v && [...v.gains].map(([s, g]) => name(s) + g.toFixed(2)).join(' ') }), best: r && [r.best.moves[0].san, r.best.sum, r.best.worst, r.margin], changes: [...changes].map(([s, x]) => name(s) + 'e?wb'[x.to] + x.gain.toFixed(2) + (x.to === BLACK ? '~' + x.shade.toFixed(2) : '')).join(' ') })
     // With movement elsewhere, a much larger lead is needed
-    const clear = r => r.best.sum > 0.7 && r.margin > 0.2 && r.best.worst > 0.3 && quietFor(r.best.squares, t)
+    const clear = r => r.best.sum > 0.7 && r.raw > 0.2 && r.best.worst > 0.3 && quietFor(r.best.squares, t)
     // Samples of other squares that seem to have changed too: maybe the next move, so do not absorb them
     const leftover = ({ best }) => {
       const keep = new Uint8Array(n)
@@ -588,7 +607,7 @@ export function createDetector({ width, height, corners, debug }) {
     const covered = best => [...calm.keys()].every(s => best.squares.includes(s))
     const doubt = r && denies(r.best.after)
     // In calm, rivals that contradict what a square shows do not count
-    const wins = r => r.margin >= MIN_MARGIN || dwell >= DWELL_WEAK && r.margin > (dwell >= DWELL_DOUBT ? -0.25 : -0.1) && r.clean >= 0.2 && (r.best.worst > 0.15 || dwell >= DWELL_DOUBT)
+    const wins = r => r.margin >= MIN_MARGIN && r.raw > -0.1 || dwell >= DWELL_WEAK && r.raw > (dwell >= DWELL_DOUBT ? -0.25 : -0.1) && r.clean >= 0.2 && (r.best.worst > 0.15 || dwell >= DWELL_DOUBT)
     if (r && !r.twins.length && wins(r) && base > r.best.cost
       && (dwell >= DWELL_DOUBT || !maybeCastling(r.best) && r.best.worst >= MIN_WORST) && (!doubt || dwell >= DWELL_DOUBT && !hand) && !pendingChange(r.best) && !residue(r.best)) {
       const firm = r.margin > 0.15 && r.best.worst > 0.1
@@ -626,22 +645,42 @@ export function createDetector({ width, height, corners, debug }) {
     return [{ type: 'illegal', squares, t }]
   }
 
+  // True if some square, in plain view for both, clearly shows position a and not position b
+  function tells(before, a, b, limit) {
+    const lead = view => {
+      render(view, kind1, owner1)
+      return a.map((pc, s) => {
+        const ka = kindOf(pc), kb = kindOf(b[s])
+        if (ka === kb) return 0
+        const c = squareCosts(s, (pc ?? b[s]).type), as = k => k === kindOf(before[s]) ? c.same : c.by[k]
+        return c.seen > 0.3 ? as(kb) - as(ka) : 0
+      })
+    }
+    const one = lead(a), two = lead(b)
+    return one.some((x, s) => x > limit && two[s] > limit)
+  }
+
   // Two half moves in a row without a pause between them
   function rankTwo(before, changes, base) {
     if ([...changes.values()].filter(x => x.gain > 0.25).length < 2) return null
     const cands = [], at = n => changes.has(index(n))
     for (const a of legal()) {
-      if (same(a, blocked) || !at(a.from)) continue
+      if (same(a, blocked) || !at(a.from) && !at(a.to)) continue // from an unclear square: only as a rival
       chess.move(a)
       const mid = boardOf(chess)
       // A still board already contradicted the first one, so the order would be invented
       if (!denies(mid)) for (const b of legal()) {
         if (!at(b.from) && b.from !== a.to || !at(b.to) && b.to !== a.from) continue
-        chess.move(b); cands.push({ moves: [a, b], after: boardOf(chess) }); chess.undo()
+        // The reply cannot have been on the board long before the move it answers
+        const first = since.get(index(a.to)), second = since.get(index(b.to))
+        if (first - second > 1000) continue
+        chess.move(b); cands.push({ moves: [a, b], after: boardOf(chess), loose: !at(a.from) }); chess.undo()
       }
       chess.undo()
     }
-    return cands.length ? rank(before, cands, changes, base) : null
+    const two = cands.length ? rank(before, cands, changes, base) : null
+    if (two) debug?.({ note: 'pair', best: two.best.moves.map(m => m.san), loose: two.best.loose, rivals: cands.filter(c => c !== two.best && c.cost - two.best.cost < 0.35).slice(0, 6).map(c => c.moves.map(m => m.san).join(' ') + ' ' + (c.cost - two.best.cost).toFixed(2) + ' ' + tells(before, two.best.after, c.after, 0.2)) })
+    return two && !cands.some(c => c !== two.best && c.cost - two.best.cost < 0.35 && !tells(before, two.best.after, c.after, 0.2)) && !two.best.loose ? two : null
   }
 
   function push(rgba, t) {
@@ -690,7 +729,7 @@ export function createDetector({ width, height, corners, debug }) {
     render(boardOf(chess), kind0, owner0)
     seen = []; warned = new Set()
     pending = !prev
-    if (prev) { ref.set(prev.ref); empty.set(prev.empty); unseen.set(prev.unseen); blocked = { from: m.from, to: m.to, after } }
+    if (prev) { ref.set(prev.ref); empty.set(prev.empty); unseen.set(prev.unseen); blurry.set(prev.blurry); blocked = { from: m.from, to: m.to, after } }
     return m.san
   }
 

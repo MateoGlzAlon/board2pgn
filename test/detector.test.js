@@ -9,7 +9,7 @@ const corners = [[M, M], [M + 8 * Q, M], [M + 8 * Q, M + 8 * Q], [M, M + 8 * Q]]
 let seed = 1
 const noise = () => ((seed = seed * 16807 % 2147483647) / 2147483647 - 0.5) * 4
 
-function draw(fen) {
+function draw(fen, pushed = {}) {
   const board = new Chess(fen, { skipValidation: true }).board().flat()
   const px = new Uint8ClampedArray(SIZE * SIZE * 4)
   for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) {
@@ -17,7 +17,8 @@ function draw(fen) {
     let rgb = [90, 60, 40]
     if (c >= 0 && c < 8 && r >= 0 && r < 8) {
       rgb = (c + r) % 2 ? [40, 100, 60] : [225, 220, 205]
-      const pc = board[r * 8 + c], dx = x - M - (c + 0.5) * Q, dy = y - M - (r + 0.5) * Q, d = Math.hypot(dx, dy)
+      const [px0, py0] = pushed['abcdefgh'[c] + (8 - r)] ?? [0, 0]
+      const pc = board[r * 8 + c], dx = x - M - (c + 0.5) * Q - px0, dy = y - M - (r + 0.5) * Q - py0, d = Math.hypot(dx, dy)
       if (pc && d < 13) {
         const shine = Math.hypot(dx + 4, dy + 4) < 3 ? 40 : 0
         rgb = (pc.color === 'w' ? [205, 165, 105] : [35, 33, 36]).map(v => v + shine - d)
@@ -37,8 +38,8 @@ function rig() {
   const d = createDetector({ width: SIZE, height: SIZE, corners })
   let t = 0
   // Shows a position for some time and returns the events, without state changes
-  const show = (fen, ms = 2500) => {
-    const px = draw(fen), out = []
+  const show = (fen, ms = 2500, pushed) => {
+    const px = draw(fen, pushed), out = []
     for (const end = t + ms; t < end; t += 125) out.push(...d.push(px.slice(), t))
     return out.filter(e => e.type !== 'state')
   }
@@ -148,4 +149,25 @@ test('recovers by itself after a passing change that no move explains', () => {
   assert.deepEqual(sans(show(START)), [])
   assert.deepEqual(sans(show(after('e4'))), ['e4'])
   assert.deepEqual(sans(show(after('e4', 'e5'))), ['e5'])
+})
+
+test('a neighbour pushed inside its square does not hide the move', () => {
+  const { show } = rig()
+  show(START)
+  show(after('e4'))
+  show(after('e4', 'e5'))
+  const pushed = { e5: [-13, 10] }
+  assert.deepEqual(sans(show(after('e4', 'e5', 'd4'), 2500, pushed)), ['d4'])
+  assert.deepEqual(sans(show(after('e4', 'e5', 'd4', 'exd4'), 2500)), ['exd4'])
+})
+
+test('a captured piece lifted first does not decide who captures', () => {
+  const { show } = rig()
+  const line = ['e4', 'd5', 'Nc3', 'Nf6']
+  show(START)
+  line.forEach((m, i) => show(after(...line.slice(0, i + 1))))
+  const lifted = after(...line).replace('3p4', '8')
+  assert.notEqual(lifted, after(...line))
+  assert.ok(!sans(show(lifted)).some(m => m !== 'illegal' && m !== 'ambiguous'))
+  assert.deepEqual(sans(show(after(...line, 'Nxd5'))), ['Nxd5'])
 })
