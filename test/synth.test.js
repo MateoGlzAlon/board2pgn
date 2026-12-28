@@ -6,7 +6,7 @@ import { configs } from '../tools/synth/configs.js'
 import { makePlan } from '../tools/synth/plan.js'
 
 const must = {
-  synth_diag1: 'k', synth_diag2: 'qe', synth_diag3: 'p', synth_vert1: 'ck', synth_dura1: 'cq', synth_dura2: 'ck',
+  synth_diag1: 'k', synth_diag2: 'qe', synth_diag3: 'p', synth_vert1: 'ck', synth_dura1: 'cq', synth_dura2: 'ck', synth_dura3: 'cqk',
   synth_practice1: 'ck', synth_practice2: 'k', synth_practice3: 'cq', synth_diag4: 'ck',
 }
 
