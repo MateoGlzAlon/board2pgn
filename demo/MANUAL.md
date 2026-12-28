@@ -12,7 +12,7 @@ digichess watches a real chessboard through a fixed camera and records the game 
 
 To stop the app, run `make deprovision`.
 
-> **Not tested yet:** phones, live cameras and Safari. The main steps were checked in Chromium with video files.
+> **Not tested yet:** phones, Safari and physical cameras. In Chromium, video files work, and so does **Use the camera** with a simulated camera.
 
 ## Place the phone
 
@@ -74,7 +74,7 @@ The browser keeps the last game. On the Home screen, **View game** opens it and 
 ## Limits
 
 - The game must start from the initial position.
-- It has not been tested on a real phone, in Safari or with a live camera.
+- It has not been tested on a real phone, in Safari or with a physical camera.
 - In difficult videos the app can miss moves or record a wrong one. Check the list and fix it as shown in "If something goes wrong".
 
 ## Measured accuracy
@@ -92,5 +92,6 @@ Five full games were tested, and all five came out exact, without help:
 - **The three angled games are synthetic videos, made with 3D graphics.** The only real angled video tested is a 3.5-second clip: the app recorded the first of its 2 plies.
 - With the corners marked up to 3 % of the picture width off, all five games were still exact in 3 out of 3 tries each.
 - Three harder synthetic videos, where the camera gets knocked and the lens bends the picture, are exact with the corners marked precisely. With corners marked roughly, `synth_dura3` fails in 3 out of 3 tries: only the first 18 of its 38 plies are right, and then the app stops and shows warnings.
+- Through **Use the camera**, `real2` and `synth_diag1` were also exact. The camera was simulated: it played those videos.
 
 A ply is one move by one player. All the results: [precise corners](../docs/results.md) and [rough corners](../docs/results-finger.md).

@@ -2,6 +2,7 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { createDetector } from '../src/detector.js'
+import { samplesDir } from '../tools/evaluate.js'
 const args = process.argv.slice(2)
 const opt = (k, d) => args.includes('--' + k) ? +args[args.indexOf('--' + k) + 1] : d
 const fx = JSON.parse(readFileSync(args[0]))
@@ -21,7 +22,7 @@ function dump({ gw, gh, raw, cSame, visible }) {
   }
   spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'image2pipe', '-c:v', 'ppm', '-i', '-', '-frames:v', '1', '-vf', 'scale=iw*4:-1:flags=neighbor', process.env.MAP ?? 'map.png'], { input: Buffer.concat([Buffer.from(`P6\n${gw * 2} ${gh}\n255\n`), px]) })
 }
-const samples = process.env.SAMPLES ?? '/Users/mateoglzalon/Documents/GitHub/digichess/samples'
+const samples = process.env.SAMPLES ?? samplesDir()
 const ff = spawn('ffmpeg', ['-v', 'error', '-ss', from, ...(args.includes('--to') ? ['-to', opt('to')] : []), '-i', `${samples}/${fx.video}`, '-vf', `fps=${fps},scale=${w}:${h}`, '-pix_fmt', 'rgba', '-f', 'rawvideo', '-'])
 const size = w * h * 4
 let buf = Buffer.alloc(0), i = 0, worst = 0, total = 0
