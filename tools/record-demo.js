@@ -8,6 +8,7 @@ import { parseArgs } from 'node:util'
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
 import { RESERVED, samplesDir, compare, movesFromPgn } from './evaluate.js'
+import { markByFinger, randomFrom } from './finger.js'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
 const { values: o } = parseArgs({ options: {
@@ -31,6 +32,7 @@ const VIEW = { width: 1600, height: 900 } // below 1500 px the moves go under th
 const CORRECT_AT = 4 // plies before showing the correction
 const FAST = 4 // speed of the stretches between the correction and the end of the first video
 const FASTER = 10 // speed of the second video
+const FINGER_ERROR = 0.03 // the corners are marked this far off at most, as a part of the video width, to show the automatic fit
 const MAX_SECONDS = 90
 const tmp = mkdtempSync(path.join(tmpdir(), 'demo-'))
 
@@ -85,9 +87,10 @@ try {
     await page.waitForSelector('[data-screen=calibrate]')
     await page.evaluate(on => { document.getElementById('synthetic').hidden = !on }, game.synthetic)
   }
+  const random = randomFrom(12345)
   const markCorners = async (game, pause) => {
     const box = await page.locator('#overlay').boundingBox()
-    for (const [x, y] of game.corners) {
+    for (const [x, y] of markByFinger(game.corners, game.width * FINGER_ERROR, random)) {
       await page.mouse.move(box.x + x * box.width / game.width, box.y + y * box.height / game.height, { steps: 20 })
       await page.waitForTimeout(pause)
       await page.mouse.down()
@@ -101,9 +104,9 @@ try {
   await moveTo('label[for=video-file]')
   await page.waitForTimeout(1500)
   await choose(first)
-  await caption('2. Mark the four corners: a8, h8, h1, a1', 1000)
+  await caption('2. Tap the four corners: a8, h8, h1, a1. Close is enough', 1500)
   await markCorners(first, 250)
-  await caption('The grid must line up with the squares', 2500)
+  await caption('The grid fits itself to the board', 3000)
   await press('#start')
   await page.waitForSelector('[data-screen=game]')
   await caption('3. Moves are recorded automatically')
