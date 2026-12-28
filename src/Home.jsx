@@ -1,0 +1,55 @@
+import picture from './assets/board.webp'
+import Board from './Board.jsx'
+import Icon from './Icon.jsx'
+
+// The same position in the picture and on the digital board.
+const EXAMPLE = [['e4'], ['e5'], ['Nf3'], ['Nc6'], ['Bc4'], ['Bc5'], ['c3'], ['Nf6'], ['d3', 'd2', 'd3']].map(([san, from, to]) => ({ san, from, to }))
+
+export default function Home({ game, opening, onCamera, onResume, onFile, onOpen, onDelete }) {
+  const count = Math.ceil(game.moves.length / 2)
+  const day = new Date(game.date + 'T12:00').toLocaleDateString('en', { day: 'numeric', month: 'long' })
+  return (
+    <section id="home">
+      <div id="intro">
+        <h2>Film the board, keep the game</h2>
+        <p>Play on your real chessboard. digichess watches it through a camera, shows the moves live and saves them as a PGN file.</p>
+        <div className="row">
+          <button id="use-camera" className="primary" disabled={!!opening} onClick={onCamera}><Icon name="camera" />{opening === 'camera' ? 'Opening the camera…' : 'Use the camera'}</button>
+          <span className="file">
+            <input type="file" id="video-file" accept="video/*" disabled={!!opening} onChange={e => {
+              const [file] = e.target.files
+              if (file) onFile(file)
+              e.target.value = ''
+            }} />
+            <label htmlFor="video-file"><Icon name="video" />{opening === 'file' ? 'Opening the video…' : 'Open a video'}</label>
+          </span>
+        </div>
+        {count > 0 && (
+          <div id="saved">
+            <h3>Saved game</h3>
+            <p>{day}, {count} {count === 1 ? 'move' : 'moves'}</p>
+            <div className="row">
+              <button id="open-saved" onClick={onOpen}>View game</button>
+              <button id="resume-camera" disabled={!!opening} onClick={onResume}>Continue with the camera</button>
+              <button id="delete-saved" className="danger" onClick={onDelete}>Delete</button>
+            </div>
+          </div>
+        )}
+        <h3>Before you start</h3>
+        <ul>
+          <li>Set up the pieces in the initial position.</li>
+          <li>Fix the camera so that it sees all 64 squares. From above is best.</li>
+          <li>Do not move the camera or the board during the game.</li>
+        </ul>
+        <p className="hint">The video stays on this device. It is never uploaded.</p>
+      </div>
+      <div id="example" aria-hidden="true">
+        <svg viewBox="0 0 900 720">
+          <image href={picture} width="900" height="720" />
+          <path className="grid-shadow" d="M200 122 726 155 760 671 55 612z" /><path className="grid" d="M200 122 726 155 760 671 55 612z" />
+        </svg>
+        <Board moves={EXAMPLE} ply={EXAMPLE.length} />
+      </div>
+    </section>
+  )
+}

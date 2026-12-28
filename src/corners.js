@@ -22,6 +22,18 @@ export function validCorners(corners) {
   })
 }
 
+export const turnCorners = (corners, turns) => corners.map((_, i) => corners[(i + turns) % 4])
+
+// Four taps in any order become a8, h8, h1, a1. Without `like`, White is taken to be at the bottom of the picture;
+// with it, the order follows those earlier corners.
+export function orderCorners(points, like) {
+  const x = points.reduce((sum, p) => sum + p[0], 0) / 4, y = points.reduce((sum, p) => sum + p[1], 0) / 4
+  const angle = p => Math.atan2(p[1] - y, p[0] - x)
+  const clockwise = [...points].sort((a, b) => angle(a) - angle(b))
+  const cost = c => like ? c.reduce((sum, p, i) => sum + Math.hypot(p[0] - like[i][0], p[1] - like[i][1]), 0) : c[0][0] + c[0][1]
+  return [0, 1, 2, 3].map(turns => turnCorners(clockwise, turns)).sort((a, b) => cost(a) - cost(b))[0]
+}
+
 export function cornersFromUrl(search) {
   const n = new URLSearchParams(search).get('corners')?.split(',').map(Number)
   if (n?.length !== 8) return null

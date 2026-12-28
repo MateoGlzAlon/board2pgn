@@ -18,6 +18,15 @@ export function buildPgn({ moves, white, black, result, date }) {
   return chess.pgn({ maxWidth: 80 }) + '\n'
 }
 
+const SIDES = { w: 'White', b: 'Black' }
+
+export function turnText(chess) {
+  if (chess.isCheckmate()) return `Checkmate, ${SIDES[chess.turn() === 'w' ? 'b' : 'w']} wins`
+  if (chess.isStalemate()) return 'Draw by stalemate'
+  if (chess.isInsufficientMaterial()) return 'Draw, not enough pieces'
+  return `${SIDES[chess.turn()]} to move${chess.isCheck() ? ', in check' : ''}`
+}
+
 const KEY = 'digichess'
 
 export const newGame = () => ({ moves: [], white: '', black: '', result: '*', date: new Date().toLocaleDateString('sv') })

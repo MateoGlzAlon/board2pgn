@@ -1,10 +1,13 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { analyze, closeSource, openCamera, openFile, refine } from './capture.js'
+import Dialog from './Dialog.jsx'
 import Game from './Game.jsx'
-import { chessAt, loadGame, newGame, saveGame } from './game.js'
-import { cornersFromUrl, validCorners } from './corners.js'
-import Overlay, { CORNER_NAMES } from './Overlay.jsx'
+import Home from './Home.jsx'
+import Icon from './Icon.jsx'
+import { chessAt, loadGame, newGame, saveGame, turnText } from './game.js'
+import { cornersFromUrl, orderCorners, turnCorners, validCorners } from './corners.js'
+import Overlay from './Overlay.jsx'
 import { useKeepFocus } from './useKeepFocus.js'
 
 const same = (a, b) => JSON.stringify([a?.type, a?.options, a?.squares]) === JSON.stringify([b?.type, b?.options, b?.squares])
@@ -17,7 +20,10 @@ export default function App() {
   const [size, setSize] = useState(null)
   const [corners, setCorners] = useState([])
   const [refining, setRefining] = useState(false)
-  const [flipped, setFlipped] = useState(null) // degrees the marked board is turned, or null if unknown
+  const [rough, setRough] = useState(false) // the app placed the corners: they still have to be dragged and fitted
+  const [opening, setOpening] = useState(null) // camera | file, while it opens
+  const [resume, setResume] = useState(false) // the camera goes on with the current game instead of a new one
+  const [question, setQuestion] = useState(null) // { title, text, action, onYes } waiting for a confirmation
   const [game, setGame] = useState(loadGame)
   const [status, setStatus] = useState({ state: 'saved', text: '' })
   const [notice, setNotice] = useState(null) // unresolved ambiguous or illegal event
@@ -28,6 +34,7 @@ export default function App() {
   const main = useRef(null)
   const video = useRef(null)
   const progress = useRef(null)
+  const time = useRef(null)
   const detector = useRef(null)
   const task = useRef(null) // AbortController of the opening or analysis in progress
   const fitting = useRef(null) // AbortController of the corner fit in progress
@@ -67,29 +74,39 @@ export default function App() {
     detector.current = null
     changeNotice(null)
     setSource(null)
+    setOpening(null)
     setError(message)
     setScreen('home')
   }
 
   // ---- open camera or file
 
-  function sourceReady(kind) {
+  function sourceReady(kind, goOn) {
     const next = [video.current.videoWidth, video.current.videoHeight]
     const fromUrl = cornersFromUrl(location.search)
     const reuse = kind === 'camera' && String(game.size) === String(next)
     const initial = fromUrl ?? (reuse ? game.corners : [])
     setSource(kind)
     setSize(next)
-    resetCorners(initial)
-    if (fromUrl) start(kind, initial)
+    setResume(goOn)
+    setOpening(null)
+    changeCorners(initial)
+    if (fromUrl) start(kind, initial, goOn)
     else setScreen('calibrate')
   }
 
-  async function chooseCamera(deviceId) {
+  // A new game replaces the saved one, but only when the new analysis starts.
+  function askToReplace(onYes) {
+    if (!game.moves.length) return onYes()
+    setQuestion({ title: 'Start a new game?', text: 'It replaces your saved game. Download its PGN first if you want to keep it.', action: 'Start a new game', onYes })
+  }
+
+  async function chooseCamera(deviceId, goOn) {
     if (!navigator.mediaDevices) {
-      return setError('Browsers only allow the camera over HTTPS or on localhost. Start with "npm run phone" and open the https address.')
+      return setError('Browsers only allow the camera on secure pages. Open the address that starts with https:// instead.')
     }
     setError('')
+    setOpening('camera')
     const signal = newTask()
     closeSource(video.current)
     try {
@@ -97,7 +114,7 @@ export default function App() {
         setError('The camera was disconnected. Go back to Home and open it again; your game is saved.'))
       if (signal.aborted) return
       setCameras(found)
-      sourceReady('camera')
+      sourceReady('camera', goOn)
     } catch (e) {
       if (signal.aborted) return
       goHome(e.name === 'NotAllowedError' ? 'Camera access is blocked. Allow it in the browser settings and try again.'
@@ -108,13 +125,13 @@ export default function App() {
   }
 
   async function chooseFile(file) {
-    if (game.moves.length && !confirm('The video starts a new game and deletes the saved one. Continue?')) return
     setError('')
+    setOpening('file')
     const signal = newTask()
     closeSource(video.current)
     try {
       await openFile(video.current, file)
-      if (!signal.aborted) sourceReady('file')
+      if (!signal.aborted) sourceReady('file', false)
     } catch {
       if (!signal.aborted) goHome('This browser cannot read that video. Try Chrome or Safari, or convert it to MP4 (H.264).')
     }
@@ -127,43 +144,41 @@ export default function App() {
     fitting.current?.abort()
     setRefining(false)
     setCorners(value)
-  }
-
-  function resetCorners(value) {
-    changeCorners(value)
-    setFlipped(null)
+    if (Array.isArray(value) && value.length < 4) setRough(false)
   }
 
   // Only the initial position can be fitted: the first frame of a video, or the camera before the first move.
-  async function fitCorners(marked) {
-    if (!validCorners(marked) || (source === 'file' ? video.current.currentTime > 0 : game.moves.length > 0)) return
+  // After going to 0, Chrome may report 0.0001.
+  const canFit = () => source === 'file' ? video.current.currentTime < 0.1 : !(resume && game.moves.length)
+
+  // The four corners are marked, in any order: sort them, snap them to the grid and turn them so that White is on ranks 1 and 2.
+  async function completeCorners(points) {
+    const marked = orderCorners(points, !canFit() && String(game.size) === String(size) && validCorners(game.corners) ? game.corners : null)
+    changeCorners(marked)
+    setRough(false)
+    if (!validCorners(marked) || !canFit()) return
     const { signal } = fitting.current = new AbortController()
     setRefining(true)
     try {
       const fit = await refine(video.current, marked, signal)
       if (signal.aborted) return
-      setCorners(fit.corners)
-      setFlipped(fit.flipped)
+      setCorners(turnCorners(fit.corners, (fit.flipped ?? 0) / 90))
     } catch (e) { console.error(e) } // the marked corners still work
     if (!signal.aborted) setRefining(false)
   }
 
-  function turnCorners() {
-    changeCorners(corners.map((_, i) => corners[(i + flipped / 90) % 4]))
-    setFlipped(0)
-  }
-
   // ---- analysis
 
-  function start(kind, points) {
+  function start(kind, points, goOn) {
     const signal = newTask()
     const { videoWidth, videoHeight } = video.current
-    const base = kind === 'file' ? newGame() : game
+    const base = goOn ? game : newGame()
+    setResume(kind === 'camera')
     setGame({ ...base, corners: points, size: [videoWidth, videoHeight] })
     setError('')
     changeNotice(null)
     changePaused(false)
-    setStatus({ state: 'stable', text: 'Watching the board…' })
+    setStatus({ state: 'stable', text: '' })
     setScreen('game')
     const fail = e => {
       if (signal.aborted) return
@@ -180,7 +195,11 @@ export default function App() {
         signal,
         isWaiting: () => wait.current.paused || (kind === 'file' && wait.current.notice?.type === 'ambiguous'),
         onReply,
-        onProgress: value => { if (progress.current) progress.current.value = value },
+        onProgress: value => {
+          if (!progress.current) return
+          progress.current.value = value
+          time.current.textContent = `${clock(value * video.current.duration)} / ${clock(video.current.duration)}`
+        },
       })
       detector.current = run
       run.done.then(() => { if (!signal.aborted) setStatus({ state: 'finished', text: 'Video finished' }) }, fail)
@@ -191,7 +210,7 @@ export default function App() {
     if (type === 'fix') changeNotice(null)
     for (const e of events) {
       if (e.type === 'state') {
-        setStatus(e.state === 'moving' ? { state: 'moving', text: 'Hand over the board' } : { state: 'stable', text: 'Ready' })
+        setStatus(e.state === 'moving' ? { state: 'moving', text: 'Hand over the board' } : { state: 'stable', text: '' })
       } else changeNotice(e.type === 'move' ? null : e)
     }
     if (moves) setMoves(moves)
@@ -205,8 +224,8 @@ export default function App() {
   }
 
   function recalibrate() {
-    if (source === 'file' && game.moves.length && !confirm('The video will be analyzed again from the start and the moves will be deleted. Continue?')) return
-    calibrate()
+    if (source === 'camera' || !game.moves.length) return calibrate()
+    setQuestion({ title: 'Analyze the video again?', text: 'It starts from the beginning and the moves found so far are deleted.', action: 'Start again', onYes: calibrate })
   }
 
   // Rotating the phone changes the video size, so the corners no longer apply.
@@ -214,7 +233,7 @@ export default function App() {
     const { videoWidth, videoHeight } = video.current
     if (source !== 'camera' || !videoWidth || (videoWidth === size[0] && videoHeight === size[1])) return
     setSize([videoWidth, videoHeight])
-    resetCorners([])
+    changeCorners([])
     calibrate()
     setError('The picture rotated. Mark the corners again; your game is still saved.')
   }
@@ -242,98 +261,91 @@ export default function App() {
   }
 
   function deleteSaved() {
-    if (confirm('Delete the saved game? It cannot be recovered.')) setGame(newGame())
+    setQuestion({ title: 'Delete the saved game?', text: 'It cannot be recovered.', action: 'Delete', onYes: () => setGame(newGame()) })
   }
+
+  const turn = useMemo(() => turnText(chessAt(game.moves)), [game.moves])
+  const over = ['finished', 'error'].includes(status.state)
+  const asking = source === 'file' && notice?.type === 'ambiguous'
+  const shown = over ? status
+    : paused ? { state: 'paused', text: 'Paused' }
+    : asking ? { state: 'moving', text: 'Waiting for your answer' }
+    : { state: status.state, text: status.text || turn }
 
   return (
     <div className="app" data-screen={screen} data-source={source ?? 'none'} data-shape={size && size[0] > size[1] ? 'wide' : 'tall'}>
       <header>
         <h1>digichess</h1>
-        {screen !== 'home' && <button id="go-home" className="quiet" onClick={() => goHome()}>Home</button>}
+        {screen !== 'home' && <button id="go-home" onClick={() => goHome()}><Icon name="back" />Home</button>}
       </header>
       <main ref={main} tabIndex={-1}>
         {error && <p id="error" role="alert">{error}</p>}
         {screen === 'home' && (
-          <Home moves={game.moves.length} onCamera={() => chooseCamera()} onFile={chooseFile} onOpen={openSaved} onDelete={deleteSaved} />
+          <Home game={game} opening={opening} onCamera={() => askToReplace(() => chooseCamera())} onResume={() => chooseCamera(undefined, true)}
+            onFile={file => askToReplace(() => chooseFile(file))} onOpen={openSaved} onDelete={deleteSaved} />
         )}
         <div id="work">
           {/* The video stays mounted on every screen: it is the source of the analysis. */}
           <div id="source">
-            {screen === 'calibrate' && <CalibrationHelp corners={corners} refining={refining} {...cameras} source={source} onCamera={chooseCamera} />}
+            {screen === 'calibrate' && (
+              <CalibrationHelp corners={corners} rough={rough} refining={refining} {...cameras} source={source} onCamera={id => chooseCamera(id, resume)} />
+            )}
             <div id="stage" style={size && { '--ratio': size[0] / size[1] }}>
               <video id="video" ref={video} muted playsInline preload="auto" onResize={onVideoResize} />
-              {size && screen !== 'home' && <Overlay size={size} corners={corners} editing={screen === 'calibrate'} onChange={changeCorners} onComplete={fitCorners} />}
+              {size && screen !== 'home' && <Overlay size={size} corners={corners} editing={screen === 'calibrate'} onChange={changeCorners} onComplete={completeCorners} />}
             </div>
-            {screen === 'calibrate' && flipped > 0 && (
-              <div id="flipped" className="warning" role="alert">
-                <p>The board looks turned: White does not seem to be on ranks 1 and 2.</p>
-                <button id="turn-corners" onClick={turnCorners}>Turn the corners</button>
-              </div>
-            )}
             {screen === 'calibrate' && (
-              <CalibrationActions size={size} corners={corners} setCorners={resetCorners} refining={refining} onStart={() => start(source, corners)} />
+              <CalibrationActions size={size} corners={corners} setCorners={changeCorners} refining={refining} rough={rough} setRough={setRough} onFit={() => completeCorners(corners)} onStart={() => start(source, corners, resume)} />
             )}
             {screen === 'game' && source && (
-              <>
-                {source === 'file' && <progress id="progress" ref={progress} max="1" aria-label="Video analyzed" />}
+              <div id="controls">
+                <p id="status" role="status" data-state={shown.state}>{shown.text}</p>
+                {source === 'file' && (
+                  <div id="timeline">
+                    <progress id="progress" ref={progress} max="1" aria-label="Video analyzed" />
+                    <span ref={time} />
+                  </div>
+                )}
                 <div className="row">
-                  <button id="pause" disabled={['finished', 'error'].includes(status.state)} onClick={() => changePaused(!paused)}>{paused ? 'Resume' : 'Pause'}</button>
-                  <button id="recalibrate" onClick={recalibrate}>Recalibrate</button>
+                  <button id="pause" disabled={over} onClick={() => changePaused(!paused)}><Icon name={paused ? 'play' : 'pause'} />{paused ? 'Resume' : 'Pause'}</button>
+                  <button id="recalibrate" title="Recalibrate" onClick={recalibrate}><Icon name="corners" /><span>Recalibrate</span></button>
                 </div>
-              </>
+              </div>
             )}
           </div>
           {screen === 'game' && (
-            <Game game={game} status={status} notice={notice} onPlay={play} onUndo={undo}
+            <Game game={game} turn={source ? null : turn} notice={notice} onPlay={play} onUndo={undo}
               onDismiss={() => changeNotice(null)} onDetails={details => setGame(g => ({ ...g, ...details }))} />
           )}
         </div>
       </main>
+      {question && (
+        <Dialog title={question.title} onClose={() => setQuestion(null)}>
+          <p>{question.text}</p>
+          <form method="dialog" className="row end">
+            <button id="confirm-cancel">Cancel</button>
+            <button id="confirm-ok" className="primary" onClick={question.onYes}>{question.action}</button>
+          </form>
+        </Dialog>
+      )}
     </div>
   )
 }
 
-function Home({ moves, onCamera, onFile, onOpen, onDelete }) {
-  return (
-    <section id="home">
-      <h2>Film the board, keep the game</h2>
-      <p>Rest the camera where it sees all 64 squares and leave it still. Start with the pieces in the initial position.</p>
-      {moves > 0 && (
-        <div id="saved" className="card">
-          <p>You have a saved game with {moves} {moves === 1 ? 'move' : 'moves'}. If you use the camera, it continues from the last position.</p>
-          <div className="row">
-            <button id="open-saved" onClick={onOpen}>View game</button>
-            <button id="delete-saved" className="danger" onClick={onDelete}>Delete and start over</button>
-          </div>
-        </div>
-      )}
-      <div className="row">
-        <button id="use-camera" className="primary" onClick={onCamera}>Use the camera</button>
-        <span className="file">
-          <input type="file" id="video-file" accept="video/*" onChange={e => {
-            const [file] = e.target.files
-            if (file) onFile(file)
-            e.target.value = ''
-          }} />
-          <label htmlFor="video-file">Open a video</label>
-        </span>
-      </div>
-      <p className="hint">The video is analyzed on this device and is never uploaded.</p>
-    </section>
-  )
-}
-
-function CalibrationHelp({ corners, refining, cameras, cameraId, source, onCamera }) {
+function CalibrationHelp({ corners, rough, refining, cameras, cameraId, source, onCamera }) {
   const n = corners.length
+  const [title, text] = n < 4 ? ['Tap the four corners of the board', 'In any order, where the squares end. The wooden edge does not count.']
+    : refining ? ['Fitting the grid…', 'One moment.']
+    : rough ? ['Drag each ring to a corner', 'Take them to where the squares end. Then press Fit the grid.']
+    : validCorners(corners) ? ['Does the grid match the squares?', 'White must be on ranks 1 and 2; if not, press Rotate. Drag a ring to move a corner.']
+    : ['These corners do not form a board', 'Drag the rings to the corners, or clear them and tap again.']
   return (
-    <>
-      <h2>Mark the corners of the board</h2>
-      <p id="corner-prompt" role="status">
-        {n < 4 ? `Tap the outer corner of ${CORNER_NAMES[n]} (${n + 1} of 4).`
-          : refining ? 'Fitting the grid to the board…'
-          : validCorners(corners) ? 'Check that the grid lines up with the squares and that White is on ranks 1 and 2. Drag the corners to adjust it.'
-          : 'The corners are crossed or reversed. The order is a8, h8, h1, a1.'}
-      </p>
+    <div id="help">
+      <div role="status">
+        <h2>{title}</h2>
+        <p id="corner-prompt">{text}</p>
+      </div>
+      {n < 4 && <p id="corner-count" aria-label={`${n} of 4 corners marked`}>{[0, 1, 2, 3].map(i => <i key={i} data-on={i < n || undefined} />)}</p>}
       {source === 'camera' && cameras.length > 1 && (
         <label id="camera-row">Camera{' '}
           <select id="camera-select" value={cameraId} onChange={e => onCamera(e.target.value)}>
@@ -341,21 +353,26 @@ function CalibrationHelp({ corners, refining, cameras, cameraId, source, onCamer
           </select>
         </label>
       )}
-    </>
+    </div>
   )
 }
 
-function CalibrationActions({ size: [w, h], corners, setCorners, refining, onStart }) {
+function CalibrationActions({ size: [w, h], corners, setCorners, refining, rough, setRough, onFit, onStart }) {
   const placeAll = () => {
     const r = Math.min(w, h) * 0.35
-    flushSync(() => setCorners([[-r, -r], [r, -r], [r, r], [-r, r]].map(([x, y]) => [w / 2 + x, h / 2 + y])))
+    flushSync(() => {
+      setCorners([[-r, -r], [r, -r], [r, r], [-r, r]].map(([x, y]) => [w / 2 + x, h / 2 + y]))
+      setRough(true)
+    })
     document.querySelector('.corner').focus()
   }
   return (
-    <div className="row">
+    <div id="calibration-actions" className="row">
       <button id="start" className="primary" disabled={refining || !validCorners(corners)} onClick={onStart}>Start</button>
-      {corners.length < 4 && <button id="place-corners" onClick={placeAll}>Place all four</button>}
-      <button id="clear-corners" disabled={!corners.length} onClick={() => setCorners([])}>Clear corners</button>
+      {rough && <button id="fit-corners" onClick={onFit}><Icon name="corners" />Fit the grid</button>}
+      {corners.length === 4 && !rough && <button id="rotate-corners" disabled={refining} onClick={() => setCorners(turnCorners(corners, 1))}><Icon name="rotate" />Rotate</button>}
+      {corners.length < 4 && <button id="place-corners" onClick={placeAll}>Place them for me</button>}
+      {corners.length > 0 && <button id="clear-corners" onClick={() => setCorners([])}>Clear</button>}
     </div>
   )
 }
