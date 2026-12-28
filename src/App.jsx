@@ -331,15 +331,24 @@ export default function App() {
 
   // ---- corrections
 
+  // The analysis is well past the last move, so later ones may have been missed.
+  const leftBehind = () => analyzed.current * video.current.duration - game.moves.at(-1).t / 1000 > 3
+
   // `ply`: moves before this one. While looking back it replaces all the later ones, which are looked for again.
   function play(san, ply = game.moves.length) {
-    if (at !== null) {
+    const redo = at !== null && ply === game.moves.length - 1 && status.state !== 'error' && !leftBehind()
+    if (redo) { // the detector keeps what it has learnt of the board, which a new one could not
+      detector.current.undo()
+      setAt(null)
+      detector.current.look(null)
+      showTime(analyzed.current)
+    } else if (at !== null) {
       const { from, to } = chessAt(game.moves, ply).move(san)
       const t = Math.min(at * 1000, game.moves[ply]?.t ?? Infinity) // the moment of the move it replaces
       return run(source, { ...game, moves: [...game.moves.slice(0, ply), { san, from, to, t }] }, t / 1000)
     }
     setView(null)
-    if (detector.current) detector.current.play(san, game.moves.length)
+    if (detector.current) detector.current.play(san, ply)
     else {
       const { from, to } = chessAt(game.moves).move(san)
       setMoves([...game.moves, { san, from, to }])
@@ -349,8 +358,8 @@ export default function App() {
 
   function undo() {
     // If the video went on after this move, stay at its moment: what came later has to be looked for again.
-    const { t } = game.moves.at(-1)
-    if (source === 'file' && at === null && analyzed.current * video.current.duration - t / 1000 > 3) {
+    if (source === 'file' && at === null && leftBehind()) {
+      const { t } = game.moves.at(-1)
       setView(game.moves.length - 1)
       setAt(t / 1000)
       detector.current?.look(t / 1000)

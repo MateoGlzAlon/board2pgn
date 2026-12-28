@@ -595,6 +595,24 @@ async function lookBack() {
   await page.context().close()
 }
 
+// Changing the move just found goes on where the video was, with the same detector.
+async function changeLast() {
+  const page = await open({ width: 1280, height: 800 }, '?corners=' + CORNERS.flat())
+  await page.setInputFiles('#video-file', clip)
+  await page.locator('#notice[data-type=ambiguous]').waitFor()
+  await page.click('#moves [data-san=Nf3]')
+  await page.locator('#status', { hasText: 'Looking back' }).waitFor()
+  await page.click('#change')
+  await drag(page, 'b1', 'c3')
+  await waitMoves(page, ['e4', 'e5', 'Nc3'])
+  await page.locator('#status[data-state=finished]').waitFor()
+  assert.deepEqual(await sans(page), ['e4', 'e5', 'Nc3'])
+  assert.equal(page.workersStarted, 1, 'no new detector')
+  const { frames } = await page.workers()[0].evaluate(() => globalThis.fakeLog)
+  assert.ok(frames.every(([t], i) => !i || t > frames[i - 1][0]), 'no picture is analyzed twice')
+  await page.context().close()
+}
+
 // Undoing a move the video left behind goes back to its moment, so that the moves after it are not lost.
 async function undoLate() {
   const page = await open({ width: 1280, height: 800 }, '?corners=' + CORNERS.flat())
@@ -779,6 +797,7 @@ try {
     boardAndKeys(),
     lookBack(),
     undoLate(),
+    changeLast(),
     hiddenBoard(),
     addingWaits(),
     cameraWaits(),
