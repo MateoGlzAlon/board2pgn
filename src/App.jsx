@@ -336,6 +336,14 @@ export default function App() {
   }
 
   function undo() {
+    // If the video went on after this move, stay at its moment: what came later has to be looked for again.
+    const { t } = game.moves.at(-1)
+    if (source === 'file' && at === null && analyzed.current * video.current.duration - t / 1000 > 3) {
+      setView(game.moves.length - 1)
+      setAt(t / 1000)
+      detector.current?.look(t / 1000)
+      showTime(t / 1000 / video.current.duration)
+    }
     if (detector.current) detector.current.undo()
     else setMoves(game.moves.slice(0, -1))
     changeNotice(null)

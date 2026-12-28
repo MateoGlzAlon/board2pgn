@@ -590,6 +590,24 @@ async function lookBack() {
   await page.context().close()
 }
 
+// Undoing a move the video left behind goes back to its moment, so that the moves after it are not lost.
+async function undoLate() {
+  const page = await open({ width: 1280, height: 800 }, '?corners=' + CORNERS.flat())
+  await page.setInputFiles('#video-file', clip)
+  await page.click('#notice [data-san=Nc6]')
+  await page.locator('#status[data-state=finished]').waitFor()
+  await page.click('#undo')
+  await page.locator('#status', { hasText: 'Looking back' }).waitFor()
+  await waitMoves(page, ['e4', 'e5', 'Nf3'])
+  await page.waitForFunction(() => Math.abs(document.querySelector('#video').currentTime - 4) < 0.3)
+  await addMove(page, 'Nf6')
+  await page.waitForFunction(() => document.querySelectorAll('#moves button').length === 5)
+  assert.equal((await sans(page))[3], 'Nf6')
+  const [[first]] = await page.workers().at(-1).evaluate(() => globalThis.fakeLog.frames)
+  assert.ok(Math.abs(first - 4000) < 200, `goes on from the undone move, not from ${first}`)
+  await page.context().close()
+}
+
 // A video waits while a move is made by hand.
 async function addingWaits() {
   const page = await open({ width: 1280, height: 800 }, '?corners=' + CORNERS.flat())
@@ -734,6 +752,7 @@ try {
     replaceSaved(),
     boardAndKeys(),
     lookBack(),
+    undoLate(),
     addingWaits(),
     cameraWaits(),
     frozenVideo(),
