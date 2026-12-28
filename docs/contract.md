@@ -27,7 +27,7 @@ Games start from the initial position with a fixed camera. Promotion defaults to
 - `undo()`: the undone move is not emitted again while the board stays the same. It is re-armed when the board changes. A different move can still be emitted or chosen with `play`.
 
 ## Looking again
-In a video, after `illegal` or `{type:'mismatch', ply, t}` (only the first `ply` moves are trusted) the app reads the part before second t again with a new detector. It gets the moves so far, `attempt: 1, 2...` (0 is a normal analysis) and more pictures per second. `src/retry.js` says how many tries, from where, and which one stays. The first detector waits meanwhile and goes on if no try does better.
+In a video with a calm board, `illegal` and `{type:'mismatch', ply, t}` (only the first `ply` moves are trusted) make the app read that part again with a new detector, which gets the trusted moves, `attempt: 1, 2...` and the options of `TRIES` in `src/retry.js`. If all the moves are trusted, it first waits 5 s for a new one. A try replaces the game only if another one agrees with it; if not, the first detector, which waits meanwhile, goes on. With the reader for fast games (`fast()` is true) the app only tells.
 
 ## Files per video
 - Video: `samples/<name>.<ext>`, ignored by git

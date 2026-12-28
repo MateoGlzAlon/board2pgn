@@ -19,19 +19,26 @@ const GAP_SCRIPT = [
   [6, { type: 'move', san: 'd3' }],
 ]
 
-// Used when the first picture is green or red: the board stops matching at second 4. In green, the second try finds that the last move was another one.
-const STUCK = [
+// Used when the first picture is green: the last move is in doubt at second 4, and every try finds another one.
+const DOUBTED = [
   [1, { type: 'move', san: 'e4' }],
   [2, { type: 'move', san: 'e5' }],
   [3, { type: 'move', san: 'Nf3' }],
-  [4, { type: 'illegal', squares: ['c3', 'f6'] }],
+  [4, { type: 'mismatch', ply: 2 }],
   [5, { type: 'move', san: 'Nc6' }],
 ]
-const DOUBTED = STUCK.map(([t, e]) => [t, e.type === 'illegal' ? { type: 'mismatch', ply: 2 } : e]) // in red
 const FOUND = [
+  [2, { type: 'move', san: 'e5' }],
   [3, { type: 'move', san: 'Nc3' }],
   [4, { type: 'move', san: 'Nf6' }],
   [6.8, { type: 'move', san: 'd3' }],
+]
+// In red the board stops matching at second 3 and no try helps.
+const STUCK = [
+  [1, { type: 'move', san: 'e4' }],
+  [2, { type: 'move', san: 'e5' }],
+  [3, { type: 'illegal', squares: ['c3', 'f6'] }],
+  [10, { type: 'move', san: 'Nf3' }],
 ]
 
 export function createDetector({ width, height, corners, attempt = 0 }) {
@@ -58,9 +65,9 @@ export function createDetector({ width, height, corners, attempt = 0 }) {
       if (!log.frames.length) {
         const middle = (width * (height >> 1) + (width >> 1)) * 4
         const colour = rgba[middle + 1] > rgba[middle] + 100 ? 'green' : rgba[middle] > rgba[middle + 1] + 100 && rgba[middle] > rgba[middle + 2] + 100 ? 'red' : null
-        if (attempt && colour) script = colour === 'green' && attempt === 2 ? [...FOUND] : (colour === 'green' ? STUCK : DOUBTED).filter(([, e]) => e.type !== 'move')
-        else if (attempt) script = [[0, { type: 'illegal', squares: ['f1', 'b5'] }]] // no try helps, told at once
-        else if (colour && !entries.length) script = [...(colour === 'green' ? STUCK : DOUBTED)]
+        const [first, again] = colour === 'green' ? [DOUBTED, FOUND] : [STUCK, STUCK.filter(([, e]) => e.type === 'illegal')]
+        if (attempt) script = [...again]
+        else if (colour && !entries.length) script = [...first]
         else if (entries.length) script = [[1, { type: 'move', san: chess.moves()[0] }]]
         else if (rgba[middle + 2] > rgba[middle] + 100) script = [...GAP_SCRIPT]
       }

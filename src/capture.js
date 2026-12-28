@@ -113,10 +113,10 @@ export function refine(video, corners, signal) {
 // A file is analyzed from second `from`, where the board must already show `moves`.
 // look(seconds) stops the analysis and shows that picture of a file; look(null) goes on where it was.
 // hold() stops it and leaves the video free for another analysis; release() goes on where it was.
-// getRate(): pictures per second of a file. attempt: 0, or the number of the try when it looks at a part again.
+// getRate(): pictures per second of a file. options: more options for the detector.
 // onLimit(speed) tells that this browser cannot play the video faster than that.
 // onReply receives { events, moves? } for each analyzed frame and each fix, in order.
-export function analyze({ video, corners, moves, from = 0, attempt = 0, signal, isWaiting, getSpeed, getRate, onLimit, onReply, onProgress }) {
+export function analyze({ video, corners, moves, from = 0, options, signal, isWaiting, getSpeed, getRate, onLimit, onReply, onProgress }) {
   const { width, height, toFrame, grab } = frameReader(video)
   const worker = new Worker(new URL('./detector-worker.js', import.meta.url), { type: 'module' })
   signal.addEventListener('abort', () => worker.terminate())
@@ -126,7 +126,7 @@ export function analyze({ video, corners, moves, from = 0, attempt = 0, signal, 
       width,
       height,
       corners: corners.map(toFrame),
-      attempt,
+      ...options,
     },
     moves,
   })
@@ -249,7 +249,7 @@ export function analyze({ video, corners, moves, from = 0, attempt = 0, signal, 
         if (speed > SAFE_SPEED && t - last > 1) limit()
         else if (speed > 1) top = Math.max(SAFE_SPEED, Math.min(top, getSpeed()) * 0.95)
         while (!signal.aborted && looking === null && !held && !isWaiting() && queue.length < MAX_QUEUE && last < t) await jump(Math.min(last + step, t))
-      } else if (Math.floor(t / step + 0.01) > Math.floor(last / step + 0.01)) {
+      } else if (Math.floor((t - from) / step + 0.01) > Math.floor((last - from) / step + 0.01)) {
         capture(t)
         last = t
         speed += 0.5
