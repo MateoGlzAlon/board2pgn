@@ -408,6 +408,28 @@ async function frozenVideo() {
   await page.context().close()
 }
 
+// Faster, but with no gaps between the analyzed frames and still waiting for the answer to a question.
+async function fastVideo() {
+  const page = await open({ width: 390, height: 844 }, '?corners=' + CORNERS.flat())
+  await page.setInputFiles('#video-file', clip)
+  const speed = text => page.locator('#speed', { hasText: text }).waitFor()
+  for (const text of ['2×', '4×', '1×']) {
+    await page.click('#speed')
+    await speed(text)
+  }
+  await page.click('#fastest')
+  await speed('Max')
+  await page.locator('#notice[data-type=ambiguous]').waitFor()
+  await page.waitForTimeout(500)
+  assert.deepEqual(await sans(page), ['e4', 'e5', 'Nf3'], 'the question stops a fast video too')
+  await page.click('#notice [data-san=Nc6]')
+  await page.locator('#status[data-state=finished]').waitFor()
+  const times = await page.workers()[0].evaluate(() => globalThis.fakeLog.frames.map(f => f[0]))
+  assert.ok(times.every((t, i) => !i || (t > times[i - 1] && t - times[i - 1] < 230)), `frames in order and close together: ${times}`)
+  assert.ok(await page.locator('#fastest').isDisabled())
+  await page.context().close()
+}
+
 async function busyCamera() {
   const page = await open({ width: 1280, height: 800 })
   await page.evaluate(() => { navigator.mediaDevices.getUserMedia = async () => { throw new DOMException('', 'NotReadableError') } })
@@ -553,6 +575,7 @@ try {
     staleMove(),
     cameraWaits(),
     frozenVideo(),
+    fastVideo(),
   ])
   const sizes = [[844, 390], [667, 375], [390, 844], [390, 664], [360, 640], [820, 1180], [1024, 768], [1280, 800], [1366, 768], [1920, 1080]]
   assert.deepEqual((await Promise.all(sizes.map(([width, height]) => layout({ width, height })))).flat(), [])

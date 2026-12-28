@@ -29,6 +29,7 @@ export default function App() {
   const [status, setStatus] = useState({ state: 'saved', text: '' })
   const [notice, setNotice] = useState(null) // unresolved ambiguous or illegal event
   const [paused, setPaused] = useState(false)
+  const [speed, setSpeed] = useState(1) // of a video: 1, 2, 4 or Infinity, as fast as this device can
   const [error, setError] = useState('')
   const [cameras, setCameras] = useState({ cameras: [], cameraId: '' })
 
@@ -39,7 +40,7 @@ export default function App() {
   const detector = useRef(null)
   const task = useRef(null) // AbortController of the opening or analysis in progress
   const fitting = useRef(null) // AbortController of the corner fit in progress
-  const wait = useRef({ paused: false, notice: null }) // read by the loop without going through render
+  const wait = useRef({ paused: false, notice: null, speed: 1 }) // read by the loop without going through render
 
   useEffect(() => {
     const el = video.current
@@ -62,6 +63,7 @@ export default function App() {
     return task.current.signal
   }
   const changePaused = value => { wait.current.paused = value; setPaused(value) }
+  const changeSpeed = value => { wait.current.speed = value; setSpeed(value) }
   const changeNotice = value => {
     if (same(value, wait.current.notice)) return
     wait.current.notice = value
@@ -206,6 +208,7 @@ export default function App() {
         moves: base.moves,
         signal,
         isWaiting: () => wait.current.paused || (kind === 'file' && wait.current.notice?.type === 'ambiguous'),
+        getSpeed: () => wait.current.speed,
         onReply,
         onProgress: value => {
           if (!progress.current) return
@@ -320,7 +323,15 @@ export default function App() {
                   </div>
                 )}
                 <div className="row">
-                  <button id="pause" disabled={over} onClick={() => changePaused(!paused)}><Icon name={paused ? 'play' : 'pause'} />{paused ? 'Resume' : 'Pause'}</button>
+                  <button id="pause" disabled={over} onClick={() => changePaused(!paused)}><Icon name={paused ? 'play' : 'pause'} /><span>{paused ? 'Resume' : 'Pause'}</span></button>
+                  {source === 'file' && (
+                    <>
+                      <button id="speed" disabled={over} aria-label={`Speed ${speed === Infinity ? 'maximum' : speed + '×'}`} title="Change the speed"
+                        onClick={() => changeSpeed({ 1: 2, 2: 4 }[speed] ?? 1)}>{speed === Infinity ? 'Max' : speed + '×'}</button>
+                      <button id="fastest" disabled={over} aria-pressed={speed === Infinity} title="Analyze the whole video as fast as possible"
+                        onClick={() => changeSpeed(speed === Infinity ? 1 : Infinity)}><Icon name="fast" /><span>Fastest</span></button>
+                    </>
+                  )}
                   <button id="recalibrate" title="Recalibrate" onClick={recalibrate}><Icon name="corners" /><span>Recalibrate</span></button>
                 </div>
               </div>

@@ -140,7 +140,7 @@ dialog::backdrop { background: #0f1f1899; }
 /* ---- game. By default (phone and tablet, upright): small video on top, board, moves in one line. */
 [data-screen=game] #work { display: grid; gap: 10px; }
 [data-screen=game] #source { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: center; }
-[data-screen=game] #stage { --tall: 95px; width: min(44vw, var(--tall) * var(--ratio)); }
+[data-screen=game] #stage { --tall: 95px; width: min(44vw, 100vw - 240px, var(--tall) * var(--ratio)); }
 #controls { display: grid; gap: 8px; }
 #status { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 600; line-height: 1.2; min-height: 1.2em; }
 #status::before { content: ''; flex: none; width: 10px; height: 10px; border-radius: 50%; background: #2c8a63; }
@@ -196,7 +196,7 @@ dialog::backdrop { background: #0f1f1899; }
 /* On an upright phone the question sits under the thumb and does not push the board. */
 @media (max-width: 859px) and (min-height: 501px) {
   [data-screen=game] main { padding-block: 10px calc(8px + env(safe-area-inset-bottom)); }
-  [data-screen=game] #board { width: min(100%, max(240px, 100dvh - 336px)); }
+  [data-screen=game] #board { width: min(100%, max(240px, 100dvh - 340px)); }
   [data-screen=game] #work { gap: 8px; }
   main:has(#notice) { padding-bottom: 200px; } /* so that the squares behind it can be scrolled into view */
   #notice { position: fixed; z-index: 1; inset: auto 8px calc(8px + env(safe-area-inset-bottom)); box-shadow: 0 8px 32px #0f1f1859; }
@@ -206,9 +206,14 @@ dialog::backdrop { background: #0f1f1899; }
   [data-screen=game] #board { width: min(100%, 54dvh); }
 }
 
-@media (max-width: 859px) and (min-height: 501px), (max-width: 759px) {
-  #recalibrate { width: 44px; padding: 0; }
-  #recalibrate span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#speed { min-width: 58px; padding-inline: 8px; font-variant-numeric: tabular-nums; }
+[aria-pressed=true], [aria-pressed=true]:enabled:hover { background: var(--amber-soft); border-color: #dcb845; }
+/* A video has four buttons, so the narrow layouts show only the icons. */
+@media (max-width: 859px), (max-height: 500px) {
+  #controls .row { flex-wrap: nowrap; gap: 6px; }
+  #controls .row button { min-width: 44px; padding: 0; }
+  #controls .row button:not(#speed) { width: 44px; }
+  #controls .row span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 @media (max-width: 389px) { #status { font-size: .9rem; } }
 
@@ -238,6 +243,8 @@ dialog::backdrop { background: #0f1f1899; }
   [data-shape=wide] #record { grid-area: 2 / 1; }
   [data-shape=tall] #work { grid-template: minmax(0, 1fr) / auto minmax(0, 1fr) 300px; }
   [data-shape=tall] #controls { grid-template-columns: 1fr; }
+  [data-source=file] #recalibrate, [data-shape=tall] #pause { width: 44px; padding: 0; }
+  :is([data-source=file] #recalibrate, [data-shape=tall] #pause) span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   [data-shape=tall] #timeline { grid-area: auto; }
   [data-screen=game][data-shape=tall] #stage { --tall: calc(100dvh - var(--header) - 190px); width: min(34vw, var(--tall) * var(--ratio)); }
   [data-screen=game][data-source=none] main { max-width: 1160px; }
@@ -253,7 +260,7 @@ dialog::backdrop { background: #0f1f1899; }
 @media (max-height: 500px) and (orientation: landscape) {
   [data-screen=game] #work { grid-template: auto minmax(0, 1fr) auto / calc(100dvh - 64px) minmax(0, 1fr); gap: 8px 16px; }
   [data-screen=game] #work #source { display: grid; grid-area: 1 / 2; }
-  [data-screen=game] #work #stage { --tall: 92px; width: min(20vw, var(--tall) * var(--ratio)); margin: 0; }
+  [data-screen=game] #work #stage { --tall: 92px; width: min(20vw, 100vw - 100dvh - 190px, var(--tall) * var(--ratio)); margin: 0; }
   #work #game { display: contents; }
   [data-screen=game] #work #board { grid-area: 1 / 1 / 4; }
   .nav { grid-area: 3 / 2; margin: 0; }
