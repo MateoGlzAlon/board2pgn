@@ -10,7 +10,7 @@ from net import Net
 run, src, out = sys.argv[1:4]
 contrast, light = (float(v) for v in (sys.argv[4:6] + ['1', '1'])[:2])
 net = Net()
-net.load_state_dict(torch.load(f'/data/runs/{run}/last.pt')['net'])
+net.load_state_dict(torch.load(f'/data/runs/{run}/last.pt', map_location='cpu')['net'])
 net.eval()
 data = rows('/data/' + src)
 with open('/data/' + out, 'w') as f, torch.no_grad():

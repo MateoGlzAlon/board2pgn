@@ -11,7 +11,8 @@ from torch.nn import functional as F
 from board import SIZE, lean, rows, warp
 from net import Net
 
-DATA = '/data/'
+DATA = os.environ.get('DATA', '/data') + '/'
+GPU = 'cuda' if torch.cuda.is_available() else 'cpu'  # none in Docker on a Mac; Google Colab has one
 
 
 def load(path):
@@ -47,8 +48,8 @@ def turn(x, ln, sq, cov):
 def worse(x):
     """Another light, camera and compression, and corners that are a little off."""
     n = len(x)
-    r = lambda a, b, *s: torch.rand(n, *(s or (1, 1, 1))) * (b - a) + a
-    move = torch.zeros(n, 2, 3)
+    r = lambda a, b, *s: torch.rand(n, *(s or (1, 1, 1)), device=x.device) * (b - a) + a
+    move = torch.zeros(n, 2, 3, device=x.device)
     move[:, 0, 0], move[:, 1, 1] = r(0.97, 1.03, 1)[:, 0], r(0.97, 1.03, 1)[:, 0]
     move[:, 0, 1], move[:, 1, 0] = r(-0.02, 0.02, 1)[:, 0], r(-0.02, 0.02, 1)[:, 0]
     move[:, :, 2] = r(-0.025, 0.025, 2)
@@ -70,7 +71,7 @@ def score(net, parts):
         for name, (pics, ln, sq, cov) in parts.items():
             hit, seen, tp = np.zeros(3), np.zeros(3), np.zeros(3)
             for i in range(0, len(pics), 64):
-                y = net(torch.from_numpy(np.array(pics[i:i + 64])).permute(0, 3, 1, 2) / 255, torch.from_numpy(ln[i:i + 64])).numpy()
+                y = net(torch.from_numpy(np.array(pics[i:i + 64])).to(GPU).permute(0, 3, 1, 2) / 255, torch.from_numpy(ln[i:i + 64]).to(GPU)).cpu().numpy()
                 s, c = sq[i:i + 64], cov[i:i + 64]
                 for k in range(3):
                     m = (s == k) & (c != 1)
@@ -90,22 +91,22 @@ def main():
     vals = {p: load(p) for p in val.split(',')}
     where = np.array([(s, i) for s, one in enumerate(sets) for i in range(len(one[0]))])
     steps = len(where) // B
-    net = Net()
+    net = Net().to(GPU)
     opt = torch.optim.AdamW(net.parameters(), 2e-3, weight_decay=0.02)
     plan = torch.optim.lr_scheduler.OneCycleLR(opt, 2e-3, total_steps=steps * epochs + 1)
     os.makedirs(f'{DATA}runs/{run}', exist_ok=True)
     last, start = f'{DATA}runs/{run}/last.pt', 0
     if os.path.exists(last):
-        was = torch.load(last)
+        was = torch.load(last, map_location=GPU)
         net.load_state_dict(was['net']), opt.load_state_dict(was['opt']), plan.load_state_dict(was['plan'])
         start = was['epoch']
-    print(f'{len(where)} boards, {sum(p.numel() for p in net.parameters())} weights, from epoch {start}')
+    print(f'{len(where)} boards, {sum(p.numel() for p in net.parameters())} weights, on {GPU}, from epoch {start}')
     for epoch in range(start, epochs):
         t, total = time.time(), 0
         order = where[np.random.default_rng(epoch).permutation(len(where))]
         for i in range(steps):
             pick = order[i * B:i * B + B]
-            x, ln, sq, cov = (torch.from_numpy(np.stack([sets[s][k][j] for s, j in pick])) for k in range(4))
+            x, ln, sq, cov = (torch.from_numpy(np.stack([sets[s][k][j] for s, j in pick])).to(GPU) for k in range(4))
             x, ln, sq, cov = turn(x.permute(0, 3, 1, 2).float() / 255, ln, sq, cov)
             y = net(worse(x), ln)
             # Hidden squares count too: there the answer has to be "I cannot tell"
