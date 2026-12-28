@@ -1101,8 +1101,9 @@ function reader({ width, height, corners, debug, fast = false }) {
   }
 
   // --- Moves that were missed: go to the position on the board and leave a gap ---
-  const JUMP = 0.1 // smallest lead, in squares, over any other position that could be there
-  const EXPLAINED = 0.45 // smallest part of what does not fit now that the new position explains
+  const JUMP = 0.2 // smallest lead, in squares, over any other position that could be there
+  const CLASH = 0.25 // a square that looks this much more like something else contradicts a position
+  const UNCLEAR = 10 // squares; with more of them hidden or doubtful too much would be a guess
   const REACH = 6 // half moves; from farther away too many positions look the same
   let lookedFor = '', refused = null
   const places = fen => fen.split(' ')[0]
@@ -1122,18 +1123,29 @@ function reader({ width, height, corners, debug, fast = false }) {
       if (x && x.to !== EMPTY && changes.get(nearer(s))?.to === x.to) return null
       return x ? ['', '', 'w', 'b'][x.to] : pc?.color ?? ''
     })
-    const { boards, plies } = identify(chess.fen(), colours, REACH + 2)
+    if (colours.filter(c => c === null).length > UNCLEAR) return null
+    const { boards, plies, done } = identify(chess.fen(), colours, REACH + 2)
     if (!boards.length || boards.length > 60) return null
     // More moves, and changes where nothing can be seen, are less likely
     const [best, rival] = boards.map((fen, i) => {
       const after = boardOf(new Chess(fen)), unseen = after.filter((pc, s) => colours[s] === null && pc?.color !== before[s]?.color).length
-      const plain = cost(after)
-      return { fen, plies: plies[i], plain, cost: plain + 0.1 * (plies[i] - plies[0] + unseen) }
+      return { fen, after, plies: plies[i], cost: cost(after) + 0.1 * (plies[i] - plies[0] + unseen) }
     }).sort((a, b) => a.cost - b.cost)
+    // Alone only counts if the search got to look further than that
+    if (!rival && done <= best.plies) return null
     // Pieces that go back and forth are only a way to make an impossible board legal
-    if (best.plain > cost(before) * (1 - EXPLAINED)) return null
     if (best.plies > REACH || best.plies >= changed || places(best.fen) === refused || rival?.cost - best.cost < JUMP) return null
-    return best.fen
+    return contradicted(before, best.after) ? null : best.fen
+  }
+  // True if some square in view looks clearly like something else than what this position has there
+  function contradicted(before, after) {
+    render(after, kind1, owner1)
+    return after.some((pc, s) => {
+      const c = squareCosts(s, pc?.type ?? 'p'), has = kindOf(pc), kept = has === kindOf(before[s])
+      const own = has === EMPTY ? Math.min(c.by[EMPTY], c.shade) : c.by[has] // a shadow leaves it empty
+      const others = [EMPTY, WHITE, BLACK].filter(k => k !== has).map(k => c.by[k])
+      return c.seen >= 0.4 && (kept ? Math.min(c.same, own) : own) - Math.min(...others, kept ? 1 : c.same) > CLASH
+    })
   }
   function arrive(fen, t) {
     if (model) remember()
