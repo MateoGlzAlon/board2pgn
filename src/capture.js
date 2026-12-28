@@ -1,7 +1,8 @@
 // Camera, video and analysis loop. No React here: the interface only receives events.
 import { MAX_SPEED } from './speed.js'
 
-const STEP = 1 / 8 // seconds between analyzed frames
+export const RATE = 8 // analyzed frames per second
+const STEP = 1 / RATE
 const FRAME_WIDTH = 640 // the size tools/evaluate.js measures; smaller videos are not enlarged
 const SAFE_SPEED = 2 // Safari shows almost no pictures above it: one a second
 const MAX_FROZEN = 4 // seconds of a file without a new picture before calling it damaged
@@ -108,12 +109,14 @@ export function refine(video, corners, signal) {
   })
 }
 
-// Returns { play, undo, look, done }. `done` settles when the video ends or `signal` aborts.
+// Returns { play, undo, look, hold, release, done }. `done` settles when the video ends or `signal` aborts.
 // A file is analyzed from second `from`, where the board must already show `moves`.
 // look(seconds) stops the analysis and shows that picture of a file; look(null) goes on where it was.
+// hold() stops it and leaves the video free for another analysis; release() goes on where it was.
+// getRate(): pictures per second of a file. attempt: 0, or the number of the try when it looks at a part again.
 // onLimit(speed) tells that this browser cannot play the video faster than that.
 // onReply receives { events, moves? } for each analyzed frame and each fix, in order.
-export function analyze({ video, corners, moves, from = 0, signal, isWaiting, getSpeed, onLimit, onReply, onProgress }) {
+export function analyze({ video, corners, moves, from = 0, attempt = 0, signal, isWaiting, getSpeed, getRate, onLimit, onReply, onProgress }) {
   const { width, height, toFrame, grab } = frameReader(video)
   const worker = new Worker(new URL('./detector-worker.js', import.meta.url), { type: 'module' })
   signal.addEventListener('abort', () => worker.terminate())
@@ -123,6 +126,7 @@ export function analyze({ video, corners, moves, from = 0, signal, isWaiting, ge
       width,
       height,
       corners: corners.map(toFrame),
+      attempt,
     },
     moves,
   })
@@ -131,9 +135,11 @@ export function analyze({ video, corners, moves, from = 0, signal, isWaiting, ge
   const queue = []
   let busy = false
   let looking = null
+  let shown = null
+  let held = false
   let over = false
   const pump = () => {
-    if (busy || !queue.length || looking !== null || isWaiting()) return
+    if (busy || !queue.length || looking !== null || held || isWaiting()) return
     busy = true
     const frame = queue.shift()
     worker.postMessage(frame, [frame.rgba])
@@ -149,6 +155,7 @@ export function analyze({ video, corners, moves, from = 0, signal, isWaiting, ge
     if (signal.aborted) return
     if (data.type === 'push') busy = false
     onReply(data)
+    if (signal.aborted || held) return
     if (data.type === 'push' && !video.srcObject) onProgress(data.t / 1000 / video.duration)
     pump()
   }
@@ -183,7 +190,6 @@ export function analyze({ video, corners, moves, from = 0, signal, isWaiting, ge
       })
     }
     let last = from
-    let shown = null
     let frozen = 0
     let speed = 1
     let top = MAX_SPEED
@@ -193,12 +199,17 @@ export function analyze({ video, corners, moves, from = 0, signal, isWaiting, ge
       video.pause()
       speed = 1
       await seek(video, t)
-      if (signal.aborted) return
+      if (signal.aborted || held) return
       capture(t)
       last = t
     }
     await jump(from)
-    while (!signal.aborted && (last < end || busy || queue.length || looking !== null)) {
+    while (!signal.aborted && (last < end || busy || queue.length || looking !== null || held)) {
+      if (held) {
+        await sleep(50)
+        continue
+      }
+      const step = 1 / getRate()
       if (looking !== shown) {
         video.pause()
         speed = 1
@@ -223,21 +234,22 @@ export function analyze({ video, corners, moves, from = 0, signal, isWaiting, ge
       if (!video.ended) video.play().catch(() => {}) // if it cannot play, it advances by seeking
       const t = video.ended ? end : await nextFrame(video)
       if (signal.aborted) return
+      if (held) continue
       // Safari reports no error on a damaged video: time goes on without new pictures.
       // shortcut: a sound video with a picture frozen for longer also stops here, change it if one shows up
-      frozen = t === null && !video.paused && !document.hidden ? frozen + STEP : 0
+      frozen = t === null && !video.paused && !document.hidden ? frozen + step : 0
       if (frozen > MAX_FROZEN) {
         await drained()
         throw Object.assign(new Error('damaged video'), { damagedAt: Math.max(0, last - frozen) })
       }
       if (t === null) {
         if (speed > SAFE_SPEED && !video.ended && !document.hidden) limit()
-        if (!video.ended && !document.hidden) await jump(Math.min(last + STEP, end))
-      } else if (t === end || t - last > STEP * (getSpeed() > 1 ? 1.8 : 1.5)) {
+        if (!video.ended && !document.hidden) await jump(Math.min(last + step, end))
+      } else if (t === end || t - last > STEP * (step < STEP ? 1.05 : getSpeed() > 1 ? 1.8 : 1.5)) { // more pictures than usual are a bonus: many videos do not have them
         if (speed > SAFE_SPEED && t - last > 1) limit()
         else if (speed > 1) top = Math.max(SAFE_SPEED, Math.min(top, getSpeed()) * 0.95)
-        while (!signal.aborted && looking === null && !isWaiting() && queue.length < MAX_QUEUE && last < t) await jump(Math.min(last + STEP, t))
-      } else if (Math.floor(t / STEP + 0.01) > Math.floor(last / STEP + 0.01)) {
+        while (!signal.aborted && looking === null && !held && !isWaiting() && queue.length < MAX_QUEUE && last < t) await jump(Math.min(last + step, t))
+      } else if (Math.floor(t / step + 0.01) > Math.floor(last / step + 0.01)) {
         capture(t)
         last = t
         speed += 0.5
@@ -261,6 +273,13 @@ export function analyze({ video, corners, moves, from = 0, signal, isWaiting, ge
     look(time) {
       looking = time
       if (over) video.currentTime = time ?? video.duration
+    },
+    hold() { held = true },
+    release() {
+      if (!held) return
+      held = false
+      shown = NaN // so that it finds its place in the video again
+      pump()
     },
     done: Promise.race([video.srcObject ? camera() : file().catch(damaged), failed]).finally(() => { over = true; awake() }),
   }

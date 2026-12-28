@@ -4,7 +4,7 @@ The browser app and the Node tests import the same `src/detector.js`: plain JS, 
 
 ```js
 import { createDetector } from './detector.js'
-const d = createDetector({ width, height, corners }) // corners: [[x,y] a8, h8, h1, a1], outer corners of the 64 squares, in frame px
+const d = createDetector({ width, height, corners }) // corners: [[x,y] a8, h8, h1, a1], outer corners of the 64 squares, in frame px. Also `attempt`, see below
 const events = d.push(rgba, tMs)   // rgba: Uint8ClampedArray width*height*4, 8 times per second, frames 640 px wide
 d.undo(); d.play(san)              // manual fixes; play also answers a doubt
 d.jump(fen)                        // go on from this position and leave a gap
@@ -25,6 +25,9 @@ Games start from the initial position with a fixed camera. Promotion defaults to
 - `play(san)` later accepts the move and takes the next stable board as the reference.
 - `jump(fen)` works like `play`, also before the first `push`. `undo()` takes back a whole gap, and the detector does not jump to that position again.
 - `undo()`: the undone move is not emitted again while the board stays the same. It is re-armed when the board changes. A different move can still be emitted or chosen with `play`.
+
+## Looking again
+In a video, after `illegal` or `{type:'mismatch', ply, t}` (only the first `ply` moves are trusted) the app reads the part before second t again with a new detector. It gets the moves so far, `attempt: 1, 2...` (0 is a normal analysis) and more pictures per second. `src/retry.js` says how many tries, from where, and which one stays. The first detector waits meanwhile and goes on if no try does better.
 
 ## Files per video
 - Video: `samples/<name>.<ext>`, ignored by git

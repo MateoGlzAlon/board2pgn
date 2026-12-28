@@ -19,11 +19,26 @@ const GAP_SCRIPT = [
   [6, { type: 'move', san: 'd3' }],
 ]
 
-export function createDetector({ width, height, corners }) {
+// Used when the first picture is green or red: the board stops matching at second 4. In green, the second try finds that the last move was another one.
+const STUCK = [
+  [1, { type: 'move', san: 'e4' }],
+  [2, { type: 'move', san: 'e5' }],
+  [3, { type: 'move', san: 'Nf3' }],
+  [4, { type: 'illegal', squares: ['c3', 'f6'] }],
+  [5, { type: 'move', san: 'Nc6' }],
+]
+const DOUBTED = STUCK.map(([t, e]) => [t, e.type === 'illegal' ? { type: 'mismatch', ply: 2 } : e]) // in red
+const FOUND = [
+  [3, { type: 'move', san: 'Nc3' }],
+  [4, { type: 'move', san: 'Nf6' }],
+  [6.8, { type: 'move', san: 'd3' }],
+]
+
+export function createDetector({ width, height, corners, attempt = 0 }) {
   const entries = [] // moves and gaps, as in history()
   let chess = chessAt(entries)
   let script = [...SCRIPT]
-  const log = globalThis.fakeLog = { width, height, corners, frames: [] }
+  const log = globalThis.fakeLog = { width, height, corners, frames: [], attempt }
   let state = null
   let pending = false
   const move = (san, t) => {
@@ -42,7 +57,11 @@ export function createDetector({ width, height, corners }) {
     push(rgba, t) {
       if (!log.frames.length) {
         const middle = (width * (height >> 1) + (width >> 1)) * 4
-        if (entries.length) script = [[1, { type: 'move', san: chess.moves()[0] }]]
+        const colour = rgba[middle + 1] > rgba[middle] + 100 ? 'green' : rgba[middle] > rgba[middle + 1] + 100 && rgba[middle] > rgba[middle + 2] + 100 ? 'red' : null
+        if (attempt && colour) script = colour === 'green' && attempt === 2 ? [...FOUND] : (colour === 'green' ? STUCK : DOUBTED).filter(([, e]) => e.type !== 'move')
+        else if (attempt) script = [[0, { type: 'illegal', squares: ['f1', 'b5'] }]] // no try helps, told at once
+        else if (colour && !entries.length) script = [...(colour === 'green' ? STUCK : DOUBTED)]
+        else if (entries.length) script = [[1, { type: 'move', san: chess.moves()[0] }]]
         else if (rgba[middle + 2] > rgba[middle] + 100) script = [...GAP_SCRIPT]
       }
       if (rgba.length !== width * height * 4) throw new Error('wrong frame size')
@@ -53,7 +72,7 @@ export function createDetector({ width, height, corners }) {
       if (next !== state) events.push({ type: 'state', state: state = next, t })
       while (!pending && script[0]?.[0] * 1000 <= t) {
         const [, e] = script.shift()
-        if (e.type === 'move') events.push(move(e.san, t))
+        if (e.type === 'move') { if (chess.moves().includes(e.san)) events.push(move(e.san, t)) } // not after another move made by hand
         else if (e.type === 'gap') events.push(jump(e.fen, t))
         else { pending = e.type === 'ambiguous'; events.push({ ...e, t }) }
       }

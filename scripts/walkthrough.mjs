@@ -25,6 +25,13 @@ execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=black:s
 const gap = join(out, 'gap.webm')
 execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=blue:s=640x480:r=30:d=8', '-c:v', 'libvpx', '-b:v', '1M', gap])
 
+// The fake detector gets lost at second 4: green, looking again helps; red, it does not.
+const [found, stuck] = ['lime', 'red'].map(color => {
+  const video = join(out, `${color}.webm`)
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', `color=${color}:s=640x480:r=30:d=8`, '-c:v', 'libvpx', '-b:v', '1M', video])
+  return video
+})
+
 // Eight pictures a second: at 0.1x each one takes more than a second.
 const sparse = join(out, 'sparse.webm')
 execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=black:s=640x480:r=8:d=1.5', '-c:v', 'libvpx', '-b:v', '1M', sparse])
@@ -178,7 +185,7 @@ async function wholeGame(name, size) {
     if (t < 7900) assert.ok(Math.abs(gray - t / 1000 * 20 * 255 / 219) < 4, `wrong frame at ${t}: ${gray}`)
   })
   assert.ok(Math.abs(frames.at(-1)[0] - 8000) < 60)
-  assert.equal(page.workersStarted, 1, 'StrictMode must not create two detectors')
+  assert.equal(page.workersStarted, 1 + 3, 'one detector, and three tries at second 5: StrictMode must not create two')
 
   await page.click('#undo')
   await waitMoves(page, ['e4', 'e5', 'Nf3', 'Nc6'])
@@ -219,7 +226,7 @@ async function wholeGame(name, size) {
   await page.click('#confirm-ok')
   await page.locator('#moves button').nth(5).waitFor()
   assert.equal((await sans(page)).length, 6)
-  assert.equal(page.workersStarted, 2)
+  assert.equal(page.workersStarted, 5)
   await shot(page, `${name}-6-camera`)
   const track = await page.evaluateHandle(() => document.querySelector('#video').srcObject.getTracks()[0])
   await page.click('#go-home')
@@ -483,6 +490,82 @@ async function frozenVideo() {
   await page.context().close()
 }
 
+// Notes every list of moves, status and question that is shown.
+const watchGame = page => page.evaluate(() => {
+  const seen = globalThis.seen = { lists: [], statuses: [], notices: 0 }
+  const note = (list, value) => { if (list.at(-1) !== value) list.push(value) }
+  new MutationObserver(() => {
+    note(seen.lists, [...document.querySelectorAll('#moves button')].map(b => b.dataset.san).join(' '))
+    note(seen.statuses, document.querySelector('#status')?.textContent)
+    if (document.querySelector('#notice')) seen.notices++
+  }).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true })
+})
+
+// The board does not match: the app looks again by itself, and the second try finds that the last move was another one.
+async function looksAgain() {
+  const page = await open({ width: 390, height: 844 }, '?corners=' + CORNERS.flat())
+  await watchGame(page)
+  await page.setInputFiles('#video-file', found)
+  await page.locator('#status[data-state=retry]', { hasText: 'Taking another look from 0:03, slower' }).waitFor()
+  assert.equal(await page.inputValue('#speed'), '0.5×')
+  await shot(page, 'phone-13-retry')
+  await page.locator('#status', { hasText: 'from 0:02' }).waitFor()
+  await page.click('#pause')
+  await page.locator('#status', { hasText: 'Paused' }).waitFor()
+  await page.click('#pause')
+  await page.click('#moves [data-san=e4]') // looking back waits too
+  await page.locator('#position', { hasText: 'Move 1, White' }).waitFor()
+  await page.waitForTimeout(700)
+  assert.deepEqual(await sans(page), ['e4', 'e5', 'Nf3'])
+  await page.click('#last')
+  await waitMoves(page, ['e4', 'e5', 'Nc3', 'Nf6'])
+  assert.equal(await page.inputValue('#speed'), '1×', 'the chosen speed comes back')
+  const frames = await page.workers().at(-1).evaluate(() => globalThis.fakeLog)
+  assert.equal(frames.attempt, 2)
+  const before = frames.frames.filter(([t]) => t > 2500 && t < 5500).length
+  assert.ok(before >= 40, `more pictures while it looks again: ${before} in 3 seconds`)
+  await page.locator('#status[data-state=finished]').waitFor()
+  assert.deepEqual(await sans(page), ['e4', 'e5', 'Nc3', 'Nf6', 'd3'])
+  const { lists, notices } = await page.evaluate(() => globalThis.seen)
+  assert.equal(notices, 0, 'nobody is asked')
+  assert.deepEqual(lists.filter(Boolean), ['e4', 'e4 e5', 'e4 e5 Nf3', 'e4 e5 Nc3 Nf6', 'e4 e5 Nc3 Nf6 d3'], 'the list does not flicker')
+  await page.context().close()
+}
+
+// No try helps: the notice comes out as always and the first analysis goes on, once.
+async function looksAgainInVain() {
+  const page = await open({ width: 1280, height: 800 }, '?corners=' + CORNERS.flat())
+  await watchGame(page)
+  await page.setInputFiles('#video-file', stuck)
+  await page.locator('#notice[data-type=illegal]').waitFor({ timeout: 60000 })
+  assert.deepEqual(await sans(page), ['e4', 'e5', 'Nf3'])
+  await waitMoves(page, ['e4', 'e5', 'Nf3', 'Nc6'])
+  await page.locator('#status[data-state=finished]').waitFor()
+  assert.equal(page.workersStarted, 4)
+  assert.equal(page.workers().length, 1)
+  const { attempt, frames } = await page.workers()[0].evaluate(() => globalThis.fakeLog)
+  assert.equal(attempt, 0)
+  assert.ok(frames.every(([t], i) => !i || (t > frames[i - 1][0] && t - frames[i - 1][0] < 230)), 'the first analysis misses no picture')
+  const { lists, statuses } = await page.evaluate(() => globalThis.seen)
+  assert.deepEqual(lists.filter(Boolean), ['e4', 'e4 e5', 'e4 e5 Nf3', 'e4 e5 Nf3 Nc6'])
+  assert.deepEqual(statuses.filter(s => /another look/.test(s)).map(s => s.match(/\d:\d\d/)[0]), ['0:02', '0:01', '0:00'], 'only the first two moves are trusted')
+  await page.context().close()
+}
+
+// A move made by hand ends the search and stays.
+async function typesWhileLooking() {
+  const page = await open({ width: 1280, height: 800 }, '?corners=' + CORNERS.flat())
+  await page.setInputFiles('#video-file', stuck)
+  await page.locator('#status[data-state=retry]').waitFor()
+  await addMove(page, 'd6')
+  await waitMoves(page, ['e4', 'e5', 'Nf3', 'd6'])
+  await page.waitForTimeout(1000)
+  assert.equal(await page.locator('#status[data-state=retry]').count(), 0)
+  assert.equal(page.workers().length, 1)
+  assert.equal((await sans(page))[3], 'd6')
+  await page.context().close()
+}
+
 async function setSpeed(page, value) {
   await page.fill('#speed', value)
   await page.press('#speed', 'Enter')
@@ -531,7 +614,7 @@ async function slowBrowser() {
   assert.ok(await page.locator('#faster').isDisabled())
   await page.click('#notice [data-san=Nc6]')
   await page.locator('#status[data-state=finished]').waitFor()
-  assert.ok(await page.evaluate(() => globalThis.back) <= 4, 'the video keeps jumping back')
+  assert.ok(await page.evaluate(() => globalThis.back) <= 4 + 4, 'the video keeps jumping back') // four more to look again at second 5
   assert.equal(await page.inputValue('#speed'), '2×')
   await page.context().close()
 }
@@ -646,7 +729,7 @@ async function changeLast() {
   await waitMoves(page, ['e4', 'e5', 'Nc3'])
   await page.locator('#status[data-state=finished]').waitFor()
   assert.deepEqual(await sans(page), ['e4', 'e5', 'Nc3'])
-  assert.equal(page.workersStarted, 1, 'no new detector')
+  assert.equal(page.workersStarted, 1 + 3, 'no new detector, only the tries at second 5')
   const { frames } = await page.workers()[0].evaluate(() => globalThis.fakeLog)
   assert.ok(frames.every(([t], i) => !i || t > frames[i - 1][0]), 'no picture is analyzed twice')
   await page.context().close()
@@ -887,6 +970,9 @@ try {
     frozenVideo(),
     fastVideo(),
     slowVideo(),
+    looksAgain(),
+    looksAgainInVain(),
+    typesWhileLooking(),
     slowBrowser(),
   ])
   const sizes = [[844, 390], [667, 375], [390, 844], [390, 664], [360, 640], [820, 1180], [1024, 768], [1280, 800], [1366, 768], [1600, 792], [1920, 1080]]

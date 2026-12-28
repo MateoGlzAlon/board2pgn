@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { analyze, closeSource, openCamera, openFile, refine } from './capture.js'
+import { analyze, closeSource, openCamera, openFile, RATE, refine } from './capture.js'
 import Board from './Board.jsx'
 import Dialog from './Dialog.jsx'
 import Game from './Game.jsx'
@@ -9,11 +9,16 @@ import Icon from './Icon.jsx'
 import { chessAt, loadGame, newGame, saveGame, turnText } from './game.js'
 import { cornersFromUrl, orderCorners, turnCorners, validCorners } from './corners.js'
 import Overlay from './Overlay.jsx'
+import { isBetter, mayRetry, nextTry, verdict } from './retry.js'
 import Speed from './Speed.jsx'
 import { MAX_SPEED } from './speed.js'
 import { useKeepFocus } from './useKeepFocus.js'
 
 const same = (a, b) => JSON.stringify([a?.type, a?.options, a?.squares]) === JSON.stringify([b?.type, b?.options, b?.squares])
+
+// The board does not match: no legal move explains it, or only the first `ply` moves can be trusted.
+const isLost = e => ['illegal', 'mismatch'].includes(e?.type)
+const noticeOf = e => e?.type === 'mismatch' ? { type: 'illegal', squares: [], t: e.t } : e
 
 const HIDDEN = 10000 // ms of video without a calm board or a new move before saying so; hands take up to 7.5 s in the samples
 
@@ -37,6 +42,7 @@ export default function App() {
   const [notice, setNotice] = useState(null) // unresolved ambiguous or illegal event
   const [paused, setPaused] = useState(false)
   const [speed, setSpeed] = useState(1) // of a video, from MIN_SPEED to MAX_SPEED; slower if this device cannot keep up
+  const [trying, setTrying] = useState(null) // { from, speed } while a part of the video is looked at again
   const [limit, setLimit] = useState(MAX_SPEED) // the fastest this browser can play the open video
   const [error, setError] = useState('')
   const [cameras, setCameras] = useState({ cameras: [], cameraId: '' })
@@ -50,11 +56,18 @@ export default function App() {
   const hidden = useRef(null) // { moving, ms, t, told }: for how long the board has not been seen
   const task = useRef(null) // AbortController of the opening or analysis in progress
   const fitting = useRef(null) // AbortController of the corner fit in progress
-  const wait = useRef({ paused: false, notice: null, adding: false, speed: 1 }) // read by the loop without going through render
+  const wait = useRef({ paused: false, notice: null, adding: false, speed: 1, slow: null, at: null }) // read by the loop without going through render
+  const list = useRef(game.moves) // the same as game.moves, also between two renders
+  list.current = game.moves
+  const setup = useRef(null) // corners of the analysis in progress
+  const fix = useRef(null) // last correction by hand, see retry.js
+  const retry = useRef(null) // { goal, base, sure, fix, done, first, best, trial }: the problem being looked at again
+  const lastRetry = useRef(null) // { goal, failed }
+  const due = useRef(null) // an illegal or mismatch event waiting for the person to finish what they are doing
 
   useEffect(() => {
     const el = video.current
-    return () => { task.current?.abort(); fitting.current?.abort(); closeSource(el) }
+    return () => { stopTask(); fitting.current?.abort(); closeSource(el) }
   }, [])
 
   useEffect(() => {
@@ -67,24 +80,42 @@ export default function App() {
   useEffect(() => { scrollTo(0, 0) }, [screen])
   useKeepFocus(main)
 
-  const newTask = () => {
+  const stopTask = () => {
     task.current?.abort()
+    for (const one of [retry.current?.first, retry.current?.best, retry.current?.trial]) one?.stop.abort()
+    retry.current = null
+    due.current = null
+    changeSlow(null)
+  }
+  const newTask = () => {
+    stopTask()
     task.current = new AbortController()
     return task.current.signal
   }
   const changePaused = value => { wait.current.paused = value; setPaused(value) }
-  const changeSpeed = value => { wait.current.speed = value; setSpeed(value) }
+  const changeSpeed = value => {
+    wait.current.speed = value
+    setSpeed(value)
+    if (wait.current.slow) changeSlow({ ...wait.current.slow, speed: value }) // the person decides, also while looking again
+  }
+  const changeSlow = value => { wait.current.slow = value; setTrying(value) }
+  const changeAt = value => { wait.current.at = value; setAt(value) }
   const changeNotice = value => {
+    if (!value) due.current = null
     if (same(value, wait.current.notice)) return
     wait.current.notice = value
     setNotice(value)
   }
   // The detector does not know when the moves it was given were played, so those keep their time.
-  const setMoves = moves => setGame(g => {
+  const keepTimes = (old, moves) => {
     let n = 0
-    while (n < moves.length && g.moves[n]?.san === moves[n].san && g.moves[n]?.fen === moves[n].fen) n++
-    return { ...g, moves: [...g.moves.slice(0, n), ...moves.slice(n)], fresh: false }
-  })
+    while (n < moves.length && old[n]?.san === moves[n].san && old[n]?.fen === moves[n].fen) n++
+    return [...old.slice(0, n), ...moves.slice(n)]
+  }
+  const setMoves = value => {
+    const moves = list.current = keepTimes(list.current, value)
+    setGame(g => ({ ...g, moves, fresh: false }))
+  }
   const showTime = value => {
     if (!progress.current) return
     const { duration } = video.current
@@ -94,13 +125,13 @@ export default function App() {
   }
 
   function goHome(message = '') {
-    task.current?.abort()
+    stopTask()
     fitting.current?.abort()
     closeSource(video.current)
     detector.current = null
     changeNotice(null)
     setView(null)
-    setAt(null)
+    changeAt(null)
     setSource(null)
     setOpening(null)
     setGame(g => g.fresh ? loadGame() : g)
@@ -213,54 +244,155 @@ export default function App() {
       : kind === 'camera' ? game : { ...newGame(), white, black, result, fresh: true } // a video starts again
     setResume(true)
     changePaused(false)
+    fix.current = null
     run(kind, { ...base, corners: points, size: [videoWidth, videoHeight] })
   }
 
   // Analyzes from second `from`, when the real board already shows the moves of `base`.
   function run(kind, base, from = 0) {
-    const signal = newTask()
+    stopTask()
+    lastRetry.current = null
+    setup.current = base.corners
+    list.current = base.moves
     setGame(base)
     setView(null)
-    setAt(null)
+    changeAt(null)
     setError('')
     changeNotice(null)
     setStatus({ state: 'stable', text: '' })
     hidden.current = { moving: false, ms: 0, t: from * 1000, told: false }
     setScreen('game')
+    const { run, stop } = launch(kind, base.moves, from)
+    detector.current = run
+    task.current = stop
+  }
+
+  // One analysis: the normal one or, with an `attempt`, a try to read a part again.
+  function launch(kind, moves, from, attempt = 0, rate = RATE) {
+    const stop = new AbortController(), { signal } = stop
+    const me = { stop, moves, from }
+    const isTrial = () => retry.current?.trial === me
     const fail = e => {
       if (signal.aborted) return
+      if (isTrial()) { // the analysis that waits goes on, and tells if the video is damaged
+        console.error(e)
+        return giveUp()
+      }
       console.error(e)
       setStatus({ state: 'error', text: 'Analysis stopped' })
       setError(e.damagedAt == null ? 'An error stopped the analysis. Your moves are saved; press Recalibrate to start again.'
         : `The video is damaged at ${clock(e.damagedAt)}, so the analysis stopped there. The moves up to that point are saved.`)
     }
     try {
-      const run = analyze({
+      me.run = analyze({
         video: video.current,
-        corners: base.corners,
-        moves: base.moves,
+        corners: setup.current,
+        moves,
         from,
+        attempt,
         signal,
         isWaiting: () => wait.current.paused || wait.current.adding || (kind === 'file' && wait.current.notice?.type === 'ambiguous'),
-        getSpeed: () => wait.current.speed,
+        getSpeed: () => Math.min(wait.current.speed, wait.current.slow?.speed ?? Infinity),
+        getRate: () => isTrial() ? rate : RATE,
         onLimit: value => { setLimit(value); changeSpeed(value) },
-        onReply,
+        onReply: reply => isTrial() ? onTrial(reply) : onReply(reply),
         onProgress: value => {
           analyzed.current = value
           showTime(value)
         },
       })
-      detector.current = run
-      run.done.then(() => { if (!signal.aborted) setStatus({ state: 'finished', text: 'Video finished' }) }, fail)
+      me.run.done.then(() => {
+        if (signal.aborted) return
+        if (isTrial()) onTrial({ t: Infinity, events: [], ended: true })
+        if (!signal.aborted) setStatus({ state: 'finished', text: 'Video finished' })
+      }, fail)
     } catch (e) { fail(e) }
+    return me
   }
 
   function onReply({ type, t, events, moves }) {
     if (type === 'fix') changeNotice(null)
     else watchHidden(t, events)
-    for (const e of events) if (e.type !== 'state') changeNotice(['move', 'gap'].includes(e.type) ? null : e)
     if (moves) setMoves(moves)
+    for (const e of events) if (e.type !== 'state') changeNotice(['move', 'gap'].includes(e.type) ? null : noticeOf(e))
+    const last = events.findLast(e => e.type !== 'state')
+    if (isLost(last)) {
+      due.current = last
+      lookAgain()
+    }
   }
+
+  // ---- looking again at a part of a video that does not match
+
+  // The analysis that found the problem waits with all it has learnt, and goes on if no try does better.
+  function lookAgain() {
+    if (!due.current || retry.current || video.current.srcObject || wait.current.at !== null || wait.current.adding) return
+    const event = due.current, goal = event.t / 1000, base = list.current, sure = event.ply ?? base.length
+    due.current = null
+    if (!mayRetry(goal, base, lastRetry.current)) return
+    const first = { run: detector.current, stop: task.current, moves: base, sure, t: goal, event }
+    retry.current = { goal, base, sure, fix: fix.current, done: 0, first, best: first, trial: null }
+    first.run.hold()
+    if (nextTrial()) changeNotice(null)
+    else endRetry(first, true, event)
+  }
+
+  function nextTrial() {
+    const r = retry.current, plan = nextTry(r, r.done)
+    if (!plan) return false
+    r.done = plan.attempt
+    changeSlow({ from: plan.from, speed: Math.min(plan.speed, wait.current.speed) })
+    r.trial = launch('file', plan.moves, plan.from, plan.attempt, plan.rate)
+    follow(r.trial.run)
+    return true
+  }
+
+  // The list on the screen does not change until a try wins.
+  function onTrial({ t, events, moves, ended }) {
+    const r = retry.current, me = r.trial
+    if (moves) me.moves = keepTimes(me.moves, moves)
+    const result = verdict(r, me.moves, { t: t / 1000, events, ended })
+    if (result === 'on') return
+    if (result === 'won') return endRetry(me, false, events.find(e => e.type === 'ambiguous'))
+    me.t = t / 1000
+    me.event = events.find(isLost)
+    me.sure = me.event?.ply ?? me.moves.length
+    me.run.hold()
+    r.trial = null
+    if (me.event && isBetter(r, r.best, me)) {
+      if (r.best !== r.first) r.best.stop.abort()
+      r.best = me
+    } else me.stop.abort()
+    if (!nextTrial()) endRetry(r.best, true, r.best.event)
+  }
+
+  function endRetry(winner, failed, notice = null) {
+    const r = retry.current
+    retry.current = null
+    for (const one of [r.first, r.best, r.trial]) if (one && one !== winner) one.stop.abort()
+    lastRetry.current = { goal: r.goal, failed }
+    task.current = winner.stop
+    changeSlow(null)
+    if (winner !== r.first) setMoves(winner.moves)
+    if (failed) {
+      analyzed.current = winner.t / video.current.duration
+      if (wait.current.at === null) showTime(analyzed.current)
+    }
+    hidden.current = { moving: false, ms: 0, t: r.goal * 1000, told: false }
+    setStatus({ state: 'stable', text: '' })
+    follow(winner.run)
+    winner.run.release()
+    changeNotice(noticeOf(notice))
+  }
+
+  const giveUp = () => retry.current && endRetry(retry.current.first, true)
+
+  function follow(run) {
+    detector.current = run
+    if (wait.current.at !== null) run?.look(wait.current.at)
+  }
+
+  useEffect(() => lookAgain(), [at, adding])
 
   // Hands come and go all the time, and moves are found under them: only a long time without seeing the board matters.
   function watchHidden(t, events) {
@@ -274,11 +406,11 @@ export default function App() {
   }
 
   function calibrate() {
-    task.current?.abort()
+    stopTask()
     detector.current = null
     changeNotice(null)
     setView(null)
-    setAt(null)
+    changeAt(null)
     setScreen('calibrate')
   }
 
@@ -305,7 +437,7 @@ export default function App() {
     if (source !== 'file') return setView(last ? null : ply)
     const to = seconds ?? (last ? null : (game.moves[ply - 1]?.t ?? 0) / 1000)
     setView(to === null ? null : ply)
-    setAt(to)
+    changeAt(to)
     detector.current?.look(to)
     showTime(to === null ? analyzed.current : to / video.current.duration)
   }
@@ -321,7 +453,13 @@ export default function App() {
     const kept = game.moves.slice(0, view), lost = game.moves.length - kept.length
     // Not from `at`: a hand could be making the next move then, and the detector would take it as already made.
     const from = (kept.at(-1)?.t ?? 0) / 1000
-    const go = () => { changePaused(false); run(source, { ...game, moves: kept }, from) }
+    const go = () => {
+      const { count, t } = fix.current ?? {}
+      if (count > kept.length) fix.current = { count: kept.length, t: from }
+      else if (t > from) fix.current.t = from
+      changePaused(false)
+      run(source, { ...game, moves: kept }, from)
+    }
     if (!lost) return go()
     setQuestion({
       title: `Analyze again from ${clock(from)}?`, action: 'Analyze again', onYes: go,
@@ -332,19 +470,23 @@ export default function App() {
   // ---- corrections
 
   // The analysis is well past the last move, so later ones may have been missed.
-  const leftBehind = () => analyzed.current * video.current.duration - game.moves.at(-1).t / 1000 > 3
+  const seen = () => analyzed.current * (video.current.duration || 0)
+  const leftBehind = () => seen() - game.moves.at(-1).t / 1000 > 3
 
   // `ply`: moves before this one. While looking back it replaces all the later ones, which are looked for again.
   function play(san, ply = game.moves.length) {
+    giveUp()
+    fix.current = { count: ply + 1, t: seen() }
     const redo = at !== null && ply === game.moves.length - 1 && status.state !== 'error' && !leftBehind()
     if (redo) { // the detector keeps what it has learnt of the board, which a new one could not
       detector.current.undo()
-      setAt(null)
+      changeAt(null)
       detector.current.look(null)
       showTime(analyzed.current)
     } else if (at !== null) {
       const { from, to } = chessAt(game.moves, ply).move(san)
       const t = Math.min(at * 1000, game.moves[ply]?.t ?? Infinity) // the moment of the move it replaces
+      fix.current.t = t / 1000
       return run(source, { ...game, moves: [...game.moves.slice(0, ply), { san, from, to, t }] }, t / 1000)
     }
     setView(null)
@@ -357,16 +499,25 @@ export default function App() {
   }
 
   function undo() {
+    giveUp()
+    const last = game.moves.at(-1)
+    fix.current = { count: game.moves.length - 1, t: seen(), undone: last.san ?? last.fen }
     // If the video went on after this move, stay at its moment: what came later has to be looked for again.
     if (source === 'file' && at === null && leftBehind()) {
       const { t } = game.moves.at(-1)
       setView(game.moves.length - 1)
-      setAt(t / 1000)
+      changeAt(t / 1000)
       detector.current?.look(t / 1000)
       showTime(t / 1000 / video.current.duration)
     }
     if (detector.current) detector.current.undo()
     else setMoves(game.moves.slice(0, -1))
+    changeNotice(null)
+  }
+
+  // "None of these" is an answer too: do not ask it again.
+  function dismiss() {
+    if (notice?.type === 'ambiguous') fix.current = { count: game.moves.length, t: seen() }
     changeNotice(null)
   }
 
@@ -387,6 +538,7 @@ export default function App() {
     : adding && source === 'file' ? { state: 'moving', text: 'Waiting for your move' }
     : over ? status
     : paused ? { state: 'paused', text: 'Paused' }
+    : trying ? { state: 'retry', text: `Taking another look from ${clock(trying.from)}, slower` }
     : asking ? { state: 'moving', text: 'Waiting for your answer' }
     : { state: status.state, text: status.text || turn }
 
@@ -430,7 +582,7 @@ export default function App() {
                     : <button id="pause" disabled={over} onClick={() => changePaused(!paused)}><Icon name={paused ? 'play' : 'pause'} /><span>{paused ? 'Resume' : 'Pause'}</span></button>}
                   {source === 'file' && (
                     <>
-                      <Speed value={speed} max={limit} onChange={changeSpeed} />
+                      <Speed value={trying?.speed ?? speed} max={limit} onChange={changeSpeed} />
                       <button id="fastest" aria-pressed={speed === limit} title="Analyze the whole video as fast as possible"
                         onClick={() => changeSpeed(speed === limit ? 1 : limit)}><Icon name="fast" /><span>Fastest</span></button>
                     </>
@@ -443,7 +595,7 @@ export default function App() {
           {screen === 'game' && (
             <Game game={game} turn={source ? null : turn} notice={notice} view={view} lookingBack={at !== null} onView={lookAt} onMove={ply => lookAt(ply, (game.moves[ply - 1].t ?? 0) / 1000)} onStep={n => setView(view + n)}
               onAdding={value => { wait.current.adding = value && source === 'file'; setAdding(value) }} onPlay={play} onUndo={undo}
-              onDismiss={() => changeNotice(null)} onDetails={details => setGame(g => ({ ...g, ...details }))} />
+              onDismiss={dismiss} onDetails={details => setGame(g => ({ ...g, ...details }))} />
           )}
         </div>
       </main>
