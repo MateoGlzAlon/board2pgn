@@ -1,6 +1,7 @@
 // Camera, video and analysis loop. No React here: the interface only receives events.
 const STEP = 1 / 8 // seconds between analyzed frames
 const FRAME_WIDTH = 640 // the size tools/evaluate.js measures; smaller videos are not enlarged
+const MAX_SPEED = 7 // 60 pictures a second at this speed still show one every STEP
 const MAX_FROZEN = 4 // seconds of a file without a new picture before calling it damaged
 const MAX_QUEUE = 8 // frames of a file waiting for the detector, about one second
 
@@ -107,7 +108,7 @@ export function refine(video, corners, signal) {
 
 // Returns { play, undo, done }. `done` settles when the video ends or `signal` aborts.
 // onReply receives { events, moves? } for each analyzed frame and each fix, in order.
-export function analyze({ video, corners, moves, signal, isWaiting, onReply, onProgress }) {
+export function analyze({ video, corners, moves, signal, isWaiting, getSpeed, onReply, onProgress }) {
   const { width, height, toFrame, grab } = frameReader(video)
   const worker = new Worker(new URL('./detector-worker.js', import.meta.url), { type: 'module' })
   signal.addEventListener('abort', () => worker.terminate())
@@ -163,13 +164,17 @@ export function analyze({ video, corners, moves, signal, isWaiting, onReply, onP
   }
 
   // Follows video time: plays the file and, if a stretch is missed, goes back and fills it in.
+  // It starts slowly after every stop, because a fast start skips pictures, and lowers `top` if they are still missed.
   // Always seeking would be simpler, but with sparse keyframes each seek costs ~200 ms.
   async function file() {
     const end = video.duration
     let last = 0
     let frozen = 0
+    let speed = 1
+    let top = MAX_SPEED
     const jump = async t => {
       video.pause()
+      speed = 1
       await seek(video, t)
       if (signal.aborted) return
       capture(t)
@@ -184,9 +189,11 @@ export function analyze({ video, corners, moves, signal, isWaiting, onReply, onP
       }
       if (queue.length >= MAX_QUEUE) {
         video.pause()
+        speed = 1
         await drained()
         continue
       }
+      video.playbackRate = speed = Math.min(speed, top, getSpeed())
       if (!video.ended) video.play().catch(() => {}) // if it cannot play, it advances by seeking
       const t = video.ended ? end : await nextFrame(video)
       if (signal.aborted) return
@@ -199,11 +206,13 @@ export function analyze({ video, corners, moves, signal, isWaiting, onReply, onP
       }
       if (t === null) {
         if (!video.ended && !document.hidden) await jump(Math.min(last + STEP, end))
-      } else if (t === end || t - last > STEP * 1.5) {
+      } else if (t === end || t - last > STEP * (getSpeed() > 1 ? 1.8 : 1.5)) {
+        if (speed > 1) top = Math.max(2, top * 0.95)
         while (!signal.aborted && !isWaiting() && queue.length < MAX_QUEUE && last < t) await jump(Math.min(last + STEP, t))
       } else if (Math.floor(t / STEP + 0.01) > Math.floor(last / STEP + 0.01)) {
         capture(t)
         last = t
+        speed += 0.5
       }
     }
     video.pause()

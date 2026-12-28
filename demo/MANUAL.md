@@ -47,7 +47,9 @@ If the game already has moves, the grid does not fit itself. Check it with extra
 2. The move appears on the digital board and in the list. The status changes to the next player, such as "Black to move".
 3. Check the list from time to time. The app can record a wrong move without warning you.
 
-A video must start from the initial position. It is analyzed at close to its real speed, on your device, and is never uploaded. Keep the tab visible: hiding it pauses the analysis.
+A video must start from the initial position. It is analyzed on your device and is never uploaded. Keep the tab visible: hiding it pauses the analysis.
+
+To analyze a video sooner, press **1×** to change to 2× or 4×, or **Fastest** (two arrows on narrow screens) to go as fast as your device can. If the app has a question, it still stops and waits for your answer. If moves are missing at high speed, press **Recalibrate** and analyze it at 1×.
 
 ## If something goes wrong
 
