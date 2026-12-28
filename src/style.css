@@ -145,8 +145,9 @@ dialog::backdrop { background: #0f1f1899; }
 #status { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 600; line-height: 1.2; min-height: 1.2em; }
 #status::before { content: ''; flex: none; width: 10px; height: 10px; border-radius: 50%; background: #2c8a63; }
 #status[data-state=moving]::before { background: #d99a00; }
+#status[data-state=hidden] { color: var(--soft); font-weight: 400; }
 #status[data-state=error]::before { background: var(--red); }
-#status:is([data-state=paused], [data-state=finished])::before { background: #7b8a82; }
+#status:is([data-state=paused], [data-state=finished], [data-state=hidden])::before { background: #7b8a82; }
 #timeline { display: flex; align-items: center; gap: 8px; }
 #timeline span { color: var(--soft); font-size: .8rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 #timeline span:empty { display: none; }

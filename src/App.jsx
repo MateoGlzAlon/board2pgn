@@ -15,6 +15,8 @@ const same = (a, b) => JSON.stringify([a?.type, a?.options, a?.squares]) === JSO
 
 const speeds = Array.from({ length: MAX_SPEED }, (_, i) => <option key={i} value={i + 1}>{i + 1}×</option>)
 
+const HIDDEN = 10000 // ms of video without a calm board or a new move before saying so; hands take up to 7.5 s in the samples
+
 const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 
 export default function App() {
@@ -45,6 +47,7 @@ export default function App() {
   const time = useRef(null)
   const analyzed = useRef(0) // part of the video already analyzed, from 0 to 1
   const detector = useRef(null)
+  const hidden = useRef(null) // { moving, ms, t, told }: for how long the board has not been seen
   const task = useRef(null) // AbortController of the opening or analysis in progress
   const fitting = useRef(null) // AbortController of the corner fit in progress
   const wait = useRef({ paused: false, notice: null, adding: false, speed: 1 }) // read by the loop without going through render
@@ -222,6 +225,7 @@ export default function App() {
     setError('')
     changeNotice(null)
     setStatus({ state: 'stable', text: '' })
+    hidden.current = { moving: false, ms: 0, t: from * 1000, told: false }
     setScreen('game')
     const fail = e => {
       if (signal.aborted) return
@@ -251,14 +255,22 @@ export default function App() {
     } catch (e) { fail(e) }
   }
 
-  function onReply({ type, events, moves }) {
+  function onReply({ type, t, events, moves }) {
     if (type === 'fix') changeNotice(null)
-    for (const e of events) {
-      if (e.type === 'state') {
-        setStatus(e.state === 'moving' ? { state: 'moving', text: 'Hand over the board' } : { state: 'stable', text: '' })
-      } else changeNotice(e.type === 'move' ? null : e)
-    }
+    else watchHidden(t, events)
+    for (const e of events) if (e.type !== 'state') changeNotice(e.type === 'move' ? null : e)
     if (moves) setMoves(moves)
+  }
+
+  // Hands come and go all the time, and moves are found under them: only a long time without seeing the board matters.
+  function watchHidden(t, events) {
+    const h = hidden.current
+    for (const e of events) if (e.type === 'state') h.moving = e.state === 'moving'
+    h.ms = h.moving && !events.some(e => e.type === 'move') ? h.ms + Math.min(t - h.t, 1000) : 0 // a pause does not count
+    h.t = t
+    const told = h.ms > HIDDEN
+    if (told !== h.told) setStatus(told ? { state: 'hidden', text: 'Cannot see the board' } : { state: 'stable', text: '' })
+    h.told = told
   }
 
   function calibrate() {

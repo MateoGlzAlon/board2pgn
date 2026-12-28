@@ -29,7 +29,8 @@ export function createDetector({ width, height, corners }) {
       if (rgba.length !== width * height * 4) throw new Error('wrong frame size')
       log.frames.push([t, rgba[(width * (height >> 1) + (width >> 1)) * 4]])
       const events = []
-      const next = script[0] && script[0][0] * 1000 - t < 400 ? 'moving' : 'stable'
+      const covered = log.frames.at(-1)[1] > 245 // a white picture stands for a hand
+      const next = covered || script[0] && script[0][0] * 1000 - t < 400 ? 'moving' : 'stable'
       if (next !== state) events.push({ type: 'state', state: state = next, t })
       while (!pending && script[0]?.[0] * 1000 <= t) {
         const [, e] = script.shift()

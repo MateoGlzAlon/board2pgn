@@ -16,6 +16,11 @@ const clip = join(out, 'clip.webm')
 execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=black:s=640x480:r=30:d=8',
   '-vf', "geq=lum='16+20*T':cb=128:cr=128", '-c:v', 'libvpx', '-b:v', '1M', clip])
 
+// White, a hand over the board, from second 5 to 7 and from 8 to 20.
+const covered = join(out, 'covered.webm')
+execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=black:s=640x480:r=30:d=23',
+  '-vf', "geq=lum='if(between(T,5,7)+between(T,8,20),235,16)':cb=128:cr=128", '-c:v', 'libvpx', '-b:v', '1M', covered])
+
 const audio = join(out, 'audio.webm')
 execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=d=2', '-c:a', 'libopus', audio])
 // Cut at 40%, with the index first so that the browser still opens it.
@@ -608,6 +613,27 @@ async function undoLate() {
   await page.context().close()
 }
 
+// Hands over the board are normal: only a long time without seeing it is told, and it goes away by itself.
+async function hiddenBoard() {
+  const page = await open({ width: 1280, height: 800 }, '?corners=' + CORNERS.flat())
+  await page.setInputFiles('#video-file', covered)
+  await page.evaluate(() => {
+    const status = document.querySelector('#status'), seen = globalThis.seen = []
+    new MutationObserver(() => seen.push([status.dataset.state, status.textContent, document.querySelector('#video').currentTime])).observe(status, { attributes: true, childList: true, characterData: true, subtree: true })
+  })
+  await page.selectOption('#speed', '3')
+  await page.click('#notice [data-san=Nc6]')
+  await page.locator('#status[data-state=hidden]', { hasText: 'Cannot see the board' }).waitFor()
+  await shot(page, 'desktop-11-hidden')
+  await page.locator('#status[data-state=stable]').waitFor()
+  await page.locator('#status[data-state=finished]').waitFor()
+  const seen = await page.evaluate(() => globalThis.seen)
+  const time = seen.find(([state]) => state === 'hidden')[2]
+  assert.ok(time > 17.5 && time < 20.5, `told at second ${time}`)
+  assert.ok(!seen.some(([, text]) => /hand/i.test(text)))
+  await page.context().close()
+}
+
 // A video waits while a move is made by hand.
 async function addingWaits() {
   const page = await open({ width: 1280, height: 800 }, '?corners=' + CORNERS.flat())
@@ -753,6 +779,7 @@ try {
     boardAndKeys(),
     lookBack(),
     undoLate(),
+    hiddenBoard(),
     addingWaits(),
     cameraWaits(),
     frozenVideo(),
