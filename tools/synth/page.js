@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { rng } from './rng.js'
 
-const W = 1280, H = 720
+let W = 1280, H = 720
 const clamp = v => Math.min(1, Math.max(0, v))
 const smooth = v => { v = clamp(v); return v * v * (3 - 2 * v) }
 const mix = (a, b, u) => a + (b - a) * u
@@ -117,6 +117,20 @@ function grain(ctx, x, y, w, h, strength, rand) {
   ctx.restore()
 }
 
+// Fingers of a still picture: index, middle, ring, little finger and thumb. Without one of these the hand grips a piece.
+const FINGERS = {
+  open: [
+    [[-.55, 1.45, .95], [-.6, 1.38, -.1], [-.62, 1.2, -.8], [-.6, .98, -1.4]], [[-.17, 1.5, .9], [-.16, 1.45, -.25], [-.15, 1.25, -1.05], [-.13, 1, -1.7]],
+    [[.22, 1.5, 1], [.28, 1.42, -.1], [.32, 1.22, -.85], [.34, .98, -1.45]], [[.58, 1.4, 1.2], [.72, 1.32, .3], [.8, 1.15, -.3], [.84, .95, -.8]],
+    [[-.55, 1.15, 1.9], [-1, 1.05, 1.35], [-1.3, .92, .8], [-1.45, .8, .25]],
+  ],
+  point: [
+    [[-.55, 1.5, .95], [-.45, 1.4, 0], [-.4, 1, -.8], [-.36, .45, -1.4]], [[-.17, 1.6, .9], [-.02, 1.5, .05], [.06, 1, -.05], [.02, .75, .45]],
+    [[.22, 1.55, 1], [.38, 1.45, .2], [.42, .95, .1], [.36, .72, .55]], [[.58, 1.4, 1.2], [.76, 1.3, .45], [.78, .9, .35], [.7, .72, .75]],
+    [[-.55, 1.15, 1.9], [-.8, .95, 1.2], [-.5, .8, .6], [-.1, .75, .4]],
+  ],
+}
+
 // Right hand: origin at the grip point, the arm goes towards +z.
 function handMesh(cfg) {
   const g = new THREE.Group()
@@ -139,11 +153,15 @@ function handMesh(cfg) {
     const tip = pts.at(-1).clone().lerp(pts.at(-2), .12)
     add(new THREE.SphereGeometry(r * .72, 12, 10), nail, tip.add(V(0, r * .35, -r * .5)))
   }
-  finger([[-.55, 1.5, .95], [-.42, 1.45, -.05], [-.22, .75, -.42], [-.06, .06, -.3]], .165)
-  finger([[-.17, 1.6, .9], [.02, 1.5, -.15], [.2, .75, -.42], [.2, .05, -.2]], .17)
-  finger([[.22, 1.55, 1], [.42, 1.45, .1], [.58, .95, -.1], [.5, .6, .25]], .16)
-  finger([[.58, 1.4, 1.2], [.78, 1.3, .45], [.85, .95, .3], [.75, .72, .6]], .135)
-  finger([[-.55, 1.15, 1.9], [-.85, .85, 1.2], [-.55, .4, .65], [-.14, .04, .3]], .19)
+  const RADIUS = [.165, .17, .16, .135, .19]
+  if (cfg.fingers) FINGERS[cfg.fingers].forEach((pts, i) => finger(pts, RADIUS[i]))
+  else {
+    finger([[-.55, 1.5, .95], [-.42, 1.45, -.05], [-.22, .75, -.42], [-.06, .06, -.3]], .165)
+    finger([[-.17, 1.6, .9], [.02, 1.5, -.15], [.2, .75, -.42], [.2, .05, -.2]], .17)
+    finger([[.22, 1.55, 1], [.42, 1.45, .1], [.58, .95, -.1], [.5, .6, .25]], .16)
+    finger([[.58, 1.4, 1.2], [.78, 1.3, .45], [.85, .95, .3], [.75, .72, .6]], .135)
+    finger([[-.55, 1.15, 1.9], [-.85, .85, 1.2], [-.55, .4, .65], [-.14, .04, .3]], .19)
+  }
   const limb = (a, b, ra, rb, mat, flat = 1) => {
     const d = b.clone().sub(a)
     const m = add(new THREE.CylinderGeometry(rb, ra, d.length(), 28, 1), mat, a.clone().add(b).multiplyScalar(.5), V(1, 1, flat))
@@ -163,6 +181,7 @@ function handMesh(cfg) {
 window.setup = (cfg, plan) => {
   const rand = rng(cfg.seed + 1000)
   const hard = cfg.hard
+  ;[W, H] = cfg.size ?? [1280, 720]
   const visits = [...plan.steps, ...(plan.feints ?? [])].sort((a, b) => a.start - b.start)
   const renderer = new THREE.WebGLRenderer({ antialias: true })
   renderer.setSize(W, H)
@@ -187,16 +206,16 @@ window.setup = (cfg, plan) => {
   // Table and board (playing surface at y = 0)
   const tableTex = canvasTexture(2048, (c, s) => {
     c.fillStyle = cfg.table; c.fillRect(0, 0, s, s)
-    grain(c, 0, 0, s, s, .03, rand)
+    grain(c, 0, 0, s, s, cfg.tableGrain ?? .03, rand)
   })
   const table = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ map: tableTex, roughness: .6 }))
   table.rotation.x = -Math.PI / 2
-  table.position.y = -.35
+  const half = cfg.board.half ?? 4.6, thick = cfg.board.thick ?? .35
+  table.position.y = -thick
   table.receiveShadow = true
   scene.add(table)
 
-  const half = 4.6
-  const boardTex = canvasTexture(4096, (c, s) => {
+  const boardTex = canvasTexture(cfg.board.pixels ?? 4096, (c, s) => {
     const u = s / (2 * half), o = (half - 4) * u
     c.fillStyle = cfg.board.frame; c.fillRect(0, 0, s, s)
     grain(c, 0, 0, s, s, cfg.board.grain, rand)
@@ -208,12 +227,24 @@ window.setup = (cfg, plan) => {
       c.fillRect(x, y, u + 1, u + 1)
       grain(c, x, y, u, u, cfg.board.grain, rand)
     }
+    const { line, letters } = cfg.board
+    if (line) {
+      c.strokeStyle = line; c.lineWidth = u * .04
+      c.strokeRect(o - u * .06, o - u * .06, u * 8.12, u * 8.12)
+    }
+    if (letters) {
+      c.fillStyle = letters; c.font = `${u * Math.min(.3, (half - 4) * .7)}px sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'
+      for (let i = 0; i < 8; i++) for (const e of [(half - 4) / 2 * u, s - (half - 4) / 2 * u]) {
+        c.fillText('abcdefgh'[i], o + (i + .5) * u, e)
+        c.fillText(8 - i, e, o + (i + .5) * u)
+      }
+    }
   })
-  const gloss = { roughness: .5 }
+  const gloss = { roughness: cfg.board.roughness ?? .5 }
   const side = new THREE.MeshStandardMaterial({ color: cfg.board.frame, ...gloss })
   const top = new THREE.MeshStandardMaterial({ map: boardTex, ...gloss })
-  const board = new THREE.Mesh(new THREE.BoxGeometry(2 * half, .35, 2 * half), [side, side, top, side, side, side])
-  board.position.y = -.175
+  const board = new THREE.Mesh(new THREE.BoxGeometry(2 * half, thick, 2 * half), [side, side, top, side, side, side])
+  board.position.y = -thick / 2
   board.castShadow = board.receiveShadow = true
   scene.add(board)
 
@@ -222,11 +253,11 @@ window.setup = (cfg, plan) => {
   })]))
   const size = cfg.pieces.scale ?? 1
   const meshes = plan.pieces.map(p => {
-    const m = pieceMesh(p.type, mats[p.color], !!hard)
+    const m = pieceMesh(p.type, mats[p.color], cfg.pieces.solid ?? !!hard)
     m.scale.setScalar(size)
     m.position.set(p.x, 0, p.z)
     m.rotation.y = p.rot
-    if (Math.abs(p.x) > half) m.position.y = -.35
+    if (Math.abs(p.x) > half) m.position.y = -thick
     scene.add(m)
     return m
   })
@@ -241,6 +272,7 @@ window.setup = (cfg, plan) => {
     target[1] + distance * Math.sin(el),
     target[2] + distance * Math.cos(el) * Math.cos(az))
   cam.lookAt(...target)
+  if (cfg.camera.turn) cam.rotateY(cfg.camera.turn[0]).rotateX(cfg.camera.turn[1]).rotateZ(cfg.camera.turn[2])
   cam.updateMatrixWorld()
   const aim = cam.quaternion.clone()
 
@@ -322,7 +354,7 @@ window.setup = (cfg, plan) => {
     person.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(across, along, toLight))
   }
 
-  const ground = x => Math.abs(x) > half ? -.35 : 0
+  const ground = x => Math.abs(x) > half ? -thick : 0
   const gripAt = (c, pose) => V(pose.x, ground(pose.x) + GRIP[plan.pieces[c.id].type] * size, pose.z)
 
   function pose(t) {
@@ -430,5 +462,137 @@ window.setup = (cfg, plan) => {
     }
     return out.toDataURL('image/jpeg', .96).slice(23)
   }
+  if (cfg.still) scene.remove(hand), stills({ cfg, scene, cam, renderer, lensTarget, lensScene, lensCam, mats, thick, movePerson })
   return { corners, bump }
+}
+
+// Single pictures. window.shoot(shot) places the pieces and hands of `shot` and returns { jpg, cov }.
+function stills({ cfg, scene, cam, renderer, lensTarget, lensScene, lensCam, mats, thick, movePerson }) {
+  const { size, tall } = cfg.pieces
+  scene.background = new THREE.Color(cfg.background)
+  if (cfg.fill) {
+    const l = new THREE.DirectionalLight(cfg.fill.color, cfg.fill.intensity)
+    l.position.set(...cfg.fill.key)
+    scene.add(l)
+  }
+  for (const p of cfg.props) {
+    const m = new THREE.Mesh(p.round ? new THREE.CylinderGeometry(p.w / 2, p.w / 2, p.h, 32) : new THREE.BoxGeometry(p.w, p.h, p.d), new THREE.MeshStandardMaterial({ color: p.color, roughness: p.roughness }))
+    m.position.set(p.x, p.h / 2 - thick, p.z)
+    m.rotation.y = p.rot
+    m.castShadow = m.receiveShadow = true
+    scene.add(m)
+  }
+  const pool = {}, hands = new THREE.Group()
+  scene.add(hands)
+  const take = (key, make) => {
+    const list = pool[key] ??= { used: 0, all: [] }
+    const m = list.all[list.used] ??= make()
+    list.used++
+    m.visible = true
+    return m
+  }
+  const canvas = Object.assign(document.createElement('canvas'), { width: 640, height: Math.round(H * 640 / W) })
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  const sum = Object.assign(document.createElement('canvas'), { width: W, height: H }), add = sum.getContext('2d')
+
+  // Distance from the camera to the hands, seen without anything else.
+  const dw = 480, dh = Math.round(H * dw / W)
+  const far = new THREE.WebGLRenderTarget(dw, dh, { type: THREE.FloatType })
+  const distance = new THREE.ShaderMaterial({
+    side: THREE.DoubleSide,
+    vertexShader: 'varying float d; void main() { vec4 p = modelViewMatrix * vec4(position, 1.); d = -p.z; gl_Position = projectionMatrix * p; }',
+    fragmentShader: 'varying float d; void main() { gl_FragColor = vec4(d, 0., 0., 1.); }',
+  })
+  // A hand hides most of a square, or most of the piece on it: '1'. About half: '?'.
+  function covered(shot) {
+    if (!shot.hands.length) return '0'.repeat(64)
+    const others = scene.children.filter(o => o !== hands && o.visible), background = scene.background, map = new Float32Array(dw * dh * 4)
+    for (const o of others) o.visible = false
+    scene.background = null
+    scene.overrideMaterial = distance
+    renderer.setRenderTarget(far)
+    renderer.setClearColor(0, 0)
+    renderer.clear()
+    renderer.render(scene, cam)
+    renderer.readRenderTargetPixels(far, 0, 0, dw, dh, map)
+    renderer.setRenderTarget(null)
+    scene.overrideMaterial = null
+    scene.background = background
+    for (const o of others) o.visible = true
+    const inverse = cam.matrixWorldInverse
+    const share = points => points.filter(p => {
+      const depth = -p.clone().applyMatrix4(inverse).z, q = p.project(cam)
+      const i = Math.floor((q.x + 1) / 2 * dw), j = Math.floor((q.y + 1) / 2 * dh)
+      const d = i >= 0 && j >= 0 && i < dw && j < dh ? map[(j * dw + i) * 4] : 0
+      return d > 0 && d < depth - .05
+    }).length / points.length
+    let out = ''
+    for (let s = 0; s < 64; s++) {
+      const x = s % 8 - 3.5, z = (s >> 3) - 3.5, square = [], body = []
+      for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) square.push(V(x + a * .2, 0, z + b * .2))
+      const p = shot.pieces.find(p => p.sq === s)
+      if (p) for (let a = 1; a <= 6; a++) for (const w of [-1, 0, 1]) { // across the view, so the whole width of the piece counts
+        const side = V(1, 0, 0).applyQuaternion(cam.quaternion).multiplyScalar(w * .15 * size)
+        body.push(V(p.x, p.y + LATHE[p.type].at(-1)[1] * size * tall * a / 6.5, p.z).add(side))
+      }
+      const most = Math.max(share(square), body.length ? share(body) : 0)
+      out += most > .6 ? '1' : most < .35 ? '0' : '?'
+    }
+    return out
+  }
+
+  window.shoot = async shot => {
+    for (const l of Object.values(pool)) { l.used = 0; for (const m of l.all) m.visible = false }
+    for (const p of shot.pieces) {
+      const m = take(p.color + p.type, () => { const m = pieceMesh(p.type, mats[p.color], cfg.pieces.solid); m.scale.set(size, size * tall, size); scene.add(m); return m })
+      m.position.set(p.x, p.y ?? 0, p.z)
+      m.rotation.set(0, p.rot, 0)
+      p.mesh = m
+    }
+    for (const h of shot.hands) {
+      h.mesh = take(`hand${h.who}${h.fingers}`, () => { const m = handMesh({ ...cfg.people[h.who], fingers: h.fingers }); hands.add(m); return m })
+      h.mesh.scale.set(h.left ? -h.size : h.size, h.size, h.size)
+      h.mesh.rotation.set(h.tilt[0], h.rot, h.tilt[1], 'YXZ')
+      const held = shot.pieces.find(p => p.heldBy === h.id)
+      if (held) h.y = held.y + GRIP[held.type] * size * tall
+    }
+    renderer.toneMappingExposure = cfg.light.exposure * shot.gain
+    movePerson(shot.person ?? -1)
+    const place = u => {
+      for (const h of shot.hands) h.mesh.position.set(h.x + h.v[0] * u, h.y + h.v[1] * u, h.z + h.v[2] * u)
+      for (const p of shot.pieces) if (p.heldBy !== undefined) {
+        const { v } = shot.hands.find(h => h.id === p.heldBy)
+        p.mesh.position.set(p.x + v[0] * u, p.y + v[1] * u, p.z + v[2] * u)
+      }
+    }
+    place(0)
+    const cov = covered(shot)
+    const n = shot.hands.some(h => h.v.some(Boolean)) ? 8 : 1
+    for (let j = 0; j < n; j++) {
+      place(n > 1 ? j / (n - 1) - .5 : 0)
+      if (lensTarget) renderer.setRenderTarget(lensTarget)
+      renderer.render(scene, cam)
+      if (lensTarget) {
+        renderer.setRenderTarget(null)
+        renderer.render(lensScene, lensCam)
+      }
+      add.globalAlpha = 1 / (j + 1)
+      add.drawImage(renderer.domElement, 0, 0)
+    }
+    // What a phone and a video file do to the picture: soft focus, white balance, contrast, noise and compression
+    const w = canvas.width, h = canvas.height, rand = rng(shot.seed)
+    ctx.imageSmoothingQuality = 'high'
+    ctx.filter = shot.blur > .15 ? `blur(${shot.blur}px)` : 'none'
+    ctx.drawImage(sum, 0, 0, w, h)
+    ctx.filter = 'none'
+    const img = ctx.getImageData(0, 0, w, h), d = img.data
+    for (let i = 0; i < d.length; i += 4) {
+      const light = (rand() + rand() + rand() - 1.5) * 2 * shot.noise
+      for (let c = 0; c < 3; c++) d[i + c] = 255 * (d[i + c] / 255 * shot.tint[c]) ** shot.gamma + light + (rand() - .5) * shot.noise
+    }
+    ctx.putImageData(img, 0, 0)
+    const blob = await new Promise(ok => canvas.toBlob(ok, 'image/jpeg', shot.quality))
+    ctx.drawImage(await createImageBitmap(blob), 0, 0)
+    return { jpg: canvas.toDataURL('image/jpeg', .95).slice(23), cov }
+  }
 }
