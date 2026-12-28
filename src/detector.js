@@ -33,7 +33,7 @@ export function createDetector({ width, height, corners, debug }) {
   const lim = (i, max) => [Math.max(0, Math.floor(Math.min(...all.map(p => p[i])))), Math.min(max, Math.ceil(Math.max(...all.map(p => p[i]))))]
   const [x0, x1] = lim(0, width), [y0, y1] = lim(1, height)
   const gw = Math.floor((x1 - x0) / step), gh = Math.floor((y1 - y0) / step), n = gw * gh
-  if (!(gw > 40 && gh > 40)) throw new Error('El tablero sale demasiado pequeño')
+  if (!(gw > 40 && gh > 40)) throw new Error('The board is too small in the picture')
 
   const squareOf = new Int8Array(n).fill(-1), inner = new Uint8Array(n), grid = new Float32Array(n * 2)
   {

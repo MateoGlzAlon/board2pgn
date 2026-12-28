@@ -15,7 +15,7 @@ export function homography(corners) {
     let p = i
     for (let r = i + 1; r < 8; r++) if (Math.abs(A[r][i]) > Math.abs(A[p][i])) p = r
     ;[A[i], A[p]] = [A[p], A[i]]
-    if (Math.abs(A[i][i]) < 1e-9) throw new Error('Esquinas no válidas')
+    if (Math.abs(A[i][i]) < 1e-9) throw new Error('Invalid corners')
     for (let r = 0; r < 8; r++) {
       if (r === i) continue
       const f = A[r][i] / A[i][i]

@@ -18,9 +18,9 @@ const OFFICIAL = {
   synth_diag3: ['diagonal', true],
 }
 const CHECKS = ['cam_example', 'knightvision_3s']
-const PRACTICE = ['synth_practice1', 'synth_practice2', 'synth_practice3']
+const PRACTICE = ['synth_practice1', 'synth_practice2', 'synth_practice3', 'synth_diag4']
 const STRESS = ['synth_dura1', 'synth_dura2'] // reported, but never change the exit code
-export const RESERVED = ['synth_diag3', 'synth_dura2']
+export const RESERVED = ['synth_diag3', 'synth_diag4', 'synth_dura2']
 const WIDTH = 640
 const MARKS = 3 // times each game is marked with --finger
 const FINGER_ERROR = 0.03 // largest error of each corner, as a part of the image width
@@ -34,7 +34,7 @@ const HELP = `Usage: node tools/evaluate.js [options]
   --fixtures <dir>    another fixtures folder, searched before test/fixtures
   --samples <dir>     video folder (default: samples/ in the main checkout)
   --fps <n>           frames per second given to the detector (default 8)
-  --reserved          also run ${RESERVED.join(' and ')}
+  --reserved          also run ${RESERVED.join(', ')}
   --finger            mark the corners like a person: each one up to ${FINGER_ERROR * 100} % of the width off, then
                       fitted to the first frame as the app does. Every game is run with
                       ${MARKS} different marks and the worst one is reported
