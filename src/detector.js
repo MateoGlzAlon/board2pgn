@@ -599,7 +599,7 @@ export function createDetector({ width, height, corners, debug }) {
     const wins = r => r.margin >= MIN_MARGIN || dwell >= DWELL_WEAK && r.margin > (dwell >= DWELL_DOUBT ? -0.25 : -0.1) && r.clean >= 0.2 && (r.best.worst > 0.15 || dwell >= DWELL_DOUBT)
     if (r && !r.twins.length && wins(r) && base > r.best.cost
       && (dwell >= DWELL_DOUBT || !maybeCastling(r.best) && r.best.worst >= MIN_WORST) && (!doubt || dwell >= DWELL_DOUBT && !hand) && !pendingChange(r.best) && !residue(r.best)) {
-      const firm = r.margin > 0.15 && r.best.worst > 0.1
+      const firm = r.margin > 0.15 && r.best.worst > 0.1 || r.clean > 0.2 && r.best.worst > 0.35 // rivals denied by a square
       if (dwell >= (firm ? DWELL_MOVE : DWELL_WEAK) && !hand) return accept(r.best, t, true, leftover(r), changes)
       if (dwell < DWELL_MOVE && clear(r) && covered(r.best)) return accept(r.best, t, false, null, changes)
     }
