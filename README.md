@@ -38,8 +38,8 @@ Phones only allow the camera over HTTPS. The certificate is self-signed, so the 
 ## Use
 
 1. Choose the camera, or a video that starts from the initial position.
-2. Tap the outer corners of the board in the order a8, h8, h1, a1. The grid fits itself; check it and drag a corner if needed.
-3. Play. If the app is unsure, pick the move. Check the list from time to time: it can contain a wrong move. At the end, download the PGN.
+2. Tap the four corners of the board, in any order. The grid fits itself; check it, and drag a corner or press Rotate if needed.
+3. Play. If the app is unsure, pick the move. Check the list from time to time: it can contain a wrong move. To fix one, press Undo and make the right move on the digital board. At the end, press Save PGN.
 
 ## Development
 
