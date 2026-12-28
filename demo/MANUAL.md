@@ -6,7 +6,7 @@ digichess watches a real chessboard through a fixed camera and records the game 
 
 1. Open [Docker](https://docs.docker.com/get-docker/) and run `make provision` in the project folder.
 2. Open `http://localhost:8080` and choose **Use the camera** or **Open a video**.
-3. Tap the outer corners of the board in this order: **a8, h8, h1, a1**. Press **Start**.
+3. Tap the outer corners of the board in this order: **a8, h8, h1, a1**. The grid fits itself. Press **Start**.
 4. Play. The moves are recorded on their own.
 5. Press **Download PGN**.
 
@@ -31,15 +31,17 @@ To stop the app, run `make deprovision`.
 
 ## Mark the corners
 
-1. Tap the corners of the 64 squares, not of the frame.
+1. Tap the corners of the 64 squares, not of the frame. Close is enough: after the fourth tap, the grid fits itself to the board. The pieces must be in the initial position.
 2. Check that the grid lines up with the squares and that White is on ranks 1 and 2.
-3. Drag a corner to adjust it.
-4. Press **Start**.
+3. If you see "The board looks turned", press **Turn the corners**.
+4. If the grid is still off, drag a corner to adjust it. The app does not fit the grid again after you drag.
+5. Press **Start**.
 
 ## Play
 
 1. Make your move and take your hand away.
 2. The move appears on the digital board and in the list.
+3. Check the list from time to time. The app can record a wrong move without warning you.
 
 A video must start from the initial position. It is analyzed at close to its real speed, on your device, and is never uploaded. Keep the tab visible: hiding it pauses the analysis.
 
@@ -49,7 +51,7 @@ A video must start from the initial position. It is analyzed at close to its rea
 | --- | --- |
 | "Which move was played?" | Press the right move. A video waits for your answer. |
 | "No legal move explains the change on …" | Put the pieces back as they should be, or pick the move under **Fix a move**. **Dismiss** hides the warning. A video does not wait. |
-| A wrong move | **Pause** → **Undo last move** → pick the right one in "Choose a move…" → **Add** → **Resume**. |
+| A wrong move in the list | **Pause** → **Undo last move** → pick the right one in "Choose a move…" → **Add** → **Resume**. |
 | A promotion to a rook, bishop or knight | The app assumes a queen. **Undo last move**, then add the right one, such as `b8=N`. |
 | The grid no longer lines up | Press **Recalibrate**, adjust the corners and press **Start**. With a video, the analysis starts over and the moves are deleted. |
 | `make provision` says a port is taken | Run `make provision HTTP_PORT=8081 HTTPS_PORT=8444` and open that port. |
@@ -71,5 +73,23 @@ The browser keeps the last game. On the Home screen, **View game** opens it and 
 ## Limits
 
 - The game must start from the initial position.
-- Most of the angled views were tested with synthetic videos, not real ones.
-- **PENDING:** measured accuracy, from `docs/results.md`.
+- It has not been tested on a real phone, in Safari or with a live camera.
+- In difficult videos the app can miss moves or record a wrong one. Check the list and fix it as shown in "If something goes wrong".
+
+## Measured accuracy
+
+Five full games were tested, and all five came out exact, without help:
+
+| Game | Camera | Video | Correct plies |
+| --- | --- | --- | --- |
+| `real2` | above the board | real | 27 of 27 |
+| `synth_vert1` | above the board | synthetic | 23 of 23 |
+| `synth_diag1` | at an angle | synthetic | 23 of 23 |
+| `synth_diag2` | at an angle | synthetic | 23 of 23 |
+| `synth_diag3` | at an angle | synthetic | 23 of 23 |
+
+- **The three angled games are synthetic videos, made with 3D graphics.** The only real angled video tested is a 3.5-second clip: the app recorded the first of its 2 plies.
+- With the corners marked up to 3 % of the picture width off, all five games were still exact in 3 out of 3 tries each.
+- A harder synthetic video, `synth_dura2`, fails: only the first 18 of its 38 plies are right. In that video the camera gets knocked and the lens bends the picture, among other difficulties.
+
+A ply is one move by one player. All the results are in [docs/results.md](../docs/results.md).
