@@ -1,4 +1,4 @@
-// Dibuja cuadrícula y siluetas sobre un fotograma: node scripts/overlay.mjs video t salida.png "x,y x,y x,y x,y"
+// Draws the grid and silhouettes on a frame: node scripts/overlay.mjs video t output.png "x,y x,y x,y x,y"
 import { spawnSync } from 'node:child_process'
 import { camera, silhouette } from '../src/geometry.js'
 const [, , video, t, out, cs] = process.argv

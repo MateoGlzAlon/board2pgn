@@ -12,7 +12,7 @@ const d = createDetector({ width: w, height: h, corners, debug: verbose ? ({ map
   console.log(JSON.stringify(o, (k, v) => typeof v === 'number' ? +v.toFixed(3) : v))
   if (maps && args.includes('--map') && Math.abs(o.t / 1000 - opt('map')) < 0.1) dump(maps)
 } : undefined })
-// Imagen | coste frente a la referencia, para ver qué confunde al detector
+// Image | cost against the reference, to see what confuses the detector
 function dump({ gw, gh, raw, cSame, visible }) {
   const px = Buffer.alloc(gw * 2 * gh * 3)
   for (let p = 0; p < gw * gh; p++) {
