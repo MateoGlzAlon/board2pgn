@@ -24,6 +24,8 @@ def load(path):
         os.makedirs(DATA + 'cache', exist_ok=True)
         pics = np.lib.format.open_memmap(base + '.npy', 'w+', np.uint8, (len(data), SIZE, SIZE, 3))
         for i, d in enumerate(data):
+            if i % 2000 == 0:
+                print(f'{path}: preparing {i} of {len(data)}')
             pics[i] = warp(cv2.imread(DATA + d['img'])[:, :, ::-1], d['corners'])
         pics.flush()
         np.savez(base + '.npz', lean=np.stack([lean(d['corners'], d['w'], d['h']) for d in data]),
