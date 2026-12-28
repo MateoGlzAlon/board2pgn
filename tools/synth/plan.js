@@ -1,8 +1,8 @@
-// PGN -> guion determinista: piezas iniciales y, por jugada, qué lleva la mano y cuándo.
+// PGN -> deterministic script: initial pieces and, for each move, what the hand carries and when.
 import { Chess } from 'chess.js'
 import { rng } from './rng.js'
 
-// a->h = +x; fila 1 = +z (blancas), fila 8 = -z
+// a->h = +x; rank 1 = +z (White), rank 8 = -z
 export const squareXZ = sq => [sq.charCodeAt(0) - 97 - 3.5, 3.5 - (sq.charCodeAt(1) - 49)]
 
 export function makePlan(pgn, cfg, maxPlies = Infinity) {
@@ -27,7 +27,7 @@ export function makePlan(pgn, cfg, maxPlies = Infinity) {
   }
 
   const pieces = []
-  const at = {} // casilla -> pieza
+  const at = {} // square -> piece
   const add = (type, color, pose) => {
     const p = { id: pieces.length, type, color, ...pose }
     pieces.push(p)
@@ -35,14 +35,14 @@ export function makePlan(pgn, cfg, maxPlies = Infinity) {
   }
   for (const cell of new Chess().board().flat().filter(Boolean)) at[cell.square] = add(cell.type, cell.color, poseOn(cell.square, cell.color))
   const pose = pieces.map(({ x, z, rot }) => ({ x, z, rot }))
-  // Las damas de coronación esperan desde el principio junto al tablero, como en una partida real.
+  // Promotion queens wait beside the board from the start, as in a real game.
   const spare = moves.filter(m => m.promotion).map(m => {
     const p = add(m.promotion, m.color, poseAside(m.color))
     pose[p.id] = { x: p.x, z: p.z, rot: p.rot }
     return p
   })
 
-  // Las dificultades usan su propio azar para no alterar los vídeos sin ellas.
+  // The difficulties use their own random stream, so videos without them do not change.
   const hard = cfg.hard
   const hrand = rng(cfg.seed + 5000)
   const chance = p => hrand() < p
@@ -50,7 +50,7 @@ export function makePlan(pgn, cfg, maxPlies = Infinity) {
   const feints = []
   let bumpAt = null
 
-  // Roza una pieza junto a la casilla: se aparta un poco, sin salirse de su casilla ni pisar a otra.
+  // Brushes a piece next to the square: it shifts a little, without leaving its square or touching another piece.
   const RADIUS = { p: .29, r: .33, n: .33, b: .32, q: .37, k: .38 }
   const nudgeNear = (sq, used, t0) => {
     const [cx, cz] = squareXZ(sq)
@@ -73,7 +73,7 @@ export function makePlan(pgn, cfg, maxPlies = Infinity) {
   let t = 2
   const steps = moves.map((m, i) => {
     if (hard && chance(hard.feint)) {
-      // Amago: la mano entra, duda sobre una o dos casillas y se va sin tocar nada.
+      // Feint: the hand comes in, hesitates over one or two squares and leaves without touching anything.
       const over = sq => { const [x, z] = squareXZ(sq); return { x, z } }
       const other = m.from[0] + (m.color === 'w' ? '3' : '6')
       const f = { feint: true, color: m.color, start: t, enterEnd: t + hbetween(.5, .8), over: [over(m.from), over(other)], carries: [], nudges: [] }
@@ -87,18 +87,18 @@ export function makePlan(pgn, cfg, maxPlies = Infinity) {
     const carry = (piece, to, high) => {
       const from = pose[piece.id]
       const dist = Math.hypot(to.x - from.x, to.z - from.z)
-      const t0 = t + between(0.08, 0.22) // cierra los dedos
+      const t0 = t + between(0.08, 0.22) // closes the fingers
       const t1 = t0 + 0.42 + dist * 0.045 + between(0, 0.2)
       carries.push({ id: piece.id, from, to, t0, t1, lift: high ? 1.9 : 0.3 + between(0, 0.25) })
       pose[piece.id] = to
       t = t1 + between(0.08, 0.2)
     }
-    const next = () => { t += between(0.25, 0.38) } // la mano va a otra pieza
+    const next = () => { t += between(0.25, 0.38) } // the hand goes to another piece
 
     t += between(0.5, 0.75)
     const enterEnd = t
     const hover = !!hard && chance(hard.hover)
-    if (hover) t += hbetween(1, 2) + .3 // .3 s finales para bajar a la pieza
+    if (hover) t += hbetween(1, 2) + .3 // last .3 s to come down to the piece
     if (m.captured) {
       const sq = m.isEnPassant() ? m.to[0] + m.from[1] : m.to
       carry(at[sq], poseAside(m.color), true)
@@ -134,7 +134,7 @@ export function makePlan(pgn, cfg, maxPlies = Infinity) {
     const real = new Chess(m.after)
     for (const f of 'abcdefgh') for (const r of '12345678') {
       const a = at[f + r], b = real.get(f + r)
-      if (a?.type !== b?.type || a?.color !== b?.color) throw new Error(`${m.san}: la escena no coincide en ${f + r}`)
+      if (a?.type !== b?.type || a?.color !== b?.color) throw new Error(`${m.san}: the scene does not match on ${f + r}`)
     }
     t += between(0.8, 1.7)
     if (hard?.bump && i === Math.floor(moves.length * .4)) { bumpAt = t; t += 1.5 }

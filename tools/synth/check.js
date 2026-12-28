@@ -1,5 +1,5 @@
-// Uso: node tools/synth/check.js <video.mp4> <meta.json> <salida.png> <segundo...>
-// Dibuja la cuadrícula deducida solo de las 4 esquinas del JSON sobre fotogramas del mp4 final.
+// Usage: node tools/synth/check.js <video.mp4> <meta.json> <output.png> <second...>
+// Draws the grid worked out from the 4 JSON corners alone on frames of the final mp4.
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { chromium } from 'playwright'
@@ -7,7 +7,7 @@ import { chromium } from 'playwright'
 const [video, json, out, ...times] = process.argv.slice(2)
 const { corners, bump, width: W, height: H } = JSON.parse(readFileSync(json))
 function grid([p0, p1, p2, p3]) {
-  // Homografía del cuadrado unidad (a8, h8, h1, a1) a la imagen
+  // Homography from the unit square (a8, h8, h1, a1) to the image
   const dx1 = p1[0] - p2[0], dx2 = p3[0] - p2[0], sx = p0[0] - p1[0] + p2[0] - p3[0]
   const dy1 = p1[1] - p2[1], dy2 = p3[1] - p2[1], sy = p0[1] - p1[1] + p2[1] - p3[1]
   const det = dx1 * dy2 - dx2 * dy1

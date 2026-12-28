@@ -1,9 +1,9 @@
-// Unidades: 1 = lado de una casilla. azimuth 0 = detrás de blancas, 90 = lado de la columna h.
-// captureSide: lado (x) donde se dejan las piezas comidas, el más lejano a la cámara.
-// hard (opcional): dificultades de móvil real.
-//   lens: distorsión de barril; shake: vibración en px; bump: [dx, dy] en px que se queda para siempre
-//   nudge, hover, linger, feint: probabilidad por jugada de rozar una vecina, dudar antes, demorarse después o amagar
-//   autoExposure: salto máximo de ganancia; person: sombra de alguien que pasa
+// Units: 1 = side of a square. azimuth 0 = behind White, 90 = h-file side.
+// captureSide: side (x) where captured pieces are left, the one farthest from the camera.
+// hard (optional): the difficulties of a real phone.
+//   lens: barrel distortion; shake: vibration in px; bump: [dx, dy] in px that stays forever
+//   nudge, hover, linger, feint: chance per move of brushing a neighbour, hesitating before, lingering after or feinting
+//   autoExposure: largest gain jump; person: shadow of someone walking by
 export const configs = {
   synth_diag1: {
     seed: 11, view: 'diagonal', captureSide: 1,
