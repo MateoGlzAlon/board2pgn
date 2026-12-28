@@ -156,7 +156,18 @@ test('a neighbour pushed inside its square does not hide the move', () => {
   show(START)
   show(after('e4'))
   show(after('e4', 'e5'))
-  const pushed = { e5: [-7, 6] }
+  const pushed = { e5: [-13, 10] }
   assert.deepEqual(sans(show(after('e4', 'e5', 'd4'), 2500, pushed)), ['d4'])
   assert.deepEqual(sans(show(after('e4', 'e5', 'd4', 'exd4'), 2500)), ['exd4'])
+})
+
+test('a captured piece lifted first does not decide who captures', () => {
+  const { show } = rig()
+  const line = ['e4', 'd5', 'Nc3', 'Nf6']
+  show(START)
+  line.forEach((m, i) => show(after(...line.slice(0, i + 1))))
+  const lifted = after(...line).replace('3p4', '8')
+  assert.notEqual(lifted, after(...line))
+  assert.ok(!sans(show(lifted)).some(m => m !== 'illegal' && m !== 'ambiguous'))
+  assert.deepEqual(sans(show(after(...line, 'Nxd5'))), ['Nxd5'])
 })

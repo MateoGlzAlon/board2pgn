@@ -510,6 +510,9 @@ export function createDetector({ width, height, corners, debug }) {
   function maybeCastling({ moves: [m], squares }) {
     const rights = chess.getCastlingRights(m.color), row = m.color === 'w' ? '1' : '8'
     if (m.piece !== 'r' || m.to[1] !== row || squares.length > 2) return false
+    // With the king plainly at home, only the rook's castling square leaves a doubt
+    const king = squareCosts(index('e' + row), 'k')
+    if (!'fd'.includes(m.to[0]) && king.seen > 0.4 && king.same < 0.15) return false
     return rights.k && m.from === 'h' + row || rights.q && m.from === 'a' + row
   }
 
@@ -676,6 +679,7 @@ export function createDetector({ width, height, corners, debug }) {
       chess.undo()
     }
     const two = cands.length ? rank(before, cands, changes, base) : null
+    if (two) debug?.({ note: 'pair', best: two.best.moves.map(m => m.san), loose: two.best.loose, rivals: cands.filter(c => c !== two.best && c.cost - two.best.cost < 0.35).slice(0, 6).map(c => c.moves.map(m => m.san).join(' ') + ' ' + (c.cost - two.best.cost).toFixed(2) + ' ' + tells(before, two.best.after, c.after, 0.2)) })
     return two && !cands.some(c => c !== two.best && c.cost - two.best.cost < 0.35 && !tells(before, two.best.after, c.after, 0.2)) && !two.best.loose ? two : null
   }
 
