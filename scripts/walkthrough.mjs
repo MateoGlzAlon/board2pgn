@@ -397,6 +397,17 @@ async function badFiles() {
   await page.context().close()
 }
 
+// Safari gives no error on a damaged video, it only stops showing new pictures.
+async function frozenVideo() {
+  const page = await open({ width: 1280, height: 800 }, '?corners=' + CORNERS.flat())
+  await page.evaluate(() => { HTMLVideoElement.prototype.requestVideoFrameCallback = () => 0 })
+  await page.setInputFiles('#video-file', clip)
+  await page.click('#notice [data-san=Nc6]', { timeout: 40000 })
+  await page.locator('#error', { hasText: 'The video is damaged at 0:0' }).waitFor()
+  assert.deepEqual(await sans(page), ['e4', 'e5', 'Nf3', 'Nc6'])
+  await page.context().close()
+}
+
 async function busyCamera() {
   const page = await open({ width: 1280, height: 800 })
   await page.evaluate(() => { navigator.mediaDevices.getUserMedia = async () => { throw new DOMException('', 'NotReadableError') } })
@@ -541,6 +552,7 @@ try {
     boardAndKeys(),
     staleMove(),
     cameraWaits(),
+    frozenVideo(),
   ])
   const sizes = [[844, 390], [667, 375], [390, 844], [390, 664], [360, 640], [820, 1180], [1024, 768], [1280, 800], [1366, 768], [1920, 1080]]
   assert.deepEqual((await Promise.all(sizes.map(([width, height]) => layout({ width, height })))).flat(), [])

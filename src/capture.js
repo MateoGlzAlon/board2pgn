@@ -1,6 +1,7 @@
 // Camera, video and analysis loop. No React here: the interface only receives events.
 const STEP = 1 / 8 // seconds between analyzed frames
 const FRAME_WIDTH = 640 // the size tools/evaluate.js measures; smaller videos are not enlarged
+const MAX_FROZEN = 4 // seconds of a file without a new picture before calling it damaged
 const MAX_QUEUE = 8 // frames of a file waiting for the detector, about one second
 
 const sleep = ms => new Promise(r => setTimeout(r, ms))
@@ -166,6 +167,7 @@ export function analyze({ video, corners, moves, signal, isWaiting, onReply, onP
   async function file() {
     const end = video.duration
     let last = 0
+    let frozen = 0
     const jump = async t => {
       video.pause()
       await seek(video, t)
@@ -188,6 +190,13 @@ export function analyze({ video, corners, moves, signal, isWaiting, onReply, onP
       if (!video.ended) video.play().catch(() => {}) // if it cannot play, it advances by seeking
       const t = video.ended ? end : await nextFrame(video)
       if (signal.aborted) return
+      // Safari reports no error on a damaged video: time goes on without new pictures.
+      // shortcut: a sound video with a picture frozen for longer also stops here, change it if one shows up
+      frozen = t === null && !video.paused && !document.hidden ? frozen + STEP : 0
+      if (frozen > MAX_FROZEN) {
+        await drained()
+        throw Object.assign(new Error('damaged video'), { damagedAt: Math.max(0, last - frozen) })
+      }
       if (t === null) {
         if (!video.ended && !document.hidden) await jump(Math.min(last + STEP, end))
       } else if (t === end || t - last > STEP * 1.5) {

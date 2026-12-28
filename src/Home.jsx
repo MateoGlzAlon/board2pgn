@@ -32,7 +32,7 @@ export default function Home({ game, opening, onCamera, onResume, onCancel, onFi
             <div className="row">
               <button id="open-saved" onClick={onOpen}>View game</button>
               <button id="resume-camera" disabled={!!opening} onClick={onResume}>Continue with the camera</button>
-              <button id="delete-saved" className="danger" onClick={onDelete}>Delete</button>
+              <button id="delete-saved" className="danger" disabled={!!opening} onClick={onDelete}>Delete</button>
             </div>
           </div>
         )}
