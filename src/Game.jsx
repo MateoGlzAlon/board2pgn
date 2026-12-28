@@ -13,6 +13,7 @@ export default function Game({ game, turn, notice, onPlay, onUndo, onDismiss, on
   useKeepFocus(panel)
   const [dialog, setDialog] = useState(null) // add | save
   const [promotion, setPromotion] = useState(null) // the four moves to choose from
+  const [escapes, setEscapes] = useState(0) // each Escape drops the picked piece
   const [viewPly, setViewPly] = useState(null) // null: follow the last move
   const ply = Math.min(viewPly ?? moves.length, moves.length)
   const live = ply === moves.length
@@ -21,6 +22,7 @@ export default function Game({ game, turn, notice, onPlay, onUndo, onDismiss, on
   useEffect(() => setPromotion(null), [moves])
   useEffect(() => {
     const onKey = e => {
+      if (e.key === 'Escape' && !e.target.closest('dialog')) { setPromotion(null); setEscapes(n => n + 1) }
       const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key]
       if (step && !e.altKey && !e.metaKey && !e.ctrlKey && !e.target.closest('input, select, dialog')) goTo(ply + step)
     }
@@ -46,7 +48,7 @@ export default function Game({ game, turn, notice, onPlay, onUndo, onDismiss, on
   return (
     <>
       <div id="game" ref={panel} tabIndex={-1}>
-        <Board key={ply} moves={moves} ply={ply} marked={live ? squares : NO_SQUARES} legal={live ? legal : undefined}
+        <Board key={`${ply} ${escapes}`} moves={moves} ply={ply} marked={live ? squares : NO_SQUARES} legal={live ? legal : undefined}
           onPick={list => list.length > 1 ? setPromotion(list) : play(list[0].san)} />
         <div className="nav" role="group" aria-label="Replay">
           <button id="first" aria-label="Go to the start" disabled={ply === 0} onClick={() => goTo(0)}><Icon name="first" /></button>
@@ -64,14 +66,14 @@ export default function Game({ game, turn, notice, onPlay, onUndo, onDismiss, on
         <div id="moves-title"><h2>Moves</h2>{turn && <span className="hint">{turn}</span>}</div>
         <MoveList moves={moves} ply={ply} onSelect={goTo} />
         <div id="actions">
-          <button id="undo" disabled={!moves.length} onClick={undo}><Icon name="undo" />Undo</button>
+          <button id="undo" disabled={!moves.length || !live} onClick={undo}><Icon name="undo" />Undo</button>
           <button id="open-add" disabled={!legal.length} onClick={() => setDialog('add')}><Icon name="plus" />Add move</button>
           <button id="save" className="primary" disabled={!moves.length} onClick={() => setDialog('save')}><Icon name="download" />Save PGN</button>
         </div>
       </div>
       {dialog === 'add' && (
         <Dialog title="Add a move" onClose={() => setDialog(null)}>
-          <ManualMove fits={fits} others={others} onPlay={play} />
+          <ManualMove moves={moves} fits={fits} others={others} onPlay={play} />
         </Dialog>
       )}
       {dialog === 'save' && <Dialog title="Save the game" onClose={() => setDialog(null)}><PgnForm game={game} onDetails={onDetails} /></Dialog>}
@@ -104,9 +106,16 @@ function Choice({ type, text, options, onPlay, cancel, onCancel }) {
 function MoveList({ moves, ply, onSelect }) {
   const list = useRef(null)
   useEffect(() => {
-    const el = list.current, current = el?.querySelector('[aria-current]')
-    if (current) el.scrollTo(current.offsetLeft - el.clientWidth / 2, current.offsetTop - el.clientHeight / 2)
-    else el?.scrollTo(0, 0)
+    const el = list.current
+    if (!el) return
+    const show = () => {
+      const current = el.querySelector('[aria-current]')
+      if (current) el.scrollTo(current.offsetLeft + (current.offsetWidth - el.clientWidth) / 2, current.offsetTop + (current.offsetHeight - el.clientHeight) / 2)
+      else el.scrollTo(0, 0)
+    }
+    const observer = new ResizeObserver(show) // also runs at once; a question makes the list shorter
+    observer.observe(el)
+    return () => observer.disconnect()
   }, [moves, ply])
   if (!moves.length) return <p id="no-moves" className="hint">The moves appear here as you play.</p>
   const cell = i => moves[i] && (
@@ -119,23 +128,24 @@ function MoveList({ moves, ply, onSelect }) {
   )
 }
 
-function ManualMove({ fits, others, onPlay }) {
-  const [san, setSan] = useState('')
+function ManualMove({ moves, fits, others, onPlay }) {
+  const [choice, setChoice] = useState(null)
+  const san = choice?.moves === moves ? choice.san : '' // the detector may add a move while the dialog is open
   const options = list => list.map(m => <option key={m.san} value={m.san}>{`${m.san} (${m.from}-${m.to})`}</option>)
   return (
     <>
       <p>You can also press a piece on the digital board and then the square it moves to.</p>
-      <form method="dialog" className="fields">
+      <form method="dialog" className="fields" onSubmit={() => onPlay(san)}>
         <label>Move
-          <select id="manual-move" value={san} onChange={e => setSan(e.target.value)}>
+          <select id="manual-move" value={san} onChange={e => setChoice({ moves, san: e.target.value })}>
             <option value="">Choose a move…</option>
             {fits.length > 0 && <optgroup label="Moves on the changed squares">{options(fits)}</optgroup>}
             {others.length > 0 && <optgroup label="Legal moves">{options(others)}</optgroup>}
           </select>
         </label>
         <div className="row end">
-          <button>Cancel</button>
-          <button id="add-move" className="primary" disabled={!san} onClick={() => onPlay(san)}>Add move</button>
+          <button type="button" onClick={e => e.target.closest('dialog').close()}>Cancel</button>
+          <button id="add-move" className="primary" disabled={!san}>Add move</button>
         </div>
       </form>
     </>

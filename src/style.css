@@ -62,6 +62,7 @@ dialog::backdrop { background: #0f1f1899; }
 .dialog-body { padding: 20px; }
 .dialog-body h2 { font-size: 1.25rem; margin-bottom: 8px; }
 .dialog-body .row { margin-top: 20px; }
+.dialog-body #board { width: min(100%, 100dvh - 230px); margin: auto; }
 .fields { display: grid; gap: 10px; }
 .fields label { display: grid; grid-template-columns: 4.5em 1fr; align-items: center; font-weight: 600; }
 .fields :is(input, select) { width: 100%; min-width: 0; font-weight: 400; }
@@ -135,7 +136,7 @@ dialog::backdrop { background: #0f1f1899; }
 /* ---- game. By default (phone and tablet, upright): small video on top, board, moves in one line. */
 [data-screen=game] #work { display: grid; gap: 10px; }
 [data-screen=game] #source { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: center; }
-[data-screen=game] #stage { --tall: 104px; width: min(44vw, var(--tall) * var(--ratio)); }
+[data-screen=game] #stage { --tall: 95px; width: min(44vw, var(--tall) * var(--ratio)); }
 #controls { display: grid; gap: 8px; }
 #status { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 600; line-height: 1.2; min-height: 1.2em; }
 #status::before { content: ''; flex: none; width: 10px; height: 10px; border-radius: 50%; background: #2c8a63; }
@@ -170,7 +171,7 @@ dialog::backdrop { background: #0f1f1899; }
 .nav { display: flex; align-items: center; justify-content: center; gap: 4px; margin-top: 4px; }
 .nav button { width: 48px; padding: 0; border-color: transparent; background: none; }
 .nav button:enabled:hover { background: #e3eae3; }
-#position { min-width: 8.5em; text-align: center; font-size: .9rem; color: var(--soft); font-variant-numeric: tabular-nums; }
+#position { min-width: 7.6em; text-align: center; font-size: .9rem; color: var(--soft); font-variant-numeric: tabular-nums; }
 
 #record { display: grid; gap: 10px; }
 #record > [role=alert]:empty { margin-bottom: -10px; }
@@ -184,15 +185,15 @@ dialog::backdrop { background: #0f1f1899; }
 #moves button:hover { background: #e3eae3; }
 #moves [aria-current], #moves [aria-current]:hover { background: var(--amber-soft); border-color: #dcb845; }
 #no-moves { margin: 0; min-height: 44px; display: flex; align-items: center; }
-#actions { display: grid; grid-template-columns: repeat(3, auto); gap: 8px; }
+#actions { container-type: inline-size; display: grid; grid-template-columns: repeat(3, auto); gap: 8px; }
 #actions button { padding-inline: 10px; }
+@container (max-width: 359px) { #actions .icon { display: none; } }
 
 /* On an upright phone the question sits under the thumb and does not push the board. */
 @media (max-width: 859px) and (min-height: 501px) {
-  [data-screen=game] main { padding-top: 10px; }
+  [data-screen=game] main { padding-block: 10px calc(8px + env(safe-area-inset-bottom)); }
+  [data-screen=game] #board { width: min(100%, max(240px, 100dvh - 336px)); }
   [data-screen=game] #work { gap: 8px; }
-  #recalibrate { width: 44px; padding: 0; }
-  #recalibrate span { position: absolute; opacity: 0; pointer-events: none; }
   main:has(#notice) { padding-bottom: 200px; } /* so that the squares behind it can be scrolled into view */
   #notice { position: fixed; z-index: 1; inset: auto 8px calc(8px + env(safe-area-inset-bottom)); box-shadow: 0 8px 32px #0f1f1859; }
 }
@@ -200,6 +201,12 @@ dialog::backdrop { background: #0f1f1899; }
   [data-screen=game] #stage { --tall: 22dvh; }
   [data-screen=game] #board { width: min(100%, 54dvh); }
 }
+
+@media (max-width: 859px) and (min-height: 501px), (max-width: 759px) {
+  #recalibrate { width: 44px; padding: 0; }
+  #recalibrate span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+@media (max-width: 389px) { #status { font-size: .9rem; } }
 
 /* Wide screens: everything fits without scrolling the page; only the list of moves scrolls. */
 @media (min-width: 860px), (max-height: 500px) and (orientation: landscape) {
@@ -251,6 +258,10 @@ dialog::backdrop { background: #0f1f1899; }
   #moves { display: flex; flex: none; }
   #moves li { display: flex; }
   #moves button { min-height: 40px; }
+  /* No room for the list and a question: the question wins. */
+  #record:has(#notice) :is(#moves, #no-moves, #moves-title) { display: none; }
+  #notice { padding: 8px 12px; }
+  #notice p { margin-bottom: 4px; line-height: 1.3; }
   #controls { grid-template-columns: 1fr; gap: 6px; }
   #timeline { grid-area: auto; }
 }

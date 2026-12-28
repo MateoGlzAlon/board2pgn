@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { analyze, closeSource, openCamera, openFile, refine } from './capture.js'
+import Board from './Board.jsx'
 import Dialog from './Dialog.jsx'
 import Game from './Game.jsx'
 import Home from './Home.jsx'
@@ -22,7 +23,7 @@ export default function App() {
   const [refining, setRefining] = useState(false)
   const [rough, setRough] = useState(false) // the app placed the corners: they still have to be dragged and fitted
   const [opening, setOpening] = useState(null) // camera | file, while it opens
-  const [resume, setResume] = useState(false) // the camera goes on with the current game instead of a new one
+  const [resume, setResume] = useState(false) // go on with the current game instead of a new one; 'saved': its position is still to be confirmed
   const [question, setQuestion] = useState(null) // { title, text, action, onYes } waiting for a confirmation
   const [game, setGame] = useState(loadGame)
   const [status, setStatus] = useState({ state: 'saved', text: '' })
@@ -46,6 +47,7 @@ export default function App() {
   }, [])
 
   useEffect(() => {
+    if (game.fresh) return // the saved game is only replaced by the first move
     try { saveGame(game) } catch {
       setError('This browser cannot save the game. Download the PGN before closing.')
     }
@@ -65,7 +67,7 @@ export default function App() {
     wait.current.notice = value
     setNotice(value)
   }
-  const setMoves = moves => setGame(g => ({ ...g, moves }))
+  const setMoves = moves => setGame(g => ({ ...g, moves, fresh: false }))
 
   function goHome(message = '') {
     task.current?.abort()
@@ -75,6 +77,7 @@ export default function App() {
     changeNotice(null)
     setSource(null)
     setOpening(null)
+    setGame(g => g.fresh ? loadGame() : g)
     setError(message)
     setScreen('home')
   }
@@ -98,7 +101,7 @@ export default function App() {
   // A new game replaces the saved one, but only when the new analysis starts.
   function askToReplace(onYes) {
     if (!game.moves.length) return onYes()
-    setQuestion({ title: 'Start a new game?', text: 'It replaces your saved game. Download its PGN first if you want to keep it.', action: 'Start a new game', onYes })
+    setQuestion({ title: 'Start a new game?', text: 'Its first move replaces your saved game. Download the PGN first if you want to keep it.', action: 'Start a new game', onYes })
   }
 
   async function chooseCamera(deviceId, goOn) {
@@ -169,11 +172,20 @@ export default function App() {
 
   // ---- analysis
 
+  // The detector believes the position it is given, so a board set up differently would mix two games.
+  function askToStart() {
+    const go = () => start(source, corners, resume)
+    if (resume !== 'saved' || !game.moves.length) return go()
+    setQuestion({ title: 'Are the real pieces placed like this?', text: 'If not, set them up like this first.', moves: game.moves, action: 'Yes, continue', onYes: go })
+  }
+
   function start(kind, points, goOn) {
     const signal = newTask()
     const { videoWidth, videoHeight } = video.current
-    const base = goOn ? game : newGame()
-    setResume(kind === 'camera')
+    const { white, black, result } = game
+    const base = !goOn ? { ...newGame(), fresh: true }
+      : kind === 'camera' ? game : { ...newGame(), white, black, result, fresh: true } // a video starts again
+    setResume(true)
     setGame({ ...base, corners: points, size: [videoWidth, videoHeight] })
     setError('')
     changeNotice(null)
@@ -256,6 +268,7 @@ export default function App() {
   }
 
   function openSaved() {
+    goHome() // in case the camera is still opening
     setStatus({ state: 'saved', text: 'Saved game' })
     setScreen('game')
   }
@@ -281,7 +294,7 @@ export default function App() {
       <main ref={main} tabIndex={-1}>
         {error && <p id="error" role="alert">{error}</p>}
         {screen === 'home' && (
-          <Home game={game} opening={opening} onCamera={() => askToReplace(() => chooseCamera())} onResume={() => chooseCamera(undefined, true)}
+          <Home game={game} opening={opening} onCamera={() => askToReplace(() => chooseCamera())} onResume={() => chooseCamera(undefined, 'saved')} onCancel={() => goHome()}
             onFile={file => askToReplace(() => chooseFile(file))} onOpen={openSaved} onDelete={deleteSaved} />
         )}
         <div id="work">
@@ -295,7 +308,7 @@ export default function App() {
               {size && screen !== 'home' && <Overlay size={size} corners={corners} editing={screen === 'calibrate'} onChange={changeCorners} onComplete={completeCorners} />}
             </div>
             {screen === 'calibrate' && (
-              <CalibrationActions size={size} corners={corners} setCorners={changeCorners} refining={refining} rough={rough} setRough={setRough} onFit={() => completeCorners(corners)} onStart={() => start(source, corners, resume)} />
+              <CalibrationActions size={size} corners={corners} setCorners={changeCorners} refining={refining} rough={rough} setRough={setRough} onFit={() => completeCorners(corners)} onStart={askToStart} />
             )}
             {screen === 'game' && source && (
               <div id="controls">
@@ -322,6 +335,7 @@ export default function App() {
       {question && (
         <Dialog title={question.title} onClose={() => setQuestion(null)}>
           <p>{question.text}</p>
+          {question.moves && <Board moves={question.moves} ply={question.moves.length} />}
           <form method="dialog" className="row end">
             <button id="confirm-cancel">Cancel</button>
             <button id="confirm-ok" className="primary" onClick={question.onYes}>{question.action}</button>

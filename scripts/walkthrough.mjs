@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { Chess } from 'chess.js'
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
-import { boardProjection } from '../src/corners.js'
+import { boardProjection, turnCorners } from '../src/corners.js'
 
 const CORNERS = [[120, 60], [520, 60], [600, 440], [40, 440]]
 const out = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'digichess-'))
@@ -24,19 +24,20 @@ execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=s=64
 const whole = readFileSync(damaged)
 writeFileSync(damaged, whole.subarray(0, whole.length * 0.4))
 
-// A still board in the initial position, with grey round pieces.
-const board = join(out, 'board.webm')
-{
-  const at = boardProjection(CORNERS), px = Buffer.alloc(640 * 480, 110), n = 1600
+// A still board in the initial position, with grey round pieces, filmed after turning it 0, 90, 180 and 270 degrees.
+const boards = [0, 1, 2, 3].map(turns => {
+  const at = boardProjection(turnCorners(CORNERS, turns)), px = Buffer.alloc(640 * 480, 110), n = 1600
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const u = i / n * 8, v = j / n * 8, row = Math.floor(v)
     const piece = (row < 2 || row > 5) && Math.hypot(u % 1 - 0.5, v % 1 - 0.5) < 0.33
     const [x, y] = at(u / 8, v / 8).map(Math.floor)
     px[y * 640 + x] = piece ? (row < 2 ? 35 : 215) : (Math.floor(u) + row) % 2 ? 80 : 190
   }
-  writeFileSync(join(out, 'board.pgm'), Buffer.concat([Buffer.from('P5 640 480 255\n'), px]))
-  execFileSync('ffmpeg', ['-v', 'error', '-y', '-loop', '1', '-framerate', '10', '-t', '1', '-i', join(out, 'board.pgm'), '-c:v', 'libvpx', '-b:v', '4M', '-pix_fmt', 'yuv420p', board])
-}
+  const picture = join(out, `board-${turns}.pgm`), video = join(out, `board-${turns}.webm`)
+  writeFileSync(picture, Buffer.concat([Buffer.from('P5 640 480 255\n'), px]))
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-loop', '1', '-framerate', '10', '-t', '1', '-i', picture, '-c:v', 'libvpx', '-b:v', '4M', '-pix_fmt', 'yuv420p', video])
+  return video
+})
 
 const server = await createServer({ mode: 'fake', logLevel: 'error', server: { port: 0 } })
 await server.listen()
@@ -44,12 +45,14 @@ const url = server.resolvedUrls.local[0]
 const browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] })
 const errors = []
 
+const isPhone = size => Math.min(size.width, size.height) < 500
+
 async function open(size, path = '') {
-  const context = await browser.newContext({ viewport: size, hasTouch: size.width < 500, permissions: ['camera'], deviceScaleFactor: 2 })
+  const context = await browser.newContext({ viewport: size, hasTouch: isPhone(size), permissions: ['camera'], deviceScaleFactor: 2 })
   const page = await context.newPage()
   page.setDefaultTimeout(20000)
   page.on('pageerror', e => errors.push(e.message))
-  page.on('dialog', d => d.accept())
+  page.on('dialog', d => { errors.push(`browser dialog: ${d.message()}`); d.dismiss() })
   page.on('worker', w => { if (w.url().includes('detector-worker')) page.workersStarted = (page.workersStarted ?? 0) + 1 })
   await page.goto(url + path)
   return page
@@ -61,21 +64,63 @@ const waitMoves = (page, list) => page.waitForFunction(list =>
   [...document.querySelectorAll('#moves button')].map(b => b.dataset.san).join() === list.join(), list)
 const noOverflow = async page => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'overflows sideways')
 
+// The page can move when its texts change, so the picture is located again for every press.
+async function onPicture(page, [x, y]) {
+  const box = await page.locator('#overlay').boundingBox()
+  return [box.x + x * box.width / 640, box.y + y * box.height / 480]
+}
+async function tapPicture(page, points) {
+  const touch = isPhone(page.viewportSize())
+  for (const p of points) {
+    const at = await onPicture(page, p)
+    await (touch ? page.touchscreen.tap(...at) : page.mouse.click(...at))
+  }
+}
+const marks = page => page.locator('.corner').evaluateAll(gs => gs.map(g => g.getAttribute('transform').match(/[-\d.]+/g).slice(0, 2).map(Number)))
+const off = (a, b) => a.length === b.length ? Math.max(...a.map((p, i) => Math.hypot(p[0] - b[i][0], p[1] - b[i][1]))) : Infinity
+
+const dialogClosed = page => page.waitForFunction(() => !document.querySelector('dialog[open]'))
+async function addMove(page, san) {
+  await page.click('#open-add')
+  await page.selectOption('dialog[open] #manual-move', san)
+  await page.click('#add-move')
+  await dialogClosed(page)
+}
+async function savePgn(page, { white, result } = {}) {
+  await page.click('#save')
+  if (white) await page.fill('dialog[open] #white', white)
+  if (result) await page.selectOption('dialog[open] #result', result)
+  const [file] = await Promise.all([page.waitForEvent('download'), page.click('#download')])
+  await dialogClosed(page)
+  const chess = new Chess()
+  chess.loadPgn(readFileSync(await file.path(), 'utf8'))
+  return chess
+}
+async function pressSquares(page, ...squares) {
+  for (const square of squares) await page.click(`[data-square=${square}]`)
+}
+async function seed(page, line) {
+  const chess = new Chess()
+  const moves = line.split(' ').map(san => { const { from, to } = chess.move(san); return { san, from, to } })
+  await page.evaluate(moves => { localStorage.digichess = JSON.stringify({ moves, white: '', black: '', result: '*', date: '2026-12-28' }) }, moves)
+  await page.reload()
+  return moves.map(m => m.san)
+}
+
 async function wholeGame(name, size) {
   const page = await open(size)
   await shot(page, `${name}-1-home`)
   await noOverflow(page)
   await page.setInputFiles('#video-file', clip)
   await page.locator('[data-screen=calibrate]').waitFor()
-  const box = await page.locator('#overlay').boundingBox()
-  const at = ([x, y]) => [box.x + x * box.width / 640, box.y + y * box.height / 480]
-  const tap = p => size.width < 500 ? page.touchscreen.tap(...at(p)) : page.mouse.click(...at(p))
-  for (const c of [CORNERS[0], CORNERS[1], CORNERS[2]]) await tap(c)
+  await tapPicture(page, [CORNERS[2], CORNERS[0], CORNERS[1]])
   assert.ok(await page.locator('#start').isDisabled())
-  await tap([80, 400])
-  await page.mouse.move(...at([80, 400]))
+  assert.equal(await page.locator('#rotate-corners').count(), 0)
+  await tapPicture(page, [[80, 400]])
+  await page.locator('#start:enabled').waitFor()
+  await page.mouse.move(...await onPicture(page, [80, 400]))
   await page.mouse.down()
-  await page.mouse.move(...at(CORNERS[3]), { steps: 5 })
+  await page.mouse.move(...await onPicture(page, CORNERS[3]), { steps: 5 })
   await page.mouse.up()
   await shot(page, `${name}-2-calibrate`)
   await noOverflow(page)
@@ -106,34 +151,30 @@ async function wholeGame(name, size) {
 
   await page.click('#undo')
   await waitMoves(page, ['e4', 'e5', 'Nf3', 'Nc6'])
-  await page.selectOption('#manual-move', 'Bc4')
-  await page.click('#add-move')
+  await pressSquares(page, 'f1', 'c4')
   await waitMoves(page, ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4'])
   await page.click('#first')
   assert.ok(await page.locator('#prev').isDisabled())
   await page.click('#next')
   assert.equal(await page.locator('[data-square=e4] [data-piece=wp]').count(), 1)
 
-  await page.fill('#white', 'Ann')
-  await page.selectOption('#result', '1-0')
+  await savePgn(page, { white: 'Ann', result: '1-0' })
   await page.reload()
   await page.click('#open-saved')
   assert.deepEqual(await sans(page), ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4'])
   await page.click('#undo')
-  await page.selectOption('#manual-move', 'Bb5')
-  await page.click('#add-move')
+  await waitMoves(page, ['e4', 'e5', 'Nf3', 'Nc6'])
+  await addMove(page, 'Bb5')
   await shot(page, `${name}-5-saved`)
   await noOverflow(page)
-  const [file] = await Promise.all([page.waitForEvent('download'), page.click('#download')])
-  const chess = new Chess()
-  chess.loadPgn(readFileSync(await file.path(), 'utf8'))
+  const chess = await savePgn(page)
   assert.deepEqual(chess.history(), ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5'])
   assert.equal(chess.getHeaders().White, 'Ann')
   assert.equal(chess.getHeaders().Result, '1-0')
 
   // resume the saved game with the camera, placing the corners by keyboard only
   await page.click('#go-home')
-  await page.click('#use-camera')
+  await page.click('#resume-camera')
   await page.locator('[data-screen=calibrate]').waitFor()
   await page.focus('#place-corners')
   await page.keyboard.press('Enter')
@@ -143,6 +184,8 @@ async function wholeGame(name, size) {
   assert.notEqual(await x(), before)
   await page.focus('#start')
   await page.keyboard.press('Enter')
+  await page.locator('dialog[open] #board').waitFor()
+  await page.click('#confirm-ok')
   await page.locator('#moves button').nth(5).waitFor()
   assert.equal((await sans(page)).length, 6)
   assert.equal(page.workersStarted, 2)
@@ -157,32 +200,188 @@ async function wholeGame(name, size) {
 
 async function fitCorners() {
   const page = await open({ width: 390, height: 844 })
-  await page.setInputFiles('#video-file', board)
-  await page.locator('[data-screen=calibrate]').waitFor()
-  const box = await page.locator('#overlay').boundingBox()
-  const tapAll = async points => { for (const [x, y] of points) await page.touchscreen.tap(box.x + x * box.width / 640, box.y + y * box.height / 480) }
-  const marks = () => page.locator('.corner').evaluateAll(gs => gs.map(g => g.getAttribute('transform').match(/[-\d.]+/g).slice(0, 2).map(Number)))
-  const off = (a, b) => Math.max(...a.map((p, i) => Math.hypot(p[0] - b[i][0], p[1] - b[i][1])))
   const rough = CORNERS.map(([x, y], i) => [x + [9, -8, 7, -9][i], y + [8, 9, -8, -7][i]])
+  for (const [turns, order] of [[0, [0, 1, 2, 3]], [0, [2, 0, 3, 1]], [1, [3, 1, 0, 2]], [2, [1, 3, 2, 0]], [3, [0, 2, 1, 3]]]) {
+    await page.setInputFiles('#video-file', boards[turns])
+    await page.locator('[data-screen=calibrate]').waitFor()
+    await tapPicture(page, order.map(i => rough[i]))
+    await page.locator('#start:enabled').waitFor()
+    const wanted = turnCorners(CORNERS, turns), found = await marks(page)
+    assert.ok(off(found, wanted) < 3, `board turned ${turns * 90}, taps ${order}: ${JSON.stringify(found)}`)
+    await noOverflow(page)
+    if (turns === 1) await shot(page, 'phone-7-turned')
+    if (turns === 2) {
+      await page.click('#start')
+      await page.waitForFunction(() => document.querySelector('#progress')?.value > 0)
+      const { corners } = await page.workers().at(-1).evaluate(() => globalThis.fakeLog)
+      assert.ok(off(corners, wanted) < 3, 'the detector gets the turned corners')
+    }
+    await page.click('#go-home')
+    if (await page.locator('#saved').count()) {
+      await page.click('#delete-saved')
+      await page.click('#confirm-ok')
+      await page.locator('#saved').waitFor({ state: 'detached' })
+    }
+  }
 
-  await tapAll(rough)
+  await page.setInputFiles('#video-file', boards[0])
+  await page.locator('[data-screen=calibrate]').waitFor()
+  await tapPicture(page, rough)
   await page.locator('#start:enabled').waitFor()
-  assert.ok(off(await marks(), CORNERS) < 3, `the corners snap to the grid: ${off(await marks(), CORNERS)}`)
-  assert.equal(await page.locator('#flipped').count(), 0)
+  const before = await marks(page)
+  await page.click('#rotate-corners')
+  assert.deepEqual(await marks(page), turnCorners(before, 1), 'one press turns the board 90 degrees')
+  for (let i = 0; i < 3; i++) await page.click('#rotate-corners')
+  assert.deepEqual(await marks(page), before, 'four presses bring it back')
   await page.locator('.corner').first().focus()
   await page.keyboard.press('Shift+ArrowRight')
   await page.waitForTimeout(500)
-  assert.ok(off(await marks(), CORNERS) > 15, 'a change by hand is not fitted again')
-
+  assert.ok(off(await marks(page), CORNERS) > 15, 'a change by hand is not fitted again')
   await page.click('#clear-corners')
-  await tapAll([...rough.slice(2), ...rough.slice(0, 2)])
-  await page.locator('#flipped').waitFor()
-  await shot(page, 'phone-7-turned')
-  await noOverflow(page)
-  await page.click('#turn-corners')
-  assert.ok(off(await marks(), CORNERS) < 3, 'turning the corners puts them in order')
-  assert.equal(await page.locator('#flipped').count(), 0)
+  assert.equal(await page.locator('.corner').count(), 0)
+
+  // corners placed by the app are only a start: they are fitted when the player asks
+  await page.click('#go-home')
+  await page.setInputFiles('#video-file', boards[1])
+  await page.click('#place-corners')
+  await page.locator('h2', { hasText: 'Drag each ring to a corner' }).waitFor()
+  assert.ok(await page.locator('#start').isEnabled())
+  assert.equal(await page.locator('#rotate-corners').count(), 0)
+  for (let i = 0; i < 4; i++) {
+    await page.mouse.move(...await onPicture(page, (await marks(page))[i]))
+    await page.mouse.down()
+    await page.mouse.move(...await onPicture(page, rough[i]), { steps: 5 })
+    await page.mouse.up()
+  }
+  assert.ok(off(await marks(page), rough) < 3, 'the corners stay where they are dropped')
+  await page.click('#fit-corners')
+  await page.locator('#rotate-corners:enabled').waitFor()
+  assert.equal(await page.locator('#fit-corners').count(), 0)
+  assert.ok(off(await marks(page), turnCorners(CORNERS, 1)) < 3, 'Fit the grid snaps and turns the corners')
   await page.context().close()
+}
+
+// Opening the camera or a video starts a new game, so a saved one needs a confirmation.
+async function replaceSaved() {
+  const page = await open({ width: 390, height: 844 })
+  const saved = await seed(page, 'd4 d5 c4')
+  const stored = () => page.evaluate(() => JSON.parse(localStorage.digichess ?? '{"moves":[]}').moves.map(m => m.san))
+  for (const ask of [() => page.click('#use-camera'), () => page.setInputFiles('#video-file', clip), () => page.click('#delete-saved')]) {
+    await ask()
+    await page.click('#confirm-cancel')
+    await dialogClosed(page)
+    await page.waitForTimeout(200)
+    assert.equal(await page.locator('[data-screen=home]').count(), 1)
+    assert.deepEqual(await stored(), saved, 'cancelling keeps the saved game')
+  }
+  await page.setInputFiles('#video-file', clip)
+  await page.click('#confirm-ok')
+  await page.locator('[data-screen=calibrate]').waitFor()
+  await page.click('#go-home')
+  await page.click('#use-camera')
+  await page.click('#confirm-ok')
+  await page.click('#place-corners')
+  await page.click('#start')
+  await waitMoves(page, ['e4'])
+  await page.click('#go-home')
+  await page.click('#delete-saved')
+  await page.click('#confirm-ok')
+  await page.locator('#saved').waitFor({ state: 'detached' })
+  assert.deepEqual(await stored(), [])
+  await page.context().close()
+}
+
+async function boardAndKeys() {
+  const page = await open({ width: 1280, height: 800 })
+  const line = await seed(page, 'a4 b5 axb5 a6 bxa6 Bb7 axb7 Nc6')
+  await page.click('#open-saved')
+  await pressSquares(page, 'g1', 'g5')
+  assert.deepEqual(await sans(page), line, 'an illegal move does nothing')
+  await pressSquares(page, 'b7', 'a8')
+  await page.locator('#notice').waitFor()
+  const options = await page.locator('#notice [data-san]').evaluateAll(bs => bs.map(b => b.dataset.san).sort())
+  assert.deepEqual(options, ['bxa8=B', 'bxa8=N', 'bxa8=Q', 'bxa8=R'])
+  await shot(page, 'desktop-8-promotion')
+  await page.click('#notice [data-san="bxa8=N"]')
+  await waitMoves(page, [...line, 'bxa8=N'])
+  assert.equal(await page.locator('[data-square=a8] [data-piece=wn]').count(), 1)
+  assert.equal(await page.locator('#notice').count(), 0)
+  await pressSquares(page, 'd7', 'd5')
+  await waitMoves(page, [...line, 'bxa8=N', 'd5'])
+
+  const current = () => page.evaluate(() => [...document.querySelectorAll('#moves button')].findIndex(b => b.hasAttribute('aria-current')) + 1)
+  const press = async (key, ply) => {
+    await page.keyboard.press(key)
+    assert.equal(await current(), ply, `${key} goes to move ${ply}`)
+  }
+  await press('ArrowRight', 10)
+  await press('ArrowLeft', 9)
+  await press('ArrowLeft', 8)
+  assert.equal(await page.locator('[data-square=b7] [data-piece=wp]').count(), 1)
+  await press('ArrowRight', 9)
+  await page.click('#save')
+  await page.focus('#white')
+  await press('ArrowLeft', 9)
+  await page.focus('#download')
+  await press('ArrowLeft', 9)
+  await page.keyboard.press('Escape')
+  await dialogClosed(page)
+  await page.click('#first')
+  await press('ArrowLeft', 0)
+  await press('ArrowRight', 1)
+  await page.context().close()
+}
+
+// What a player needs must be on the screen without scrolling, and not covered by anything.
+async function layout(size) {
+  const page = await open(size)
+  const name = `${size.width}x${size.height}`, problems = []
+  const check = async (state, selectors) => {
+    await page.evaluate(() => scrollTo(0, 0))
+    problems.push(...await page.evaluate(([state, selectors]) => {
+      const found = document.documentElement.scrollWidth > innerWidth ? [`${state}: overflows sideways`] : []
+      for (const selector of selectors) {
+        const el = document.querySelector(selector)
+        if (!el) { found.push(`${state}: ${selector} is missing`); continue }
+        const { left, top, right, bottom } = el.getBoundingClientRect()
+        const spots = [[left + 4, top + 4], [right - 4, top + 4], [left + 4, bottom - 4], [right - 4, bottom - 4], [(left + right) / 2, (top + bottom) / 2]]
+        if (left < -0.5 || top < -0.5 || right > innerWidth + 0.5 || bottom > innerHeight + 0.5) {
+          found.push(`${state}: ${selector} is off the screen (${[left, top, right, bottom].map(Math.round)})`)
+        } else if (!spots.every(spot => el.contains(document.elementFromPoint(...spot)))) found.push(`${state}: ${selector} is covered`)
+      }
+      return found
+    }, [state, selectors]))
+    await page.screenshot({ path: join(out, `layout-${name}-${state}.png`) })
+  }
+  const game = ['#board', '#undo', '#save']
+
+  await check('home', [])
+  await page.setInputFiles('#video-file', clip)
+  await page.click('#place-corners')
+  await page.locator('#start:enabled').waitFor()
+  await check('placed', ['#start', '#fit-corners', '#overlay'])
+  await page.click('#fit-corners')
+  await page.locator('#rotate-corners:enabled').waitFor()
+  await check('calibrate', ['#start', '#rotate-corners', '#overlay'])
+  await page.click('#start')
+  await page.locator('#moves [data-san=e4]').waitFor()
+  await check('video', game)
+  await page.locator('#notice').waitFor()
+  // On an upright phone or tablet the question covers the buttons, never the board.
+  await check('doubt', [...size.width < 860 && size.height > 500 ? ['#board'] : game, '#notice [data-san=Nc6]'])
+  await seed(page, Array(20).fill('Nf3 Nf6 Ng1 Ng8').join(' '))
+  await page.click('#open-saved')
+  await check('saved', game)
+  await page.click('#go-home')
+  await page.click('#resume-camera')
+  await page.click('#place-corners')
+  await page.click('#start')
+  await check('position', ['#confirm-ok', 'dialog #board'])
+  await page.click('#confirm-ok')
+  await page.locator('[data-screen=game]').waitFor()
+  await check('long-game', game)
+  await page.context().close()
+  return problems.map(p => `${name} ${p}`)
 }
 
 async function badFiles() {
@@ -209,17 +408,61 @@ async function busyCamera() {
 // With kings ready to castle on both sides, O-O is legal again right after O-O.
 async function doubleClick() {
   const page = await open({ width: 1280, height: 800 }, '?corners=' + CORNERS.flat())
-  const chess = new Chess()
-  const moves = 'e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d3 d6'.split(' ').map(san => { const { from, to } = chess.move(san); return { san, from, to } })
-  await page.evaluate(moves => { localStorage.digichess = JSON.stringify({ moves, white: '', black: '', result: '*', date: '2026-12-28' }) }, moves)
-  await page.reload()
-  await page.click('#use-camera')
+  await seed(page, 'e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d3 d6')
+  await page.click('#resume-camera')
   await page.click('#pause')
+  await page.locator('#status[data-state=paused]').waitFor()
+  await page.click('#open-add')
   await page.selectOption('#manual-move', 'O-O')
   await page.evaluate(() => { const add = document.querySelector('#add-move'); add.click(); add.click() })
   await page.locator('#moves [data-san=O-O]').first().waitFor()
   await page.waitForTimeout(300)
   assert.equal((await sans(page)).length, 11, 'a double click adds one move')
+  await page.context().close()
+}
+
+// The detector plays the move while the dialog is open with that same move chosen.
+async function staleMove() {
+  const page = await open({ width: 1280, height: 800 }, '?corners=' + CORNERS.flat())
+  await page.setInputFiles('#video-file', clip)
+  await page.locator('#moves [data-san=e4]').waitFor()
+  await page.click('#open-add')
+  await page.selectOption('#manual-move', 'e5')
+  await page.locator('#moves [data-san=e5]').waitFor()
+  assert.equal(await page.inputValue('#manual-move'), '')
+  assert.ok(await page.locator('#add-move').isDisabled(), 'an outdated move cannot be added')
+  assert.equal(await page.locator('#error').count(), 0)
+  await page.context().close()
+}
+
+// The permission question stays unanswered: opening the camera can be cancelled, and a late answer changes nothing.
+async function cameraWaits() {
+  const page = await open({ width: 390, height: 844 })
+  const saved = await seed(page, 'd4 d5 c4 e6')
+  await page.evaluate(() => {
+    const ask = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices)
+    navigator.mediaDevices.getUserMedia = options => new Promise(resolve => { globalThis.allow = () => resolve(ask(options)) })
+  })
+  await page.click('#resume-camera')
+  await page.click('#cancel-opening')
+  await page.locator('#use-camera:enabled').waitFor()
+  await page.click('#resume-camera')
+  await page.click('#open-saved')
+  await page.evaluate(() => globalThis.allow())
+  await page.waitForTimeout(500)
+  assert.equal(await page.locator('.app').getAttribute('data-screen'), 'game')
+
+  // A new game without moves gives the saved one back.
+  await page.click('#go-home')
+  await page.click('#use-camera')
+  await page.click('#confirm-ok')
+  await page.evaluate(() => globalThis.allow())
+  await page.click('#place-corners')
+  await page.click('#start')
+  await page.click('#pause')
+  await page.click('#go-home')
+  await page.click('#open-saved')
+  assert.deepEqual(await sans(page), saved)
   await page.context().close()
 }
 
@@ -276,8 +519,10 @@ async function cornersFromUrl() {
   await page.locator('[data-screen=game]').waitFor()
   await page.waitForFunction(() => document.querySelector('#progress').value > 0)
   assert.deepEqual(await page.workers()[0].evaluate(() => globalThis.fakeLog.corners), CORNERS)
+  await page.locator('#moves [data-san=e4]').waitFor()
   await page.click('#go-home')
   await page.setInputFiles('#video-file', { name: 'x.mp4', mimeType: 'video/mp4', buffer: Buffer.from('nothing') })
+  await page.click('#confirm-ok')
   await page.locator('#error', { hasText: 'cannot read' }).waitFor()
 }
 
@@ -292,7 +537,13 @@ try {
     busyCamera(),
     doubleClick(),
     keyboardFocus(),
+    replaceSaved(),
+    boardAndKeys(),
+    staleMove(),
+    cameraWaits(),
   ])
+  const sizes = [[844, 390], [667, 375], [390, 844], [390, 664], [360, 640], [820, 1180], [1024, 768], [1280, 800], [1366, 768], [1920, 1080]]
+  assert.deepEqual((await Promise.all(sizes.map(([width, height]) => layout({ width, height })))).flat(), [])
   assert.deepEqual(errors, [])
 } finally {
   await browser.close()

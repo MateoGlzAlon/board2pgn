@@ -5,7 +5,7 @@ import Icon from './Icon.jsx'
 // The same position in the picture and on the digital board.
 const EXAMPLE = [['e4'], ['e5'], ['Nf3'], ['Nc6'], ['Bc4'], ['Bc5'], ['c3'], ['Nf6'], ['d3', 'd2', 'd3']].map(([san, from, to]) => ({ san, from, to }))
 
-export default function Home({ game, opening, onCamera, onResume, onFile, onOpen, onDelete }) {
+export default function Home({ game, opening, onCamera, onResume, onCancel, onFile, onOpen, onDelete }) {
   const count = Math.ceil(game.moves.length / 2)
   const day = new Date(game.date + 'T12:00').toLocaleDateString('en', { day: 'numeric', month: 'long' })
   return (
@@ -23,6 +23,7 @@ export default function Home({ game, opening, onCamera, onResume, onFile, onOpen
             }} />
             <label htmlFor="video-file"><Icon name="video" />{opening === 'file' ? 'Opening the video…' : 'Open a video'}</label>
           </span>
+          {opening && <button id="cancel-opening" className="quiet" onClick={onCancel}>Cancel</button>}
         </div>
         {count > 0 && (
           <div id="saved">
