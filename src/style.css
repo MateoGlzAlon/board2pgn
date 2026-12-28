@@ -165,7 +165,7 @@ dialog::backdrop { background: #0f1f1899; }
 .target { fill: #17251f55; }
 .target[data-capture] { fill: none; stroke: #17251f66; stroke-width: 4; }
 [data-can] { cursor: pointer; }
-#board text { font-size: 9px; font-weight: 700; fill: #12241b; }
+#board text { font-size: 8px; font-weight: 700; fill: #12241b; }
 .piece { stroke: #1b1b1b; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
 .piece.w { fill: #fff; } .piece.b { fill: #2a2a2a; }
 .piece .line, .piece .cross { fill: none; }
