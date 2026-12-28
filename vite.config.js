@@ -10,6 +10,7 @@ const fakeDetector = {
 }
 
 export default defineConfig(({ mode }) => ({
+  build: { target: ['es2023', 'safari16'] }, // newer targets write media queries that Safari 16.0 to 16.3 ignore
   plugins: [react(), mode === 'phone' && basicSsl(), mode === 'fake' && fakeDetector],
   worker: { plugins: () => [mode === 'fake' && fakeDetector] },
 }))
