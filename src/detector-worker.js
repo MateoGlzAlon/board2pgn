@@ -7,10 +7,10 @@ let detector
 onmessage = ({ data }) => {
   if (data.type === 'init') {
     detector = createDetector(data.options)
-    for (const san of data.moves) detector.play(san)
+    for (const { gap, fen, san } of data.moves) gap ? detector.jump(fen) : detector.play(san)
   } else if (data.type === 'push') {
     const events = detector.push(new Uint8ClampedArray(data.rgba), data.t) ?? []
-    postMessage({ type: 'push', t: data.t, events, moves: events.some(e => e.type === 'move') ? detector.history() : null })
+    postMessage({ type: 'push', t: data.t, events, moves: events.some(e => ['move', 'gap'].includes(e.type)) ? detector.history() : null })
   } else {
     // A move answers one position: a double click, or a move detected meanwhile, makes it out of date.
     if (data.type === 'undo') detector.undo()

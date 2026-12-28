@@ -82,7 +82,7 @@ export default function App() {
   // The detector does not know when the moves it was given were played, so those keep their time.
   const setMoves = moves => setGame(g => {
     let n = 0
-    while (n < moves.length && g.moves[n]?.san === moves[n].san) n++
+    while (n < moves.length && g.moves[n]?.san === moves[n].san && g.moves[n]?.fen === moves[n].fen) n++
     return { ...g, moves: [...g.moves.slice(0, n), ...moves.slice(n)], fresh: false }
   })
   const showTime = value => {
@@ -258,7 +258,7 @@ export default function App() {
   function onReply({ type, t, events, moves }) {
     if (type === 'fix') changeNotice(null)
     else watchHidden(t, events)
-    for (const e of events) if (e.type !== 'state') changeNotice(e.type === 'move' ? null : e)
+    for (const e of events) if (e.type !== 'state') changeNotice(['move', 'gap'].includes(e.type) ? null : e)
     if (moves) setMoves(moves)
   }
 
@@ -266,7 +266,7 @@ export default function App() {
   function watchHidden(t, events) {
     const h = hidden.current
     for (const e of events) if (e.type === 'state') h.moving = e.state === 'moving'
-    h.ms = h.moving && !events.some(e => e.type === 'move') ? h.ms + Math.min(t - h.t, 1000) : 0 // a pause does not count
+    h.ms = h.moving && !events.some(e => ['move', 'gap'].includes(e.type)) ? h.ms + Math.min(t - h.t, 1000) : 0 // a pause does not count
     h.t = t
     const told = h.ms > HIDDEN
     if (told !== h.told) setStatus(told ? { state: 'hidden', text: 'Cannot see the board' } : { state: 'stable', text: '' })

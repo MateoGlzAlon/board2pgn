@@ -1,12 +1,13 @@
 import picture from './assets/board.webp'
 import Board from './Board.jsx'
 import Icon from './Icon.jsx'
+import { chessAt, moveCount } from './game.js'
 
 // The same position in the picture and on the digital board.
 const EXAMPLE = [['e4'], ['e5'], ['Nf3'], ['Nc6'], ['Bc4'], ['Bc5'], ['c3'], ['Nf6'], ['d3', 'd2', 'd3']].map(([san, from, to]) => ({ san, from, to }))
 
 export default function Home({ game, opening, onCamera, onResume, onCancel, onFile, onOpen, onDelete }) {
-  const count = Math.ceil(game.moves.length / 2)
+  const count = game.moves.length && moveCount(chessAt(game.moves))
   const day = new Date(game.date + 'T12:00').toLocaleDateString('en', { day: 'numeric', month: 'long' })
   return (
     <section id="home">

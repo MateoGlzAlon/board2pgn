@@ -123,7 +123,7 @@ export function analyze({ video, corners, moves, from = 0, signal, isWaiting, ge
       height,
       corners: corners.map(toFrame),
     },
-    moves: moves.map(m => m.san),
+    moves,
   })
 
   // One frame at a time in the worker; the rest wait here, so a doubt stops the analysis at that exact frame.

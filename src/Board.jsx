@@ -88,7 +88,7 @@ export default function Board({ moves, ply, marked, turn, legal = [], adding, on
   const held = drag && pieceAt(drag.from)
   return (
     <div id="board">
-      <svg viewBox="0 0 360 360" role={adding ? 'group' : 'img'} aria-label={`Digital board${last ? `, last move ${last.from} to ${last.to}` : ''}`} {...pointer}>
+      <svg viewBox="0 0 360 360" role={adding ? 'group' : 'img'} aria-label={`Digital board${last?.from ? `, last move ${last.from} to ${last.to}` : ''}`} {...pointer}>
         {squares}
         {held && <g className={`piece held ${held.color}`} transform={`translate(${drag.x - 22.5} ${drag.y - 22.5})`}>{SHAPES[held.type]}</g>}
       </svg>

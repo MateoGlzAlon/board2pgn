@@ -21,6 +21,10 @@ const covered = join(out, 'covered.webm')
 execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=black:s=640x480:r=30:d=23',
   '-vf', "geq=lum='if(between(T,5,7)+between(T,8,20),235,16)':cb=128:cr=128", '-c:v', 'libvpx', '-b:v', '1M', covered])
 
+// Blue: the fake detector misses some moves.
+const gap = join(out, 'gap.webm')
+execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=blue:s=640x480:r=30:d=8', '-c:v', 'libvpx', '-b:v', '1M', gap])
+
 const audio = join(out, 'audio.webm')
 execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=d=2', '-c:a', 'libopus', audio])
 // Cut at 40%, with the index first so that the browser still opens it.
@@ -613,6 +617,49 @@ async function changeLast() {
   await page.context().close()
 }
 
+// The detector missed some moves: the list says so and the game goes on from the position after them.
+async function missedMoves() {
+  const page = await open({ width: 1280, height: 800 }, '?corners=' + CORNERS.flat())
+  await page.setInputFiles('#video-file', gap)
+  await page.locator('#status[data-state=finished]').waitFor()
+  assert.deepEqual(await page.locator('#moves button').allTextContents(), ['e4', 'e5', 'Some moves were missed', 'Nf6', 'd3'])
+  assert.deepEqual(await page.locator('#moves li').evaluateAll(rows => rows.map(r => r.dataset.number)), ['1', undefined, '4', '5'])
+  const [row, list] = await Promise.all(['#moves .gap button', '#moves'].map(s => page.locator(s).evaluate(el => el.clientWidth)))
+  assert.ok(list - row < 20, `the gap takes the whole row: ${row} of ${list}`)
+
+  await page.click('#moves .gap button')
+  await page.locator('#position', { hasText: 'Missed moves' }).waitFor()
+  await page.locator('#game [data-square=c4] [data-piece=wb]').waitFor()
+  assert.equal(await page.locator('#game g.last').count(), 0)
+  assert.ok(await page.locator('#change').isDisabled(), 'a gap is not a move')
+  await shot(page, 'desktop-12-gap')
+
+  // a new detector gets the gap too
+  await page.click('#moves [data-san=Nf6]')
+  await page.locator('#position', { hasText: 'Move 4, Black' }).waitFor()
+  await page.click('#change')
+  await drag(page, 'd7', 'd6')
+  await page.waitForFunction(() => document.querySelectorAll('#moves button').length === 5 && document.querySelector('#moves [data-san=d6]'))
+  assert.equal(page.workersStarted, 2)
+  await page.locator('#status[data-state=finished]').waitFor()
+
+  await page.click('#go-home')
+  await page.reload()
+  await page.locator('#saved', { hasText: '5 moves' }).waitFor()
+  await page.click('#open-saved')
+  await page.click('#save')
+  const [file] = await Promise.all([page.waitForEvent('download'), page.click('#download')])
+  assert.equal(readFileSync(await file.path(), 'utf8').match(/^\[White /gm).length, 2, 'one PGN game on each side of the gap')
+  await dialogClosed(page)
+  for (const left of [4, 3, 2]) {
+    await page.click('#undo')
+    await page.waitForFunction(n => document.querySelectorAll('#moves button').length === n, left)
+  }
+  await addMove(page, 'Nf3')
+  await waitMoves(page, ['e4', 'e5', 'Nf3'])
+  await page.context().close()
+}
+
 // Undoing a move the video left behind goes back to its moment, so that the moves after it are not lost.
 async function undoLate() {
   const page = await open({ width: 1280, height: 800 }, '?corners=' + CORNERS.flat())
@@ -798,6 +845,7 @@ try {
     lookBack(),
     undoLate(),
     changeLast(),
+    missedMoves(),
     hiddenBoard(),
     addingWaits(),
     cameraWaits(),

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import Board from './Board.jsx'
 import Dialog from './Dialog.jsx'
 import Icon from './Icon.jsx'
-import { buildPgn, chessAt, NAMES, SIDES } from './game.js'
+import { buildPgn, chessAt, moveCount, NAMES, SIDES } from './game.js'
 import { useKeepFocus } from './useKeepFocus.js'
 
 const NO_SQUARES = []
@@ -17,6 +17,7 @@ export default function Game({ game, turn, notice, view, lookingBack, onView, on
   const [escapes, setEscapes] = useState(0) // each Escape drops the picked piece
   const ply = Math.min(view ?? moves.length, moves.length)
   const live = ply === moves.length
+  const atGap = !!moves[ply - 1]?.gap
   const goTo = (n, show = onView) => { setAdding(null); setPromotion(null); show(Math.max(0, n)) }
 
   useEffect(() => setPromotion(null), [moves])
@@ -69,7 +70,7 @@ export default function Game({ game, turn, notice, view, lookingBack, onView, on
         <div className="nav" role="group" aria-label="Replay">
           <button id="first" aria-label="Go to the start" disabled={ply === 0} onClick={() => goTo(0)}><Icon name="first" /></button>
           <button id="prev" aria-label="Previous move" disabled={ply === 0} onClick={() => goTo(ply - 1)}><Icon name="back" /></button>
-          <span id="position">{live ? 'Latest move' : ply === 0 ? 'Start' : `Move ${Math.ceil(ply / 2)}, ${ply % 2 ? 'White' : 'Black'}`}</span>
+          <span id="position">{live ? 'Latest move' : ply === 0 ? 'Start' : atGap ? 'Missed moves' : `Move ${moveCount(chess)}, ${SIDES[chess.turn() === 'w' ? 'b' : 'w']}`}</span>
           <button id="next" aria-label="Next move" disabled={live} onClick={() => goTo(ply + 1)}><Icon name="next" /></button>
           <button id="last" aria-label="Go to the last move" disabled={live && !lookingBack} onClick={() => goTo(moves.length)}><Icon name="last" /></button>
         </div>
@@ -84,7 +85,7 @@ export default function Game({ game, turn, notice, view, lookingBack, onView, on
         <div id="moves-title"><h2>Moves</h2>{turn && <span className="hint">{turn}</span>}</div>
         <MoveList moves={moves} ply={ply} onSelect={n => goTo(n, onMove)} />
         <div id="actions">
-          {lookingBack || adding?.change ? <button id="change" disabled={!ply || !!adding} title="Change this move" onClick={change}><Icon name="undo" />Change</button>
+          {lookingBack || adding?.change ? <button id="change" disabled={!ply || atGap || !!adding} title="Change this move" onClick={change}><Icon name="undo" />Change</button>
             : <button id="undo" disabled={!moves.length || !live} onClick={onUndo}><Icon name="undo" />Undo</button>}
           <button id="open-add" disabled={!legal.length || !!adding} onClick={add}><Icon name="plus" />Add move</button>
           <button id="save" className="primary" disabled={!moves.length} onClick={() => setSaving(true)}><Icon name="download" />Save PGN</button>
@@ -132,12 +133,26 @@ function MoveList({ moves, ply, onSelect }) {
     return () => observer.disconnect()
   }, [moves, ply])
   if (!moves.length) return <p id="no-moves" className="hint">The moves appear here as you play.</p>
-  const cell = i => moves[i] && (
-    <button data-san={moves[i].san} aria-current={ply === i + 1 || undefined} onClick={() => onSelect(i + 1)}>{moves[i].san}</button>
+  const rows = [] // { number, cells: [white, black] } or { gap }, with positions in `moves`
+  let number = 1, black = false
+  moves.forEach(({ gap, fen }, i) => {
+    if (gap) {
+      const fields = fen.split(' ')
+      black = fields[1] === 'b'
+      number = +fields[5]
+      return rows.push({ gap, cells: [i] })
+    }
+    if (!black || !rows.length || rows.at(-1).gap) rows.push({ number, cells: black ? [null] : [] })
+    rows.at(-1).cells.push(i)
+    if (black) number++
+    black = !black
+  })
+  const cell = i => i === null ? <span key="none">…</span> : (
+    <button key={i} data-san={moves[i].san} aria-current={ply === i + 1 || undefined} onClick={() => onSelect(i + 1)}>{moves[i].san ?? 'Some moves were missed'}</button>
   )
   return (
     <ol id="moves" ref={list}>
-      {moves.map((_, i) => i % 2 === 0 && <li key={i}>{cell(i)}{cell(i + 1)}</li>)}
+      {rows.map(({ gap, number, cells }, i) => <li key={i} className={gap && 'gap'} data-number={number}>{cells.map(cell)}</li>)}
     </ol>
   )
 }
