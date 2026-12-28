@@ -466,6 +466,7 @@ async function fastVideo() {
   assert.deepEqual(await sans(page), ['e4', 'e5', 'Nf3'], 'the question stops a fast video too')
   await page.click('#notice [data-san=Nc6]')
   await page.locator('#status[data-state=finished]').waitFor()
+  assert.equal(await page.inputValue('#speed'), '8', 'the end of the video is not a slow browser')
   const times = await page.workers()[0].evaluate(() => globalThis.fakeLog.frames.map(f => f[0]))
   assert.ok(times.every((t, i) => !i || (t > times[i - 1] && t - times[i - 1] < 230)), `frames in order and close together: ${times}`)
   await page.context().close()

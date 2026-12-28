@@ -230,7 +230,7 @@ export function analyze({ video, corners, moves, from = 0, signal, isWaiting, ge
         throw Object.assign(new Error('damaged video'), { damagedAt: Math.max(0, last - frozen) })
       }
       if (t === null) {
-        if (speed > SAFE_SPEED && !document.hidden) limit()
+        if (speed > SAFE_SPEED && !video.ended && !document.hidden) limit()
         if (!video.ended && !document.hidden) await jump(Math.min(last + STEP, end))
       } else if (t === end || t - last > STEP * (getSpeed() > 1 ? 1.8 : 1.5)) {
         if (speed > SAFE_SPEED && t - last > 1) limit()
