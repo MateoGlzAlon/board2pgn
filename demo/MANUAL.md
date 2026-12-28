@@ -49,7 +49,7 @@ If the game already has moves, the grid does not fit itself. Check it with extra
 
 A video must start from the initial position. It is analyzed on your device and is never uploaded. Keep the tab visible: hiding it pauses the analysis.
 
-To analyze a video sooner, press **1×** to change to 2× or 4×, or **Fastest** (two arrows on narrow screens) to go as fast as your device can. If the app has a question, it still stops and waits for your answer. If moves are missing at high speed, press **Recalibrate** and analyze it at 1×.
+To analyze a video sooner, press the **1×** button to change to 2× or 4×, or **Fastest** (two arrows on narrow screens) to go as fast as your device can. If the app has a question, it still stops and waits for your answer. If moves are missing at high speed, analyze it again: press **Recalibrate**, then **Start**, and go back to 1× at once. The app remembers the last speed.
 
 ## If something goes wrong
 
@@ -60,7 +60,7 @@ To analyze a video sooner, press **1×** to change to 2× or 4×, or **Fastest**
 | A wrong move in the list | **Pause** → **Undo** → on the digital board, press the piece and then its square → **Resume**. |
 | An older wrong move | **Pause**, press **Undo** until that move is gone, make the right moves one by one on the digital board and press **Resume**. |
 | A promotion to a rook, bishop or knight | The app assumes a queen. Press **Undo**, move the pawn on the digital board and choose the piece. |
-| The grid no longer lines up | Press **Recalibrate** (only an icon on narrow screens), adjust the corners and press **Start**. With a video, the analysis starts over and the moves are deleted. |
+| The grid no longer lines up | Press **Recalibrate** (with videos and on narrow screens, only an icon with four corners), adjust the corners and press **Start**. With a video, the analysis starts over and the moves are deleted. |
 | **Undo** is disabled | You are looking at an earlier move. Go to the last move first. |
 | The camera or the video does not open | Press **Cancel** and try again. |
 | `make provision` says a port is taken | Run `make provision HTTP_PORT=8081 HTTPS_PORT=8444` and open that port. |

@@ -4,12 +4,13 @@
 
 ![Four moves on a filmed board appear on the digital board and in the list of moves](docs/images/game.gif)
 
-*Sped up 2×, with a synthetic video.* [Watch the full demo](demo/demo.mp4) (84 seconds) or [read the manual](demo/MANUAL.md).
+*A synthetic video, analyzed at 2× speed.* [Watch the full demo](demo/demo.mp4) (87 seconds) or [read the manual](demo/MANUAL.md).
 
 ## What it does
 
 - Follows the game through a fixed camera, or from a video file.
 - Shows the moves live on a digital board.
+- Analyzes a video at 1×, 2× or 4×, or as fast as your computer can.
 - Asks you when it is not sure which move was played.
 - Lets you undo, correct and replay moves.
 - Saves the game as PGN, which any chess program can open.
@@ -61,6 +62,8 @@ Five full test games, one real and four synthetic (made with 3D graphics):
 | --- | --- | --- |
 | Above the board | 1 real, 1 synthetic | 2 of 2 |
 | At an angle | 3 synthetic | 3 of 3 |
+
+With the **Fastest** button, eight test games were exact, 4 to 7 times faster than the video. This was measured on one Mac with Chromium.
 
 The five games are also exact when the corners are marked up to 3 % of the picture width off. All the results: [precise corners](docs/results.md) and [rough corners](docs/results-finger.md).
 
