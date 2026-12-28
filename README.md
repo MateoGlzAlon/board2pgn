@@ -33,7 +33,7 @@ With `npm run phone`, open the `https://192.168…:4173` address listed as "Netw
 
 ## Certificate warning on phones
 
-Phones only allow the camera over HTTPS. The certificate is self-signed, so the browser warns you the first time: choose to continue (on iPhone, "Show Details", then "visit this website"). Real phones, Safari and physical cameras have not been tested yet.
+Phones only allow the camera over HTTPS. The certificate is self-signed, so the browser warns you the first time: choose to continue (on iPhone, "Show Details", then "visit this website"). Real phones and physical cameras have not been tested yet; Safari, only with video files on a Mac.
 
 ## Use
 
