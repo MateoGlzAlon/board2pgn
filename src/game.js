@@ -1,13 +1,22 @@
 import { Chess } from 'chess.js'
 
+// An entry of `moves` is a move { san, from, to, t } or a gap { gap: true, fen, t }: moves were missed and the game goes on from `fen`.
 export function chessAt(moves, ply = moves.length) {
   const chess = new Chess()
-  for (const { san } of moves.slice(0, ply)) chess.move(san)
+  for (const { gap, fen, san } of moves.slice(0, ply)) gap ? chess.load(fen) : chess.move(san)
   return chess
 }
 
+// Full moves started, also the missed ones.
+export const moveCount = chess => chess.moveNumber() - (chess.turn() === 'w' ? 1 : 0)
+
+// A PGN game cannot skip moves, so each gap starts another game from its position. Only the last one has the result.
 export function buildPgn({ moves, white, black, result, date }) {
-  const chess = chessAt(moves)
+  const ends = moves.flatMap((m, i) => m.gap && i && !moves[i - 1].gap ? [i] : [])
+  return [...ends.map(end => pgnOf(chessAt(moves, end), { white, black, result: '*', date })), pgnOf(chessAt(moves), { white, black, result, date })].join('\n')
+}
+
+function pgnOf(chess, { white, black, result, date }) {
   const clean = name => name?.replace(/["\\\r\n]/g, ' ').trim() || '?'
   if (result === '*' && chess.isCheckmate()) result = chess.turn() === 'w' ? '0-1' : '1-0'
   if (result === '*' && (chess.isStalemate() || chess.isInsufficientMaterial())) result = '1/2-1/2'
