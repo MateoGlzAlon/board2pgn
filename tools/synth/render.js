@@ -1,6 +1,6 @@
-// Uso: node tools/synth/render.js <nombre> [--plies N] [--out archivo.mp4]
-// Lee test/fixtures/<nombre>.pgn y configs.js; escribe samples/<nombre>.mp4 y test/fixtures/<nombre>.json.
-// Con --out es una prueba: no toca samples ni fixtures.
+// Usage: node tools/synth/render.js <name> [--plies N] [--out file.mp4]
+// Reads test/fixtures/<name>.pgn and configs.js; writes samples/<name>.mp4 and test/fixtures/<name>.json.
+// With --out it is a trial run: samples and fixtures are not touched.
 import { spawn, execFileSync } from 'node:child_process'
 import { once } from 'node:events'
 import { readFileSync, writeFileSync, renameSync } from 'node:fs'
@@ -15,10 +15,10 @@ const here = dirname(fileURLToPath(import.meta.url))
 const fixtures = resolve(here, '../../test/fixtures')
 const { values: opt, positionals: [name] } = parseArgs({ allowPositionals: true, options: { plies: { type: 'string' }, out: { type: 'string' } } })
 const cfg = configs[name]
-if (!cfg) throw new Error(`Nombre desconocido: ${name}. Hay: ${Object.keys(configs).join(', ')}`)
-if (opt.plies && !opt.out) throw new Error('--plies necesita --out')
+if (!cfg) throw new Error(`Unknown name: ${name}. Available: ${Object.keys(configs).join(', ')}`)
+if (opt.plies && !opt.out) throw new Error('--plies needs --out')
 
-// samples/ está en la raíz del repositorio principal, también desde un worktree.
+// samples/ is in the root of the main repository, also when run from a worktree.
 const gitDir = execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: here, encoding: 'utf8' }).trim()
 const out = opt.out ? resolve(opt.out) : join(dirname(gitDir), 'samples', `${name}.mp4`)
 const tmp = out.replace(/\.mp4$/, '.part.mp4')
@@ -53,14 +53,14 @@ try {
   }
   ff.stdin.end()
   const [code] = await closed
-  if (code) throw new Error(`ffmpeg terminó con código ${code}`)
+  if (code) throw new Error(`ffmpeg exited with code ${code}`)
   renameSync(tmp, out)
 
   const round = v => Math.round(v * 100) / 100
   const meta = {
     video: `${name}.mp4`, width: 1280, height: 720, corners, view: cfg.view, synthetic: true,
     moves: plan.steps.map(s => ({ san: s.san, start: round(s.start), end: round(s.end) })),
-    // Solo en los difíciles. bump: esquinas tras el golpe de cámara; todas sin contar la vibración.
+    // Hard videos only. bump: corners after the camera knock; none of the corners include the vibration.
     ...(cfg.hard && { bump, feints: plan.feints.map(f => ({ start: round(f.start), end: round(f.end) })) }),
   }
   writeFileSync(opt.out ? out.replace(/\.mp4$/, '.json') : join(fixtures, `${name}.json`), JSON.stringify(meta, null, 2) + '\n')

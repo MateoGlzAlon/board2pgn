@@ -8,7 +8,7 @@ const smooth = v => { v = clamp(v); return v * v * (3 - 2 * v) }
 const mix = (a, b, u) => a + (b - a) * u
 const V = (x, y, z) => new THREE.Vector3(x, y, z)
 
-// Perfiles torneados [radio, altura]
+// Lathe profiles [radius, height]
 const LATHE = {
   p: [[.29, 0], [.29, .07], [.25, .12], [.26, .16], [.17, .24], [.11, .42], [.10, .56], [.17, .60], [.17, .63], [.09, .66], [.15, .72], [.175, .80], [.15, .89], [.08, .95], [0, .965]],
   r: [[.33, 0], [.33, .09], [.28, .15], [.29, .19], [.20, .28], [.165, .5], [.165, .76], [.24, .84], [.25, .88], [.25, .98], [.17, .98], [.17, .93], [0, .93]],
@@ -17,9 +17,9 @@ const LATHE = {
   q: [[.37, 0], [.37, .10], [.31, .17], [.32, .22], [.20, .33], [.13, .65], [.12, 1.02], [.23, 1.08], [.23, 1.12], [.13, 1.15], [.16, 1.30], [.24, 1.46], [.19, 1.46], [.12, 1.50], [.07, 1.53], [.075, 1.58], [.04, 1.62], [0, 1.63]],
   k: [[.38, 0], [.38, .10], [.32, .17], [.33, .22], [.21, .34], [.14, .68], [.13, 1.10], [.25, 1.16], [.25, 1.20], [.14, 1.23], [.17, 1.36], [.22, 1.52], [.18, 1.57], [.06, 1.61], [0, 1.62]],
 }
-const GRIP = { p: .78, r: .86, n: .95, b: 1.1, q: 1.3, k: 1.36 } // altura a la que agarran los dedos
+const GRIP = { p: .78, r: .86, n: .95, b: 1.1, q: 1.3, k: 1.36 } // height where the fingers grip
 
-// Cuello y cabeza con sección elíptica: [y, z, semieje x, semieje en el plano]
+// Neck and head with elliptical sections: [y, z, x semi-axis, in-plane semi-axis]
 function loft(sections) {
   const N = 28, pos = [], idx = []
   const dirs = sections.map((s, i) => {
@@ -87,7 +87,7 @@ function pieceMesh(type, material, solid) {
     s.bezierCurveTo(.09, .30, .20, .18, .18, 0)
     const geo = new THREE.ExtrudeGeometry(s, { depth: .16, bevelEnabled: true, bevelSize: .035, bevelThickness: .06, bevelSegments: 4, curveSegments: 16 })
     geo.translate(0, 0, -.08)
-    add(geo, 0, .31).rotation.y = Math.PI / 2 // hocico hacia -z
+    add(geo, 0, .31).rotation.y = Math.PI / 2 // muzzle towards -z
   }
   return g
 }
@@ -117,7 +117,7 @@ function grain(ctx, x, y, w, h, strength, rand) {
   ctx.restore()
 }
 
-// Mano derecha: origen en el punto de agarre, el brazo sale hacia +z.
+// Right hand: origin at the grip point, the arm goes towards +z.
 function handMesh(cfg) {
   const g = new THREE.Group()
   const skin = new THREE.MeshPhysicalMaterial({ color: cfg.skin, roughness: .62, sheen: .3, sheenColor: '#ff9a7a' })
@@ -184,7 +184,7 @@ window.setup = (cfg, plan) => {
   Object.assign(key.shadow.camera, { left: -13, right: 13, top: 13, bottom: -13, near: 1, far: 45 })
   scene.add(key)
 
-  // Mesa y tablero (superficie de juego en y = 0)
+  // Table and board (playing surface at y = 0)
   const tableTex = canvasTexture(2048, (c, s) => {
     c.fillStyle = cfg.table; c.fillRect(0, 0, s, s)
     grain(c, 0, 0, s, s, .03, rand)
@@ -244,7 +244,7 @@ window.setup = (cfg, plan) => {
   cam.updateMatrixWorld()
   const aim = cam.quaternion.clone()
 
-  // Vibración y golpe: giros de cámara equivalentes a (dx, dy) px en el centro.
+  // Vibration and knock: camera turns that amount to (dx, dy) px at the centre.
   const pxAngle = 2 * Math.tan(fov * Math.PI / 360) / H
   const turn = (dx, dy, roll = 0) => {
     cam.quaternion.copy(aim)
@@ -266,7 +266,7 @@ window.setup = (cfg, plan) => {
       a * 3e-4 * Math.sin(t * 2.9))
   }
 
-  // Lente: el píxel de salida p (en semidiagonales) lee p·(1+k·r²)/(1+k).
+  // Lens: output pixel p (in half diagonals) reads p·(1+k·r²)/(1+k).
   const k = hard?.lens ?? 0
   const lensTarget = k && new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 4 })
   const lensScene = new THREE.Scene()
@@ -283,7 +283,7 @@ window.setup = (cfg, plan) => {
     depthTest: false,
   })))
   const lensCam = new THREE.OrthographicCamera(-1, 1, 1, -1, -1, 1)
-  const distort = p => { // inversa, por punto fijo
+  const distort = p => { // inverse, by fixed-point iteration
     let x = p.x, y = p.y
     for (let i = 0; i < 40; i++) {
       const s = (1 + k) / (1 + k * (x * x * W * W + y * y * H * H) / (W * W + H * H))
@@ -292,7 +292,7 @@ window.setup = (cfg, plan) => {
     return { x, y }
   }
 
-  // Alguien pasa entre la luz y el tablero: solo se ve su sombra, de borde difuso.
+  // Someone walks between the light and the board: only their soft-edged shadow is seen.
   const person = new THREE.Mesh(new THREE.PlaneGeometry(10, 26), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide }))
   person.castShadow = true
   person.visible = false
@@ -315,7 +315,7 @@ window.setup = (cfg, plan) => {
     const s = plan.passes?.find(p => t >= p.t && t < p.t + p.dur)
     person.visible = !!s
     if (!s) return
-    const u = (t - s.t) / s.dur * 2 - 1 // frena hacia el centro
+    const u = (t - s.t) / s.dur * 2 - 1 // slows down towards the middle
     person.position.copy(toLight).multiplyScalar(8)
       .addScaledVector(across, s.dir * 18 * (.35 * u + .65 * u ** 3) + s.stop * (1 - u * u))
       .addScaledVector(along, s.height)
@@ -326,7 +326,7 @@ window.setup = (cfg, plan) => {
   const gripAt = (c, pose) => V(pose.x, ground(pose.x) + GRIP[plan.pieces[c.id].type] * size, pose.z)
 
   function pose(t) {
-    // Se recalcula todo desde cero: el fotograma solo depende de t.
+    // Everything is computed from scratch: a frame depends only on t.
     plan.pieces.forEach((p, i) => { meshes[i].position.set(p.x, ground(p.x), p.z); meshes[i].rotation.y = p.rot })
     hand.visible = false
     for (const s of visits) {
@@ -339,7 +339,7 @@ window.setup = (cfg, plan) => {
       if (s.hover) entry.y += .9
       const leave = s.feint ? above(s.over[1]) : gripAt(last, last.to)
       const rest = p => V(p.x * .6 + dir * 2, 4, dir * 18)
-      const reach = (p, u) => { // u=0 fuera de cuadro, u=1 agarrando
+      const reach = (p, u) => { // u=0 out of frame, u=1 gripping
         const e = smooth(u)
         const v = rest(p).lerp(p, e)
         v.y += 1.2 * Math.sin(Math.PI * e)
@@ -375,18 +375,18 @@ window.setup = (cfg, plan) => {
       }
       if (handPos) {
         hand.visible = true
-        if (hard) handPos.add(V(.012 * Math.sin(t * 9), .01 * Math.sin(t * 11 + 1), .012 * Math.sin(t * 7 + 2))) // pulso
+        if (hard) handPos.add(V(.012 * Math.sin(t * 9), .01 * Math.sin(t * 11 + 1), .012 * Math.sin(t * 7 + 2))) // hand tremor
         hand.position.copy(handPos)
         hand.rotation.y = Math.atan2(dir * 2.5 - handPos.x * .5, dir * 11 - handPos.z * .4)
       }
     }
   }
 
-  // Deriva lenta más una autoexposición que reacciona con retraso a la mano.
+  // Slow drift plus an auto exposure that reacts late to the hand.
   const phase = rand() * 6
   const exposure = t => {
     if (hard) {
-      // Autoexposición brusca: salta al entrar o salir la mano y también sin motivo.
+      // Abrupt auto exposure: it jumps when the hand comes or goes, and also for no reason.
       let g = 1
       for (const s of visits) g += hard.autoExposure * .7 * (smooth((t - s.start - .35) / .25) - smooth((t - s.end - .2) / .3))
       let prev = 1
@@ -415,7 +415,7 @@ window.setup = (cfg, plan) => {
     renderer.toneMappingExposure = exposure(t)
     const moving = visits.some(s => t >= s.start - .1 && t <= s.end + .1) || (plan.bumpAt && Math.abs(t - plan.bumpAt - .3) < .4)
     movePerson(t)
-    const n = moving ? 8 : 1 // desenfoque de movimiento: obturador a 1/30 s
+    const n = moving ? 8 : 1 // motion blur: 1/30 s shutter
     for (let j = 0; j < n; j++) {
       pose(t + j / n / 30)
       shakeCam(t + j / n / 30)
