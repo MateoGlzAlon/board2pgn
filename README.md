@@ -1,53 +1,88 @@
 # digichess
 
-Film a real chessboard and get a live digital board and a PGN. The video never leaves your device.
+**Film a real chessboard and get a live digital board and a PGN file.**
 
-- [Manual](demo/MANUAL.md)
-- [Demo video](demo/demo.mp4) (84 seconds, with synthetic videos)
-- [Measured results](docs/results.md): 5 of 5 test games exact. Only one is a real video; the other four are synthetic.
+![Four moves on a filmed board appear on the digital board and in the list of moves](docs/images/game.gif)
 
-## Start with Docker
+*Sped up 2×, with a synthetic video.* [Watch the full demo](demo/demo.mp4) (84 seconds) or [read the manual](demo/MANUAL.md).
+
+## What it does
+
+- Follows the game through a fixed camera, or from a video file.
+- Shows the moves live on a digital board.
+- Asks you when it is not sure which move was played.
+- Lets you undo, correct and replay moves.
+- Saves the game as PGN, which any chess program can open.
+
+The video never leaves your device.
+
+## Quick start
+
+You need [Docker](https://docs.docker.com/get-docker/).
 
 ```sh
+git clone https://github.com/MateoGlzAlon/digichess.git
+cd digichess
 make provision     # build and start the app
-make deprovision   # stop it and remove its container and network
-make help          # list all the commands
 ```
 
-- On this computer: `http://localhost:8080`
-- On a phone on the same Wi-Fi: the `https://…:8443` address that `make provision` prints
+Open `http://localhost:8080`. To stop the app, run `make deprovision`.
 
-If a port is taken: `make provision HTTP_PORT=8081 HTTPS_PORT=8444`.
+**On a phone:** connect it to the same Wi-Fi and open the `https://…:8443` address that `make provision` prints. The browser warns you about the certificate because it is self-signed: choose to continue.
 
-## Start without Docker
+**Port taken?** Run `make provision HTTP_PORT=8081 HTTPS_PORT=8444`.
 
-Needs Node.js 22 or newer.
+**Without Docker:** with Node.js 22 or newer, run `npm install` and `npm run dev`, then open `http://localhost:5173`.
 
-```sh
-npm install
-npm run dev      # on this computer: http://localhost:5173
-npm run phone    # for your phone, on the same Wi-Fi
-```
+## How to use it
 
-With `npm run phone`, open the `https://192.168…:4173` address listed as "Network" on your phone.
+1. Set up the pieces in the initial position and fix the camera so that it sees all 64 squares. From above is best.
+2. Choose **Use the camera** or **Open a video**.
+3. Tap the four corners of the board, in any order. The grid fits itself. Press **Start**.
+4. Play. Look at the list of moves from time to time and correct any mistake.
+5. Press **Save PGN**.
 
-## Certificate warning on phones
+![The grid fitted to the board after tapping the four corners](docs/images/corners.jpg)
 
-Phones only allow the camera over HTTPS. The certificate is self-signed, so the browser warns you the first time: choose to continue (on iPhone, "Show Details", then "visit this website"). Real phones and physical cameras have not been tested yet; Safari, only with video files on a Mac.
+## How it works
 
-## Use
+1. The four corners tell the app where each square is in the picture.
+2. The app looks at 8 frames per second and waits until the hand is gone and the board is still.
+3. It compares the board with every legal move and records the one that explains the change.
+4. If two moves fit, it asks. If none fits, it warns you.
 
-1. Choose the camera, or a video that starts from the initial position.
-2. Tap the four corners of the board, in any order. The grid fits itself; check it, and drag a corner or press Rotate if needed.
-3. Play. If the app is unsure, pick the move. Check the list from time to time: it can contain a wrong move. To fix one, press Undo and make the right move on the digital board. At the end, press Save PGN.
+There is no server and no trained model: everything is plain JavaScript in the browser, with [chess.js](https://github.com/jhlywa/chess.js) for the rules.
+
+## Accuracy
+
+Five full test games, one real and four synthetic (made with 3D graphics):
+
+| Camera | Games | Exact, without help |
+| --- | --- | --- |
+| Above the board | 1 real, 1 synthetic | 2 of 2 |
+| At an angle | 3 synthetic | 3 of 3 |
+
+The five games are also exact when the corners are marked up to 3 % of the picture width off. All the results: [precise corners](docs/results.md) and [rough corners](docs/results-finger.md).
+
+## Limits
+
+- It has not been tested on a real phone or with a physical camera. In Safari, only video files on a Mac have been tested.
+- No full game filmed at an angle with a real camera has been tested.
+- It can miss a move or record a wrong one. In the hardest synthetic video, with roughly marked corners, it only gets the first 18 of 38 plies (moves by one player).
+- The game must start from the initial position, and the camera and the board must not move.
 
 ## Development
 
-- `make check`: checks that Node.js, npm, ffmpeg and Docker are installed.
-- `npm test`: Node tests.
-- `make evaluate ARGS="--help"`: options for measuring the detector. The videos are not in the repository.
-- `npm run test:app [folder]`: walks through the app in Chromium and saves screenshots (needs ffmpeg).
-- `npm run dev:fake`: the app with a fake detector that follows a script.
-- `?corners=x,y,x,y,x,y,x,y`: corners a8, h8, h1, a1 in video px; skips calibration.
+```sh
+npm install
+npm run dev     # the app, with live reload
+npm test        # the tests (needs ffmpeg)
+```
 
-The pieces in `src/Board.jsx` are the "Cburnett" set by Colin M.L. Burnett, under a BSD license: see [NOTICE.txt](public/NOTICE.txt).
+[CONTRIBUTING.md](CONTRIBUTING.md) explains the other tools and where everything is.
+
+## License
+
+[MIT](LICENSE) © 2026 Mateo González.
+
+The chess pieces are the "Cburnett" set by Colin M.L. Burnett, under a BSD license. The app also includes chess.js (BSD) and React (MIT). Their licenses are in [NOTICE.txt](public/NOTICE.txt).
