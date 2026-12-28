@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { analyze, closeSource, openCamera, openFile, refine } from './capture.js'
+import { analyze, closeSource, MAX_SPEED, openCamera, openFile, refine } from './capture.js'
 import Board from './Board.jsx'
 import Dialog from './Dialog.jsx'
 import Game from './Game.jsx'
@@ -24,12 +24,15 @@ export default function App() {
   const [rough, setRough] = useState(false) // the app placed the corners: they still have to be dragged and fitted
   const [opening, setOpening] = useState(null) // camera | file, while it opens
   const [resume, setResume] = useState(false) // go on with the current game instead of a new one; 'saved': its position is still to be confirmed
+  const [adding, setAdding] = useState(false) // a move is being made by hand on the digital board
   const [question, setQuestion] = useState(null) // { title, text, action, onYes } waiting for a confirmation
   const [game, setGame] = useState(loadGame)
   const [status, setStatus] = useState({ state: 'saved', text: '' })
+  const [view, setView] = useState(null) // number of moves on the digital board; null: all, also the new ones
+  const [at, setAt] = useState(null) // second of the video shown while looking back; the analysis waits
   const [notice, setNotice] = useState(null) // unresolved ambiguous or illegal event
   const [paused, setPaused] = useState(false)
-  const [speed, setSpeed] = useState(1) // of a video: 1, 2, 4 or Infinity, as fast as this device can
+  const [speed, setSpeed] = useState(1) // of a video, from 1 to MAX_SPEED; slower if this device cannot keep up
   const [error, setError] = useState('')
   const [cameras, setCameras] = useState({ cameras: [], cameraId: '' })
 
@@ -37,10 +40,11 @@ export default function App() {
   const video = useRef(null)
   const progress = useRef(null)
   const time = useRef(null)
+  const analyzed = useRef(0) // part of the video already analyzed, from 0 to 1
   const detector = useRef(null)
   const task = useRef(null) // AbortController of the opening or analysis in progress
   const fitting = useRef(null) // AbortController of the corner fit in progress
-  const wait = useRef({ paused: false, notice: null, speed: 1 }) // read by the loop without going through render
+  const wait = useRef({ paused: false, notice: null, adding: false, speed: 1 }) // read by the loop without going through render
 
   useEffect(() => {
     const el = video.current
@@ -69,7 +73,19 @@ export default function App() {
     wait.current.notice = value
     setNotice(value)
   }
-  const setMoves = moves => setGame(g => ({ ...g, moves, fresh: false }))
+  // The detector does not know when the moves it was given were played, so those keep their time.
+  const setMoves = moves => setGame(g => {
+    let n = 0
+    while (n < moves.length && g.moves[n]?.san === moves[n].san) n++
+    return { ...g, moves: [...g.moves.slice(0, n), ...moves.slice(n)], fresh: false }
+  })
+  const showTime = value => {
+    if (!progress.current) return
+    const { duration } = video.current
+    progress.current.value = value
+    progress.current.style.setProperty('--analyzed', analyzed.current)
+    time.current.textContent = `${clock(value * duration)} / ${clock(duration)}`
+  }
 
   function goHome(message = '') {
     task.current?.abort()
@@ -77,6 +93,8 @@ export default function App() {
     closeSource(video.current)
     detector.current = null
     changeNotice(null)
+    setView(null)
+    setAt(null)
     setSource(null)
     setOpening(null)
     setGame(g => g.fresh ? loadGame() : g)
@@ -182,16 +200,23 @@ export default function App() {
   }
 
   function start(kind, points, goOn) {
-    const signal = newTask()
     const { videoWidth, videoHeight } = video.current
     const { white, black, result } = game
     const base = !goOn ? { ...newGame(), fresh: true }
       : kind === 'camera' ? game : { ...newGame(), white, black, result, fresh: true } // a video starts again
     setResume(true)
-    setGame({ ...base, corners: points, size: [videoWidth, videoHeight] })
+    changePaused(false)
+    run(kind, { ...base, corners: points, size: [videoWidth, videoHeight] })
+  }
+
+  // Analyzes from second `from`, when the real board already shows the moves of `base`.
+  function run(kind, base, from = 0) {
+    const signal = newTask()
+    setGame(base)
+    setView(null)
+    setAt(null)
     setError('')
     changeNotice(null)
-    changePaused(false)
     setStatus({ state: 'stable', text: '' })
     setScreen('game')
     const fail = e => {
@@ -204,16 +229,16 @@ export default function App() {
     try {
       const run = analyze({
         video: video.current,
-        corners: points,
+        corners: base.corners,
         moves: base.moves,
+        from,
         signal,
-        isWaiting: () => wait.current.paused || (kind === 'file' && wait.current.notice?.type === 'ambiguous'),
+        isWaiting: () => wait.current.paused || wait.current.adding || (kind === 'file' && wait.current.notice?.type === 'ambiguous'),
         getSpeed: () => wait.current.speed,
         onReply,
         onProgress: value => {
-          if (!progress.current) return
-          progress.current.value = value
-          time.current.textContent = `${clock(value * video.current.duration)} / ${clock(video.current.duration)}`
+          analyzed.current = value
+          showTime(value)
         },
       })
       detector.current = run
@@ -235,6 +260,8 @@ export default function App() {
     task.current?.abort()
     detector.current = null
     changeNotice(null)
+    setView(null)
+    setAt(null)
     setScreen('calibrate')
   }
 
@@ -253,9 +280,45 @@ export default function App() {
     setError('The picture rotated. Mark the corners again; your game is still saved.')
   }
 
+  // ---- looking back
+
+  // Shows the board after `ply` moves and, in a video, the picture of that moment. The moves found later stay.
+  function lookAt(ply, seconds) {
+    const last = ply >= game.moves.length
+    if (source !== 'file') return setView(last ? null : ply)
+    const to = seconds ?? (last ? null : (game.moves[ply - 1]?.t ?? 0) / 1000)
+    setView(to === null ? null : ply)
+    setAt(to)
+    detector.current?.look(to)
+    showTime(to === null ? analyzed.current : to / video.current.duration)
+  }
+
+  function onSeek(value) {
+    if (value >= analyzed.current) return lookAt(game.moves.length)
+    const seconds = value * video.current.duration
+    const next = game.moves.findIndex(m => m.t > seconds * 1000)
+    lookAt(next < 0 ? game.moves.length : next, seconds)
+  }
+
+  function goOnFromHere() {
+    const kept = game.moves.slice(0, view), lost = game.moves.length - kept.length
+    const go = () => { changePaused(false); run(source, { ...game, moves: kept }, at) }
+    if (!lost) return go()
+    setQuestion({
+      title: `Analyze again from ${clock(at)}?`, action: 'Analyze again', onYes: go,
+      text: `The ${lost === 1 ? 'move' : `${lost} moves`} after this point will be deleted and looked for again.`,
+    })
+  }
+
   // ---- corrections
 
-  function play(san) {
+  // `ply`: moves before this one. While looking back it replaces all the later ones, which are looked for again.
+  function play(san, ply = game.moves.length) {
+    if (at !== null) {
+      const { from, to } = chessAt(game.moves, ply).move(san)
+      return run(source, { ...game, moves: [...game.moves.slice(0, ply), { san, from, to, t: at * 1000 }] }, at)
+    }
+    setView(null)
     if (detector.current) detector.current.play(san, game.moves.length)
     else {
       const { from, to } = chessAt(game.moves).move(san)
@@ -283,7 +346,9 @@ export default function App() {
   const turn = useMemo(() => turnText(chessAt(game.moves)), [game.moves])
   const over = ['finished', 'error'].includes(status.state)
   const asking = source === 'file' && notice?.type === 'ambiguous'
-  const shown = over ? status
+  const shown = at !== null ? { state: 'paused', text: 'Looking back' }
+    : adding && source === 'file' ? { state: 'moving', text: 'Waiting for your move' }
+    : over ? status
     : paused ? { state: 'paused', text: 'Paused' }
     : asking ? { state: 'moving', text: 'Waiting for your answer' }
     : { state: status.state, text: status.text || turn }
@@ -318,18 +383,21 @@ export default function App() {
                 <p id="status" role="status" data-state={shown.state}>{shown.text}</p>
                 {source === 'file' && (
                   <div id="timeline">
-                    <progress id="progress" ref={progress} max="1" aria-label="Video analyzed" />
+                    <input type="range" id="progress" ref={progress} min="0" max="1" step="0.002" defaultValue="0" aria-label="Position in the video"
+                      title="Drag to go back in the video" onChange={e => onSeek(+e.target.value)} />
                     <span ref={time} />
                   </div>
                 )}
                 <div className="row">
-                  <button id="pause" disabled={over} onClick={() => changePaused(!paused)}><Icon name={paused ? 'play' : 'pause'} /><span>{paused ? 'Resume' : 'Pause'}</span></button>
+                  {at !== null ? <button id="go-on" className="primary" title="Analyze again from here" onClick={goOnFromHere}><Icon name="play" /><span>Go on from here</span></button>
+                    : <button id="pause" disabled={over} onClick={() => changePaused(!paused)}><Icon name={paused ? 'play' : 'pause'} /><span>{paused ? 'Resume' : 'Pause'}</span></button>}
                   {source === 'file' && (
                     <>
-                      <button id="speed" disabled={over} aria-label={`Speed ${speed === Infinity ? 'maximum' : speed + '×'}`} title="Change the speed"
-                        onClick={() => changeSpeed({ 1: 2, 2: 4 }[speed] ?? 1)}>{speed === Infinity ? 'Max' : speed + '×'}</button>
-                      <button id="fastest" disabled={over} aria-pressed={speed === Infinity} title="Analyze the whole video as fast as possible"
-                        onClick={() => changeSpeed(speed === Infinity ? 1 : Infinity)}><Icon name="fast" /><span>Fastest</span></button>
+                      <select id="speed" aria-label="Speed" title="Speed" value={speed} onChange={e => changeSpeed(+e.target.value)}>
+                        {Array.from({ length: MAX_SPEED }, (_, i) => <option key={i} value={i + 1}>{i + 1}×</option>)}
+                      </select>
+                      <button id="fastest" aria-pressed={speed === MAX_SPEED} title="Analyze the whole video as fast as possible"
+                        onClick={() => changeSpeed(speed === MAX_SPEED ? 1 : MAX_SPEED)}><Icon name="fast" /><span>Fastest</span></button>
                     </>
                   )}
                   <button id="recalibrate" title="Recalibrate" onClick={recalibrate}><Icon name="corners" /><span>Recalibrate</span></button>
@@ -338,7 +406,8 @@ export default function App() {
             )}
           </div>
           {screen === 'game' && (
-            <Game game={game} turn={source ? null : turn} notice={notice} onPlay={play} onUndo={undo}
+            <Game game={game} turn={source ? null : turn} notice={notice} view={view} lookingBack={at !== null} onView={lookAt} onStep={n => setView(view + n)}
+              onAdding={value => { wait.current.adding = value && source === 'file'; setAdding(value) }} onPlay={play} onUndo={undo}
               onDismiss={() => changeNotice(null)} onDetails={details => setGame(g => ({ ...g, ...details }))} />
           )}
         </div>

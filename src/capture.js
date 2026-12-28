@@ -1,7 +1,7 @@
 // Camera, video and analysis loop. No React here: the interface only receives events.
 const STEP = 1 / 8 // seconds between analyzed frames
 const FRAME_WIDTH = 640 // the size tools/evaluate.js measures; smaller videos are not enlarged
-const MAX_SPEED = 7 // 60 pictures a second at this speed still show one every STEP
+export const MAX_SPEED = 8 // 60 pictures a second at this speed still show one about every STEP
 const MAX_FROZEN = 4 // seconds of a file without a new picture before calling it damaged
 const MAX_QUEUE = 8 // frames of a file waiting for the detector, about one second
 
@@ -106,9 +106,11 @@ export function refine(video, corners, signal) {
   })
 }
 
-// Returns { play, undo, done }. `done` settles when the video ends or `signal` aborts.
+// Returns { play, undo, look, done }. `done` settles when the video ends or `signal` aborts.
+// A file is analyzed from second `from`, where the board must already show `moves`.
+// look(seconds) stops the analysis and shows that picture of a file; look(null) goes on where it was.
 // onReply receives { events, moves? } for each analyzed frame and each fix, in order.
-export function analyze({ video, corners, moves, signal, isWaiting, getSpeed, onReply, onProgress }) {
+export function analyze({ video, corners, moves, from = 0, signal, isWaiting, getSpeed, onReply, onProgress }) {
   const { width, height, toFrame, grab } = frameReader(video)
   const worker = new Worker(new URL('./detector-worker.js', import.meta.url), { type: 'module' })
   signal.addEventListener('abort', () => worker.terminate())
@@ -125,8 +127,10 @@ export function analyze({ video, corners, moves, signal, isWaiting, getSpeed, on
   // One frame at a time in the worker; the rest wait here, so a doubt stops the analysis at that exact frame.
   const queue = []
   let busy = false
+  let looking = null
+  let over = false
   const pump = () => {
-    if (busy || !queue.length || isWaiting()) return
+    if (busy || !queue.length || looking !== null || isWaiting()) return
     busy = true
     const frame = queue.shift()
     worker.postMessage(frame, [frame.rgba])
@@ -168,10 +172,19 @@ export function analyze({ video, corners, moves, signal, isWaiting, getSpeed, on
   // Always seeking would be simpler, but with sparse keyframes each seek costs ~200 ms.
   async function file() {
     const end = video.duration
-    let last = 0
+    if (video.error) { // analyzing again a damaged video: only loading it clears the error
+      await new Promise((ok, fail) => {
+        video.addEventListener('loadeddata', ok, { once: true })
+        video.addEventListener('error', fail, { once: true })
+        video.load()
+      })
+    }
+    let last = from
+    let shown = null
     let frozen = 0
     let speed = 1
     let top = MAX_SPEED
+    let draining = false
     const jump = async t => {
       video.pause()
       speed = 1
@@ -180,17 +193,26 @@ export function analyze({ video, corners, moves, signal, isWaiting, getSpeed, on
       capture(t)
       last = t
     }
-    await jump(0)
-    while (!signal.aborted && last < end) {
-      if (isWaiting() || document.hidden) {
+    await jump(from)
+    while (!signal.aborted && (last < end || busy || queue.length || looking !== null)) {
+      if (looking !== shown) {
+        video.pause()
+        speed = 1
+        shown = looking
+        await seek(video, shown ?? last)
+        continue
+      }
+      if (looking !== null || isWaiting() || document.hidden) {
         video.pause()
         await sleep(50)
         continue
       }
-      if (queue.length >= MAX_QUEUE) {
+      draining = queue.length >= MAX_QUEUE || ((draining || last >= end) && (busy || queue.length > 0))
+      if (draining) {
         video.pause()
         speed = 1
-        await drained()
+        pump()
+        await sleep(10)
         continue
       }
       video.playbackRate = speed = Math.min(speed, top, getSpeed())
@@ -208,7 +230,7 @@ export function analyze({ video, corners, moves, signal, isWaiting, getSpeed, on
         if (!video.ended && !document.hidden) await jump(Math.min(last + STEP, end))
       } else if (t === end || t - last > STEP * (getSpeed() > 1 ? 1.8 : 1.5)) {
         if (speed > 1) top = Math.max(2, top * 0.95)
-        while (!signal.aborted && !isWaiting() && queue.length < MAX_QUEUE && last < t) await jump(Math.min(last + STEP, t))
+        while (!signal.aborted && looking === null && !isWaiting() && queue.length < MAX_QUEUE && last < t) await jump(Math.min(last + STEP, t))
       } else if (Math.floor(t / STEP + 0.01) > Math.floor(last / STEP + 0.01)) {
         capture(t)
         last = t
@@ -216,7 +238,6 @@ export function analyze({ video, corners, moves, signal, isWaiting, getSpeed, on
       }
     }
     video.pause()
-    await drained()
   }
 
   // A damaged video: finish the frames already taken, so their moves are kept, and say where it broke.
@@ -231,7 +252,11 @@ export function analyze({ video, corners, moves, signal, isWaiting, getSpeed, on
   return {
     play: (san, ply) => worker.postMessage({ type: 'play', san, ply }),
     undo: () => worker.postMessage({ type: 'undo' }),
-    done: Promise.race([video.srcObject ? camera() : file().catch(damaged), failed]).finally(awake),
+    look(time) {
+      looking = time
+      if (over) video.currentTime = time ?? video.duration
+    },
+    done: Promise.race([video.srcObject ? camera() : file().catch(damaged), failed]).finally(() => { over = true; awake() }),
   }
 }
 

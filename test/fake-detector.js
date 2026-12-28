@@ -39,7 +39,7 @@ export function createDetector({ width, height, corners }) {
       return events
     },
     undo() { chess.undo(); times.pop(); pending = false },
-    play(san) { move(san, 0) },
+    play(san) { move(san, log.frames.at(-1)?.[0] ?? 0) },
     fen: () => chess.fen(),
     pgn: () => chess.pgn(),
     history: () => chess.history({ verbose: true }).map(({ san, from, to }, i) => ({ san, from, to, t: times[i] })),

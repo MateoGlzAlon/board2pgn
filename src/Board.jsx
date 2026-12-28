@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { chessAt } from './game.js'
+import { chessAt, NAMES, SIDES } from './game.js'
 
 // The usual "Cburnett" chess pieces, by Colin M.L. Burnett (BSD license, see public/NOTICE.txt), in a 45x45 box.
 const SHAPES = {
@@ -11,37 +11,86 @@ const SHAPES = {
   k: <><path className="cross" d="M22.5 11.63V6M20 8h5" /><path d="M22.5 25s4.5-7.5 3-10.5c0 0-1-2.5-3-2.5s-3 2.5-3 2.5c-1.5 3 3 10.5 3 10.5M12.5 37c5.5 3.5 14.5 3.5 20 0v-7s9-4.5 6-10.5c-4-6.5-13.5-3.5-16 4V27v-3.5c-2.5-7.5-12-10.5-16-4-3 6 6 10.5 6 10.5z" /><path className="line" d="M12.5 30c5.5-3 14.5-3 20 0M12.5 33.5c5.5-3 14.5-3 20 0M12.5 37c5.5-3 14.5-3 20 0" /></>,
 }
 
-// `legal` moves can be played by pressing a piece and then a square: onPick gets the ones that fit
-// (several for a promotion). The same moves are in the "Add a move" dialog, for the keyboard.
-export default function Board({ moves, ply, marked, legal = [], onPick }) {
+// `turn` lets that side's pieces be moved by dragging them or by pressing a piece and then a square: onPick gets the
+// `legal` moves that fit (several for a promotion), and onIllegal the two squares if there is none.
+// With `adding`, the keyboard can reach the squares too.
+export default function Board({ moves, ply, marked, turn, legal = [], adding, onPick, onIllegal }) {
   const last = moves[ply - 1]
   const [picked, setPicked] = useState(null)
+  const [drag, setDrag] = useState(null) // { from, again, x, y } while a piece is held
+  const board = chessAt(moves, ply).board()
+  const pieceAt = square => board[8 - square[1]]['abcdefgh'.indexOf(square[0])]
+  const mine = square => !!turn && pieceAt(square)?.color === turn
   const targets = legal.filter(m => m.from === picked)
-  const press = square => {
-    const chosen = targets.filter(m => m.to === square)
-    setPicked(!chosen.length && square !== picked && legal.some(m => m.from === square) ? square : null)
+
+  const move = (from, to) => {
+    setPicked(null)
+    const chosen = legal.filter(m => m.from === from && m.to === to)
     if (chosen.length) onPick(chosen)
+    else onIllegal(from, to)
   }
-  const squares = chessAt(moves, ply).board().flatMap((row, y) => row.map((piece, x) => {
+  const press = square => {
+    if (mine(square)) setPicked(square === picked ? null : square)
+    else if (picked) move(picked, square)
+  }
+
+  // The drawing can be narrower than its box, so the browser does the conversion.
+  const point = e => {
+    const { x, y } = new DOMPoint(e.clientX, e.clientY).matrixTransform(e.currentTarget.getScreenCTM().inverse())
+    return { x, y }
+  }
+  const squareAt = ({ x, y }) => x >= 0 && y >= 0 && x < 360 && y < 360 ? 'abcdefgh'[Math.floor(x / 45)] + (8 - Math.floor(y / 45)) : null
+  const pointer = turn && {
+    onPointerDown(e) {
+      const at = point(e), square = squareAt(at)
+      if (e.button || !square) return
+      if (!mine(square)) {
+        if (adding && !picked && pieceAt(square)) onIllegal(square)
+        return
+      }
+      e.currentTarget.setPointerCapture(e.pointerId)
+      setDrag({ from: square, again: square === picked, ...at })
+      setPicked(square)
+    },
+    onPointerMove(e) { if (drag) setDrag({ ...drag, ...point(e) }) },
+    onPointerCancel() { setDrag(null) },
+    onPointerUp(e) {
+      const square = squareAt(point(e))
+      setDrag(null)
+      if (!drag) { if (square && !e.button) press(square) }
+      else if (square === drag.from) setPicked(drag.again ? null : square)
+      else if (square) move(drag.from, square)
+      else setPicked(null)
+    },
+  }
+
+  const squares = board.flatMap((row, y) => row.map((piece, x) => {
     const square = 'abcdefgh'[x] + (8 - y)
     const kind = marked?.includes(square) ? 'marked' : last?.from === square || last?.to === square ? 'last' : undefined
+    const target = targets.some(m => m.to === square)
+    const usable = mine(square) || target
+    const keyboard = adding && usable && {
+      tabIndex: 0, role: 'button', 'aria-label': piece ? `${SIDES[piece.color]} ${NAMES[piece.type]}, ${square}` : square, 'aria-pressed': square === picked,
+      onKeyDown(e) { if (['Enter', ' '].includes(e.key)) { e.preventDefault(); press(square) } },
+    }
     return (
-      <g key={square} data-square={square} className={kind} transform={`translate(${x * 45} ${y * 45})`}
-        data-can={targets.some(m => m.to === square) || legal.some(m => m.from === square) || undefined} onClick={() => press(square)}>
+      <g key={square} data-square={square} className={kind} transform={`translate(${x * 45} ${y * 45})`} data-can={usable || undefined} {...keyboard}>
         <rect className={(x + y) % 2 ? 'dark' : 'light'} width="45" height="45" />
         {kind && <rect className="tint" width="45" height="45" />}
-        {square === picked && targets.length > 0 && <rect className="picked" width="45" height="45" />}
+        {square === picked && <rect className="picked" width="45" height="45" />}
         {x === 0 && <text x="2" y="10">{8 - y}</text>}
         {y === 7 && <text x="39" y="43.5">{square[0]}</text>}
-        {piece && <g className={`piece ${piece.color}`} data-piece={piece.color + piece.type}>{SHAPES[piece.type]}</g>}
-        {targets.some(m => m.to === square) && <circle className="target" cx="22.5" cy="22.5" r={piece ? 20 : 7} data-capture={!!piece || undefined} />}
+        {piece && <g className={`piece ${piece.color}`} data-piece={piece.color + piece.type} opacity={drag?.from === square ? 0.35 : undefined}>{SHAPES[piece.type]}</g>}
+        {target && <circle className="target" cx="22.5" cy="22.5" r={piece ? 20 : 7} data-capture={!!piece || undefined} />}
       </g>
     )
   }))
+  const held = drag && pieceAt(drag.from)
   return (
     <div id="board">
-      <svg viewBox="0 0 360 360" role="img" aria-label={`Digital board${last ? `, last move ${last.from} to ${last.to}` : ''}`}>
+      <svg viewBox="0 0 360 360" role={adding ? 'group' : 'img'} aria-label={`Digital board${last ? `, last move ${last.from} to ${last.to}` : ''}`} {...pointer}>
         {squares}
+        {held && <g className={`piece held ${held.color}`} transform={`translate(${drag.x - 22.5} ${drag.y - 22.5})`}>{SHAPES[held.type]}</g>}
       </svg>
     </div>
   )

@@ -151,11 +151,10 @@ try {
   await hasMoves(n)
   await page.waitForTimeout(1200)
   await press('#pause')
-  running = '5. Videos can go faster: 2× or 4×'
+  running = '5. Videos can go faster, up to 8×'
   await caption(running)
-  await press('#speed')
-  await page.waitForTimeout(500)
-  await press('#speed')
+  await moveTo('#speed')
+  await app.selectOption('#speed', '4')
   await moveTo('#moves-title') // so that the pointer does not cover the speed
   await follow(finished)
   await caption('End of the video', 1500)

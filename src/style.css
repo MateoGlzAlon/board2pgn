@@ -150,10 +150,12 @@ dialog::backdrop { background: #0f1f1899; }
 #timeline { display: flex; align-items: center; gap: 8px; }
 #timeline span { color: var(--soft); font-size: .8rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 #timeline span:empty { display: none; }
-#progress { flex: 1; min-width: 0; width: 100%; height: 6px; border: 0; border-radius: 3px; background: #d6ddd6; appearance: none; overflow: hidden; }
-#progress::-webkit-progress-bar { background: #d6ddd6; }
-#progress::-webkit-progress-value { background: var(--green); }
-#progress::-moz-progress-bar { background: var(--green); }
+/* Thin line, but tall enough for a finger. */
+#progress { --analyzed: 0; --line: linear-gradient(90deg, var(--green) calc(100% * var(--analyzed)), #d6ddd6 0); flex: 1; min-width: 0; width: 100%; height: 32px; min-height: 0; margin: -7px 0; padding: 0; border: 0; background: none; appearance: none; cursor: pointer; }
+#progress::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: var(--line); }
+#progress::-moz-range-track { height: 6px; border-radius: 3px; background: var(--line); }
+#progress::-webkit-slider-thumb { width: 16px; height: 16px; margin-top: -5px; border: 0; border-radius: 50%; background: var(--green); appearance: none; }
+#progress::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: var(--green); }
 
 #board svg { display: block; width: 100%; }
 [data-screen=game] #board { width: min(100%, 62dvh); margin: auto; }
@@ -164,7 +166,9 @@ dialog::backdrop { background: #0f1f1899; }
 .picked { fill: #2f7fd8; opacity: .55; }
 .target { fill: #17251f55; }
 .target[data-capture] { fill: none; stroke: #17251f66; stroke-width: 4; }
-[data-can] { cursor: pointer; }
+[data-can] { cursor: pointer; touch-action: none; outline: none; }
+[data-can]:focus-visible > rect:first-child { stroke: #2f7fd8; stroke-width: 6; }
+.held { pointer-events: none; }
 #board text { font-size: 8px; font-weight: 700; fill: #12241b; }
 .piece { stroke: #1b1b1b; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
 .piece.w { fill: #fff; } .piece.b { fill: #2a2a2a; }
@@ -206,13 +210,13 @@ dialog::backdrop { background: #0f1f1899; }
   [data-screen=game] #board { width: min(100%, 54dvh); }
 }
 
-#speed { min-width: 58px; padding-inline: 8px; font-variant-numeric: tabular-nums; }
+#speed { padding-inline: 9px 26px; background-position: right 5px center; font-weight: 600; cursor: pointer; font-variant-numeric: tabular-nums; }
 [aria-pressed=true], [aria-pressed=true]:enabled:hover { background: var(--amber-soft); border-color: #dcb845; }
 /* A video has four buttons, so the narrow layouts show only the icons. */
 @media (max-width: 859px), (max-height: 500px) {
   #controls .row { flex-wrap: nowrap; gap: 6px; }
   #controls .row button { min-width: 44px; padding: 0; }
-  #controls .row button:not(#speed) { width: 44px; }
+  #controls .row button { width: 44px; }
   #controls .row span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 @media (max-width: 389px) { #status { font-size: .9rem; } }
@@ -260,7 +264,7 @@ dialog::backdrop { background: #0f1f1899; }
 @media (max-height: 500px) and (orientation: landscape) {
   [data-screen=game] #work { grid-template: auto minmax(0, 1fr) auto / calc(100dvh - 64px) minmax(0, 1fr); gap: 8px 16px; }
   [data-screen=game] #work #source { display: grid; grid-area: 1 / 2; }
-  [data-screen=game] #work #stage { --tall: 92px; width: min(20vw, 100vw - 100dvh - 190px, var(--tall) * var(--ratio)); margin: 0; }
+  [data-screen=game] #work #stage { --tall: 92px; width: min(20vw, 100vw - 100dvh - 206px, var(--tall) * var(--ratio)); margin: 0; }
   #work #game { display: contents; }
   [data-screen=game] #work #board { grid-area: 1 / 1 / 4; }
   .nav { grid-area: 3 / 2; margin: 0; }

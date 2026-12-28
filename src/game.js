@@ -18,7 +18,8 @@ export function buildPgn({ moves, white, black, result, date }) {
   return chess.pgn({ maxWidth: 80 }) + '\n'
 }
 
-const SIDES = { w: 'White', b: 'Black' }
+export const NAMES = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' }
+export const SIDES = { w: 'White', b: 'Black' }
 
 export function turnText(chess) {
   if (chess.isCheckmate()) return `Checkmate, ${SIDES[chess.turn() === 'w' ? 'b' : 'w']} wins`

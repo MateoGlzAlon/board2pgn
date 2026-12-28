@@ -81,10 +81,28 @@ const off = (a, b) => a.length === b.length ? Math.max(...a.map((p, i) => Math.h
 
 const dialogClosed = page => page.waitForFunction(() => !document.querySelector('dialog[open]'))
 async function addMove(page, san) {
+  const { from, to } = new Chess(await fen(page)).move(san)
   await page.click('#open-add')
-  await page.selectOption('dialog[open] #manual-move', san)
-  await page.click('#add-move')
-  await dialogClosed(page)
+  await drag(page, from, to)
+}
+// Position on the digital board, White or Black to move according to the moves before it.
+const fen = page => page.evaluate(() => {
+  const at = [...document.querySelectorAll('#moves button')].findIndex(b => b.hasAttribute('aria-current')) + 1
+  const rows = '87654321'.split('').map(r => 'abcdefgh'.split('').map(f => {
+    const piece = document.querySelector(`#game [data-square=${f}${r}] [data-piece]`)?.dataset.piece
+    return !piece ? '1' : piece[0] === 'w' ? piece[1].toUpperCase() : piece[1]
+  }).join(''))
+  return `${rows.join('/').replace(/1+/g, s => s.length)} ${at % 2 ? 'b' : 'w'} - - 0 1`
+})
+async function drag(page, from, to) {
+  const middle = async square => {
+    const b = await page.locator(`#game [data-square=${square}] > rect`).first().boundingBox()
+    return [b.x + b.width / 2, b.y + b.height / 2]
+  }
+  await page.mouse.move(...await middle(from))
+  await page.mouse.down()
+  await page.mouse.move(...await middle(to), { steps: 4 })
+  await page.mouse.up()
 }
 async function savePgn(page, { white, result } = {}) {
   await page.click('#save')
@@ -296,7 +314,17 @@ async function boardAndKeys() {
   const line = await seed(page, 'a4 b5 axb5 a6 bxa6 Bb7 axb7 Nc6')
   await page.click('#open-saved')
   await pressSquares(page, 'g1', 'g5')
-  assert.deepEqual(await sans(page), line, 'an illegal move does nothing')
+  assert.deepEqual(await sans(page), line, 'an illegal move is not played')
+  await page.locator('#notice[data-type=illegal]', { hasText: 'The knight cannot go from g1 to g5' }).waitFor()
+  await drag(page, 'd7', 'd5')
+  await page.locator('#notice[data-type=illegal]', { hasText: "It is White's turn" }).waitFor()
+  await shot(page, 'desktop-7-illegal')
+  await page.click('#notice .quiet')
+  await page.locator('#notice').waitFor({ state: 'detached' })
+  await drag(page, 'g1', 'f3')
+  await waitMoves(page, [...line, 'Nf3'])
+  await page.click('#undo')
+  await waitMoves(page, line)
   await pressSquares(page, 'b7', 'a8')
   await page.locator('#notice').waitFor()
   const options = await page.locator('#notice [data-san]').evaluateAll(bs => bs.map(b => b.dataset.san).sort())
@@ -368,7 +396,13 @@ async function layout(size) {
   await check('video', game)
   await page.locator('#notice').waitFor()
   // On an upright phone or tablet the question covers the buttons, never the board.
-  await check('doubt', [...size.width < 860 && size.height > 500 ? ['#board'] : game, '#notice [data-san=Nc6]'])
+  await check('doubt', [...size.width < 860 && size.height > 500 ? ['#board'] : game, '#notice [data-san=Nc6]', '#progress'])
+  await page.locator('#progress').fill('0.2') // a phone on its side hides the list during a question, but not the line
+  await page.locator('#go-on').waitFor()
+  await check('back', ['#board', '#go-on', '#progress', '#change', '#save', '#moves [data-san=e4]'])
+  await page.click('#change')
+  await pressSquares(page, 'g1', 'g5')
+  await check('change', ['#board', '#notice .quiet'])
   await seed(page, Array(20).fill('Nf3 Nf6 Ng1 Ng8').join(' '))
   await page.click('#open-saved')
   await check('saved', game)
@@ -394,6 +428,12 @@ async function badFiles() {
   assert.deepEqual(await sans(page), ['e4', 'e5'], 'the moves before the damage are kept')
   await page.click('#undo')
   await waitMoves(page, ['e4'])
+  await page.click('#moves [data-san=e4]')
+  await page.click('#first')
+  await page.click('#go-on')
+  await page.click('#confirm-ok')
+  await waitMoves(page, ['e4', 'e5'])
+  await page.locator('#error', { hasText: 'The video is damaged at 0:0' }).waitFor()
   await page.context().close()
 }
 
@@ -412,13 +452,10 @@ async function frozenVideo() {
 async function fastVideo() {
   const page = await open({ width: 390, height: 844 }, '?corners=' + CORNERS.flat())
   await page.setInputFiles('#video-file', clip)
-  const speed = text => page.locator('#speed', { hasText: text }).waitFor()
-  for (const text of ['2×', '4×', '1×']) {
-    await page.click('#speed')
-    await speed(text)
-  }
+  assert.deepEqual(await page.locator('#speed option').allTextContents(), ['1×', '2×', '3×', '4×', '5×', '6×', '7×', '8×'])
+  await page.selectOption('#speed', '3')
   await page.click('#fastest')
-  await speed('Max')
+  assert.equal(await page.inputValue('#speed'), '8')
   await page.locator('#notice[data-type=ambiguous]').waitFor()
   await page.waitForTimeout(500)
   assert.deepEqual(await sans(page), ['e4', 'e5', 'Nf3'], 'the question stops a fast video too')
@@ -426,7 +463,6 @@ async function fastVideo() {
   await page.locator('#status[data-state=finished]').waitFor()
   const times = await page.workers()[0].evaluate(() => globalThis.fakeLog.frames.map(f => f[0]))
   assert.ok(times.every((t, i) => !i || (t > times[i - 1] && t - times[i - 1] < 230)), `frames in order and close together: ${times}`)
-  assert.ok(await page.locator('#fastest').isDisabled())
   await page.context().close()
 }
 
@@ -446,24 +482,89 @@ async function doubleClick() {
   await page.click('#pause')
   await page.locator('#status[data-state=paused]').waitFor()
   await page.click('#open-add')
-  await page.selectOption('#manual-move', 'O-O')
-  await page.evaluate(() => { const add = document.querySelector('#add-move'); add.click(); add.click() })
+  await page.click('[data-square=e1]')
+  const box = await page.locator('[data-square=g1]').boundingBox()
+  await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2)
   await page.locator('#moves [data-san=O-O]').first().waitFor()
   await page.waitForTimeout(300)
   assert.equal((await sans(page)).length, 11, 'a double click adds one move')
   await page.context().close()
 }
 
-// The detector plays the move while the dialog is open with that same move chosen.
-async function staleMove() {
+// Going back in the video: the later moves stay until one is changed, and the analysis goes on from there.
+async function lookBack() {
+  const page = await open({ width: 1280, height: 800 }, '?corners=' + CORNERS.flat())
+  await page.setInputFiles('#video-file', clip)
+  const second = async t => page.waitForFunction(t => Math.abs(document.querySelector('#video').currentTime - t) < 0.3 && document.querySelector('#video').paused, t)
+  const seek = value => page.locator('#progress').fill(String(value))
+  const status = text => page.locator('#status', { hasText: text }).waitFor()
+  await page.locator('#notice[data-type=ambiguous]').waitFor()
+  await page.click('#moves [data-san=e5]')
+  await status('Looking back')
+  await second(2)
+  assert.equal(await page.locator('#notice').count(), 0, 'the question belongs to a later position')
+  assert.deepEqual(await sans(page), ['e4', 'e5', 'Nf3'])
+  await shot(page, 'desktop-9-back')
+  await page.click('#last')
+  await page.click('#notice [data-san=Nc6]')
+  await page.locator('#status[data-state=finished]').waitFor()
+
+  // wrong second move: e5 was c5
+  await seek(0.3)
+  await second(2.4)
+  assert.equal(await page.locator('#moves [aria-current]').getAttribute('data-san'), 'e5')
+  await page.click('#change')
+  await drag(page, 'e7', 'e4')
+  await page.locator('#notice', { hasText: 'The pawn cannot go from e7 to e4' }).waitFor()
+  await page.click('#notice .quiet')
+  await status('Looking back')
+  assert.equal(await page.locator('#moves [aria-current]').getAttribute('data-san'), 'e5', 'cancelling goes back to the move')
+  assert.deepEqual(await sans(page), ['e4', 'e5', 'Nf3', 'Nc6'])
+  await page.click('#change')
+  await shot(page, 'desktop-10-change')
+  await drag(page, 'c7', 'c5')
+  await page.waitForFunction(() => document.querySelectorAll('#moves button').length === 3)
+  assert.deepEqual((await sans(page)).slice(0, 2), ['e4', 'c5'])
+  await page.locator('#status[data-state=finished]').waitFor()
+  const { frames } = await page.workers().at(-1).evaluate(() => globalThis.fakeLog)
+  assert.ok(frames[0][0] > 2100 && frames[0][0] < 2700, `goes on from there, not from ${frames[0][0]}`)
+
+  // the times of the moves before the change are kept, and going on without changes asks first
+  await page.click('#moves [data-san=e4]')
+  await second(1)
+  await page.click('#go-on')
+  await page.click('#confirm-cancel')
+  await dialogClosed(page)
+  assert.equal((await sans(page)).length, 3)
+  await page.click('#go-on')
+  await page.click('#confirm-ok')
+  await page.waitForFunction(() => document.querySelectorAll('#moves button').length === 2)
+
+  // leaving while looking back does not leave the saved game stuck there
+  await page.click('#moves [data-san=e4]')
+  await page.click('#go-home')
+  await page.click('#open-saved')
+  await page.click('#undo')
+  await page.waitForFunction(() => document.querySelectorAll('#moves button').length === 1)
+  await addMove(page, 'e5')
+  await waitMoves(page, ['e4', 'e5'])
+  await page.context().close()
+}
+
+// A video waits while a move is made by hand.
+async function addingWaits() {
   const page = await open({ width: 1280, height: 800 }, '?corners=' + CORNERS.flat())
   await page.setInputFiles('#video-file', clip)
   await page.locator('#moves [data-san=e4]').waitFor()
   await page.click('#open-add')
-  await page.selectOption('#manual-move', 'e5')
-  await page.locator('#moves [data-san=e5]').waitFor()
-  assert.equal(await page.inputValue('#manual-move'), '')
-  assert.ok(await page.locator('#add-move').isDisabled(), 'an outdated move cannot be added')
+  await page.locator('#status', { hasText: 'Waiting for your move' }).waitFor()
+  await page.waitForTimeout(1500)
+  assert.deepEqual(await sans(page), ['e4'], 'the video waits while a move is made')
+  await page.focus('[data-square=c7]')
+  await page.keyboard.press('Enter')
+  await page.focus('[data-square=c5]')
+  await page.keyboard.press('Enter')
+  await waitMoves(page, ['e4', 'c5'])
   assert.equal(await page.locator('#error').count(), 0)
   await page.context().close()
 }
@@ -572,7 +673,8 @@ try {
     keyboardFocus(),
     replaceSaved(),
     boardAndKeys(),
-    staleMove(),
+    lookBack(),
+    addingWaits(),
     cameraWaits(),
     frozenVideo(),
     fastVideo(),

@@ -40,7 +40,7 @@ try {
   await page.screenshot({ path: picture, quality: 85 })
 
   await page.click('#start')
-  await page.click('#speed') // 2×: the README says so
+  await page.selectOption('#speed', '2') // the README says so
   await page.mouse.move(0, 0)
   await page.waitForSelector('[data-screen=game]')
   const from = now() + 1
