@@ -20,7 +20,7 @@ To stop the app, run `make deprovision`.
 2. Fix the phone on a stand or a shelf so that it cannot move. Do not hold it.
 3. Make sure all 64 squares are in the picture. Directly above the board is best. An angle also works if the pieces do not hide each other much.
 4. Avoid strong shadows and reflections on the board.
-5. Do not touch the phone or the board until the game ends.
+5. Do not move the phone or the board until the game ends.
 
 ## Open the app on a phone (not tested yet)
 
@@ -52,6 +52,7 @@ A video must start from the initial position. It is analyzed at close to its rea
 | "Which move was played?" | Press the right move. A video waits for your answer. |
 | "No legal move explains the change on …" | Put the pieces back as they should be, or pick the move under **Fix a move**. **Dismiss** hides the warning. A video does not wait. |
 | A wrong move in the list | **Pause** → **Undo last move** → pick the right one in "Choose a move…" → **Add** → **Resume**. |
+| An older wrong move | **Pause**, undo back to it, add the right moves one by one and press **Resume**. |
 | A promotion to a rook, bishop or knight | The app assumes a queen. **Undo last move**, then add the right one, such as `b8=N`. |
 | The grid no longer lines up | Press **Recalibrate**, adjust the corners and press **Start**. With a video, the analysis starts over and the moves are deleted. |
 | `make provision` says a port is taken | Run `make provision HTTP_PORT=8081 HTTPS_PORT=8444` and open that port. |
