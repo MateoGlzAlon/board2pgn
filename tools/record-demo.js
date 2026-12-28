@@ -30,7 +30,7 @@ const first = load(o.game)
 const second = load(o.second)
 const VIEW = { width: 1600, height: 900 }
 const STRIP = 108 // height kept under the app for the captions
-const CORRECT_AT = 3 // plies before showing the correction
+const CORRECT_AT = 4 // plies before going back to change the third one
 const FINGER_ERROR = 0.03 // the corners are marked this far off at most, as a part of the video width, to show the automatic fit
 const MAX_SECONDS = 90
 const tmp = mkdtempSync(path.join(tmpdir(), 'demo-'))
@@ -107,7 +107,7 @@ try {
   await choose(first)
   await caption('2. Tap the four corners, in any order. Close is enough', 1000)
   await markCorners(first, 250)
-  await caption('The grid fits itself and finds the White side', 2500)
+  await caption('The grid fits itself and finds the White side', 2000)
   await press('#start')
   await app.waitForSelector('[data-screen=game]')
   await caption('3. Moves are recorded automatically')
@@ -135,40 +135,58 @@ try {
     }
   }
 
-  // Pauses right after a move: correcting with the hand over the board could miss the next one.
-  await follow(async () => (await plies()) >= CORRECT_AT)
-  await app.click('#pause')
-  await caption('4. A mistake? Pause, undo the last move…', 2000)
-  const n = await plies()
+  // Goes back to the third ply, tries an illegal move, and then makes the one in the PGN.
   const hasMoves = k => app.waitForFunction(k => document.querySelectorAll('#moves button').length === k, k)
-  await press('#undo')
-  await hasMoves(n - 1)
-  await caption('…and make the right one on the digital board', 1500)
-  const { uci } = expected[n - 1]
-  await press(`[data-square=${uci.slice(0, 2)}]`)
-  await page.waitForTimeout(700)
-  await press(`[data-square=${uci.slice(2)}]`)
-  await hasMoves(n)
-  await page.waitForTimeout(1200)
-  await press('#pause')
-  running = '5. Videos can go faster, up to 8×'
+  const squareAt = async square => {
+    const b = await app.locator(`[data-square=${square}]`).boundingBox()
+    return [b.x + b.width / 2, b.y + b.height / 2]
+  }
+  const drag = async (from, to) => {
+    await page.mouse.move(...from, { steps: 20 })
+    await page.waitForTimeout(250)
+    await page.mouse.down()
+    await page.mouse.move(...to, { steps: 30 })
+    await page.waitForTimeout(250)
+    await page.mouse.up()
+  }
+  await follow(async () => (await plies()) >= CORRECT_AT)
+  await caption('4. A wrong move? Drag the line to go back in the video')
+  const back = CORRECT_AT - 1
+  const line = await app.locator('#progress').evaluate((e, i) => {
+    const { t } = JSON.parse(localStorage.getItem('digichess')).moves[i]
+    return { now: +e.value, then: (t / 1000 + 0.5) / document.getElementById('video').duration }
+  }, back - 1)
+  const bar = await app.locator('#progress').boundingBox()
+  const THUMB = 16 // the middle of the thumb stops half its width before each end
+  const onLine = value => [bar.x + THUMB / 2 + value * (bar.width - THUMB), bar.y + bar.height / 2]
+  await drag(onLine(line.now), onLine(line.then))
+  await app.waitForSelector('#change:enabled')
+  const current = await app.getAttribute('#moves [aria-current]', 'data-san')
+  if (current !== expected[back - 1].san) throw new Error(`going back shows ${current}, not ${expected[back - 1].san}`)
+  await page.waitForTimeout(1000)
+  await caption('Press Change and move the piece. Illegal moves are not accepted')
+  await press('#change')
+  const { uci } = expected[back - 1]
+  const from = await squareAt(uci.slice(0, 2))
+  await drag(from, await squareAt(uci[0] + uci[3])) // straight ahead: illegal for the knight
+  await app.waitForSelector('#notice[data-type=illegal]')
+  await page.waitForTimeout(2000)
+  await caption('With the right move, the video goes on from there')
+  await drag(from, await squareAt(uci.slice(2)))
+  await hasMoves(back)
+  await page.waitForTimeout(1000)
+  running = '5. Choose the speed, from 1× to 8×'
   await caption(running)
   await moveTo('#speed')
-  await app.selectOption('#speed', '4')
+  await page.waitForTimeout(300)
   await moveTo('#moves-title') // so that the pointer does not cover the speed
+  for (const speed of ['2', '3', '4']) { await app.selectOption('#speed', speed); await page.waitForTimeout(350) } // the open list is not recorded
   await follow(finished)
-  await caption('End of the video', 1500)
+  await caption('End of the video', 800)
 
-  await caption('6. Replay the game with the arrow keys')
-  await press('#first')
-  await page.waitForTimeout(700)
-  for (let i = 0; i < 6; i++) { await page.keyboard.press('ArrowRight'); await page.waitForTimeout(600) }
-  await press('#last')
-  await page.waitForTimeout(1000)
-
-  await caption('7. Save the game as PGN')
+  await caption('6. Save the game as PGN')
   await press('#save')
-  await caption('Add the names and the result if you want', 1500)
+  await caption('Add the names and the result if you want', 1000)
   await moveTo('#download')
   const [download] = await Promise.all([page.waitForEvent('download'), app.click('#download')])
   const pgn = readFileSync(await download.path(), 'utf8')
@@ -196,7 +214,7 @@ try {
   const fastFrom = Date.now()
   await follow(finished)
   console.log(`Fastest took ${(Date.now() - fastFrom) / 1000} s`)
-  await caption('digichess: from your board to PGN', 2500)
+  await caption('digichess: from your board to PGN', 1500)
   check(o.second, second, await app.locator('#moves button').evaluateAll(l => l.map(b => b.dataset.san)))
   if (failures.length) throw new Error(failures.join('; '))
   console.log(`${doubts} doubts`)
