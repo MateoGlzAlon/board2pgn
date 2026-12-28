@@ -12,7 +12,6 @@ import { movesFromPgn, samplesDir } from './evaluate.js'
 const ROOT = path.resolve(import.meta.dirname, '..')
 const GAME = 'synth_diag1' // synthetic: no license or privacy problems
 const PLIES = 4
-const SPEED = 2 // of the GIF; the README says so
 const size = { width: 1280, height: 720 }
 
 const out = path.resolve(process.argv[2] ?? path.join(ROOT, 'docs/images'))
@@ -41,6 +40,7 @@ try {
   await page.screenshot({ path: picture, quality: 85 })
 
   await page.click('#start')
+  await page.click('#speed') // 2×: the README says so
   await page.mouse.move(0, 0)
   await page.waitForSelector('[data-screen=game]')
   const from = now() + 1
@@ -54,7 +54,7 @@ try {
   // Without the noise of the video, still areas do not change and the GIF is 7 times lighter.
   const gif = path.join(tmp, 'game.gif')
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-ss', String(from), '-to', String(to), '-i', await page.video().path(), '-filter_complex',
-    `setpts=PTS/${SPEED},fps=6,scale=800:-1:flags=lanczos,hqdn3d=8:6:20:20,split[a][b];[a]palettegen=max_colors=64[p];[b][p]paletteuse=dither=none:diff_mode=rectangle`, gif])
+    `fps=6,scale=800:-1:flags=lanczos,hqdn3d=8:6:6:6,split[a][b];[a]palettegen=max_colors=64[p];[b][p]paletteuse=dither=none:diff_mode=rectangle`, gif])
   mkdirSync(out, { recursive: true })
   for (const file of [picture, gif]) copyFileSync(file, path.join(out, path.basename(file)))
   console.log(`corners.jpg and game.gif saved in ${out}`)
