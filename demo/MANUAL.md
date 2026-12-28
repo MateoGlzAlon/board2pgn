@@ -6,9 +6,9 @@ digichess watches a real chessboard through a fixed camera and records the game 
 
 1. Open [Docker](https://docs.docker.com/get-docker/) and run `make provision` in the project folder.
 2. Open `http://localhost:8080` and choose **Use the camera** or **Open a video**.
-3. Tap the outer corners of the board in this order: **a8, h8, h1, a1**. The grid fits itself. Press **Start**.
+3. Tap the four corners of the board, in any order. The grid fits itself. Press **Start**.
 4. Play. The moves are recorded on their own.
-5. Press **Download PGN**.
+5. Press **Save PGN**, then **Download PGN**.
 
 To stop the app, run `make deprovision`.
 
@@ -31,16 +31,18 @@ To stop the app, run `make deprovision`.
 
 ## Mark the corners
 
-1. Tap the corners of the 64 squares, not of the frame. Close is enough: after the fourth tap, the grid fits itself to the board. The pieces must be in the initial position.
-2. Check that the grid lines up with the squares and that White is on ranks 1 and 2.
-3. If you see "The board looks turned", press **Turn the corners**.
-4. If the grid is still off, drag a corner to adjust it. The app does not fit the grid again after you drag.
+1. Tap the four corners of the 64 squares, in any order. The wooden edge does not count. Close is enough.
+2. With the pieces in the initial position, the grid fits itself to the board and turns to put White on ranks 1 and 2.
+3. If White is not on ranks 1 and 2, press **Rotate** until it is.
+4. If the grid is off, drag a ring to move that corner.
 5. Press **Start**.
+
+If the game already has moves, the grid does not fit itself. Check it with extra care.
 
 ## Play
 
 1. Make your move and take your hand away.
-2. The move appears on the digital board and in the list.
+2. The move appears on the digital board and in the list. The status changes to the next player, such as "Black to move".
 3. Check the list from time to time. The app can record a wrong move without warning you.
 
 A video must start from the initial position. It is analyzed at close to its real speed, on your device, and is never uploaded. Keep the tab visible: hiding it pauses the analysis.
@@ -49,21 +51,28 @@ A video must start from the initial position. It is analyzed at close to its rea
 
 | What you see | What to do |
 | --- | --- |
-| "Which move was played?" | Press the right move. A video waits for your answer. |
-| "No legal move explains the change on …" | Put the pieces back as they should be, or pick the move under **Fix a move**. **Dismiss** hides the warning. A video does not wait. |
-| A wrong move in the list | **Pause** → **Undo last move** → pick the right one in "Choose a move…" → **Add** → **Resume**. |
-| An older wrong move | **Pause**, undo back to it, add the right moves one by one and press **Resume**. |
-| A promotion to a rook, bishop or knight | The app assumes a queen. **Undo last move**, then add the right one, such as `b8=N`. |
+| "Which move was played?" | Press the right move. A video waits for your answer; a camera does not. |
+| "The board does not match…" | Put the pieces back as they should be, or press the move that was played. **Dismiss** hides the warning. A video does not wait. |
+| A wrong move in the list | **Pause** → **Undo** → on the digital board, press the piece and then its square → **Resume**. |
+| An older wrong move | **Pause**, press **Undo** back to it, make the right moves one by one on the digital board and press **Resume**. |
+| A promotion to a rook, bishop or knight | The app assumes a queen. Press **Undo**, move the pawn on the digital board and choose the piece. |
 | The grid no longer lines up | Press **Recalibrate**, adjust the corners and press **Start**. With a video, the analysis starts over and the moves are deleted. |
 | `make provision` says a port is taken | Run `make provision HTTP_PORT=8081 HTTPS_PORT=8444` and open that port. |
 
+You can also press **Add move** and choose the move from a list.
+
 ## Replay and save
 
-1. Use **Previous** and **Next**, or tap a move in the list.
-2. Add the names and the result if you want.
+1. Use the left and right arrow keys or the arrow buttons under the board, or press a move in the list.
+2. Press **Save PGN** and add the names and the result if you want.
 3. Press **Download PGN**. Any chess program can open the file.
 
-The browser keeps the last game. On the Home screen, **View game** opens it and **Delete and start over** removes it. Opening a new video replaces it.
+The browser keeps the last game. On the Home screen:
+
+- **View game** opens it.
+- **Continue with the camera** goes on from the last position. The pieces must be in that position.
+- **Delete** removes it.
+- **Use the camera** and **Open a video** start a new game, which replaces it. The app asks first.
 
 ## Without Docker
 

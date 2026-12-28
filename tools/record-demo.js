@@ -24,7 +24,7 @@ function load(name) {
   if (RESERVED.includes(name)) throw new Error(`${name} is reserved: it cannot be used in the demo`)
   const read = ext => readFileSync(path.join(o.fixtures, name + ext), 'utf8')
   const fx = JSON.parse(read('.json'))
-  return { ...fx, expected: movesFromPgn(read('.pgn')).map(m => m.san), file: path.join(samplesDir(), path.basename(fx.video)) }
+  return { ...fx, expected: movesFromPgn(read('.pgn')), file: path.join(samplesDir(), path.basename(fx.video)) }
 }
 const first = load(o.game)
 const second = load(o.second)
@@ -46,17 +46,22 @@ try {
   const startedAt = Date.now()
   const failures = []
   page.on('pageerror', e => failures.push(e.message))
-  page.on('dialog', d => d.accept()) // the second video replaces the saved game
 
   // Caption, pointer and "Synthetic video" badge: the only things added to the app.
   await page.addInitScript(() => addEventListener('DOMContentLoaded', () => {
     const r = Object.assign(document.createElement('div'), { id: 'caption' })
-    r.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:9;padding:14px 24px;background:#10201af2;color:#fff;font:600 22px system-ui;text-align:center;white-space:pre-line;pointer-events:none'
+    r.style.cssText = 'position:fixed;inset:auto 0 0;width:auto;margin:0;border:0;padding:14px 24px;background:#10201af2;color:#fff;font:600 22px system-ui;text-align:center;white-space:pre-line;pointer-events:none'
     const p = document.createElement('div')
-    p.style.cssText = 'position:fixed;left:-40px;top:0;z-index:10;width:22px;height:22px;margin:-11px;border-radius:50%;background:#f3c33ccc;border:2px solid #17251f;pointer-events:none'
+    p.style.cssText = 'position:fixed;inset:0 auto auto -40px;padding:0;width:22px;height:22px;margin:-11px;border-radius:50%;background:#f3c33ccc;border:2px solid #17251f;pointer-events:none'
     const s = Object.assign(document.createElement('div'), { id: 'synthetic', textContent: 'Synthetic video', hidden: true })
-    s.style.cssText = 'position:fixed;left:50%;top:9px;z-index:9;transform:translateX(-50%);padding:5px 18px;border-radius:8px;background:#f3c33c;color:#17251f;font:700 20px system-ui;pointer-events:none'
-    document.body.append(r, p, s)
+    s.style.cssText = 'position:fixed;inset:9px auto auto 50%;margin:0;border:0;transform:translateX(-50%);padding:5px 18px;border-radius:8px;background:#f3c33c;color:#17251f;font:700 20px system-ui;pointer-events:none'
+    // Popovers, raised after each modal dialog opens: otherwise the dialog would cover them.
+    for (const e of [r, p, s]) { e.popover = 'manual'; document.body.append(e) }
+    const raise = () => { for (const e of [r, p, s]) { e.hidePopover(); if (!e.hidden) e.showPopover() } }
+    raise()
+    const { showModal } = HTMLDialogElement.prototype
+    HTMLDialogElement.prototype.showModal = function () { showModal.call(this); raise() }
+    window.showSynthetic = on => { s.hidden = !on; raise() }
     addEventListener('mousemove', e => { p.style.left = e.clientX + 'px'; p.style.top = e.clientY + 'px' }, true)
   }))
   const caption = async (text, ms = 0) => {
@@ -64,7 +69,7 @@ try {
       const bar = document.getElementById('caption')
       bar.textContent = t
       const top = bar.getBoundingClientRect().top
-      return [...document.querySelectorAll('main :is(button, label, select, input, p, #stage, #board, #moves)')]
+      return [...document.querySelectorAll(':is(main, dialog) :is(button, label, select, input, p, #stage, #board, #moves)')]
         .filter(e => e.getBoundingClientRect().height && e.getBoundingClientRect().bottom > top).map(e => e.id || e.textContent.slice(0, 30))
     }, text)
     if (covered.length) failures.push(`the caption "${text.split('\n')[0]}" covers: ${covered.join(', ')}`)
@@ -82,15 +87,17 @@ try {
   await page.goto(server.resolvedUrls.local[0])
   await caption('digichess: film a real board, get the game as PGN', 3500)
 
-  const choose = async game => {
+  const choose = async (game, replaces) => {
     await page.setInputFiles('#video-file', game.file)
+    if (replaces) await press('#confirm-ok') // the new game replaces the saved one
     await page.waitForSelector('[data-screen=calibrate]')
-    await page.evaluate(on => { document.getElementById('synthetic').hidden = !on }, game.synthetic)
+    await page.evaluate(on => window.showSynthetic(on), game.synthetic)
   }
   const random = randomFrom(12345)
   const markCorners = async (game, pause) => {
     const box = await page.locator('#overlay').boundingBox()
-    for (const [x, y] of markByFinger(game.corners, game.width * FINGER_ERROR, random)) {
+    const marks = markByFinger(game.corners, game.width * FINGER_ERROR, random)
+    for (const [x, y] of [3, 1, 0, 2].map(i => marks[i])) { // any order works
       await page.mouse.move(box.x + x * box.width / game.width, box.y + y * box.height / game.height, { steps: 20 })
       await page.waitForTimeout(pause)
       await page.mouse.down()
@@ -104,9 +111,9 @@ try {
   await moveTo('label[for=video-file]')
   await page.waitForTimeout(1500)
   await choose(first)
-  await caption('2. Tap the four corners: a8, h8, h1, a1. Close is enough', 1500)
+  await caption('2. Tap the four corners, in any order. Close is enough', 1500)
   await markCorners(first, 250)
-  await caption('The grid fits itself to the board', 3000)
+  await caption('The grid fits itself and finds the White side', 3000)
   await press('#start')
   await page.waitForSelector('[data-screen=game]')
   await caption('3. Moves are recorded automatically')
@@ -127,7 +134,7 @@ try {
       if (await page.locator('#notice[data-type=ambiguous]:not([hidden])').count()) {
         doubts++
         if (stretches.length) stretches.at(-1)[1] = now() // the doubt is shown at normal speed
-        const option = `#notice [data-san="${expected[await plies()]}"]`
+        const option = `#notice [data-san="${expected[await plies()].san}"]`
         if (!(await page.locator(option).count())) throw new Error('the doubt does not offer the correct move')
         await caption('When in doubt, the app asks', 2000)
         await press(option)
@@ -143,13 +150,16 @@ try {
   await follow(async () => (await plies()) >= CORRECT_AT)
   await page.click('#pause')
   await caption('4. A mistake? Pause, undo the last move…', 2000)
-  const last = await page.locator('#moves button').last().getAttribute('data-san')
+  const n = await plies()
+  const hasMoves = k => page.waitForFunction(k => document.querySelectorAll('#moves button').length === k, k)
   await press('#undo')
-  await caption('…and add the right one by hand', 1500)
-  await moveTo('#manual-move')
-  await page.selectOption('#manual-move', last)
-  await page.waitForTimeout(1000)
-  await press('#add-move')
+  await hasMoves(n - 1)
+  await caption('…and make the right one on the digital board', 1500)
+  const { uci } = expected[n - 1]
+  await press(`[data-square=${uci.slice(0, 2)}]`)
+  await page.waitForTimeout(700)
+  await press(`[data-square=${uci.slice(2)}]`)
+  await hasMoves(n)
   await page.waitForTimeout(1200)
   await press('#pause')
   running = `The analysis picks up where it was (sped up ×${FAST})`
@@ -159,22 +169,23 @@ try {
   stretches.at(-1)[1] = now()
   await caption('End of the video', 1500)
 
-  await caption('5. Replay the game move by move')
+  await caption('5. Replay the game with the arrow keys')
   await press('#first')
   await page.waitForTimeout(700)
-  await moveTo('#next')
-  for (let i = 0; i < 8; i++) { await page.click('#next'); await page.waitForTimeout(600) }
+  for (let i = 0; i < 6; i++) { await page.keyboard.press('ArrowRight'); await page.waitForTimeout(600) }
   await press('#last')
   await page.waitForTimeout(1000)
 
-  await caption('6. Download the PGN')
+  await caption('6. Save the game as PGN')
+  await press('#save')
+  await caption('Add the names and the result if you want', 1500)
   await moveTo('#download')
   const [download] = await Promise.all([page.waitForEvent('download'), page.click('#download')])
   const pgn = readFileSync(await download.path(), 'utf8')
   await caption(`${download.suggestedFilename()}\n${pgn.split('\n\n').at(-1).trim()}`, 4000)
 
   const check = (name, game, moves) => {
-    const r = compare(game.expected, moves)
+    const r = compare(game.expected.map(m => m.san), moves)
     if (!r.exact) throw new Error(`${name} does not match its PGN: ${r.difference}`)
     console.log(`${name}: exact (${r.total} plies)`)
   }
@@ -186,7 +197,7 @@ try {
   await press('#go-home')
   await caption(running, 1000)
   stretches.push([now(), null, speed])
-  await choose(second)
+  await choose(second, true)
   await markCorners(second, 400)
   await page.waitForTimeout(4000)
   await press('#start')
