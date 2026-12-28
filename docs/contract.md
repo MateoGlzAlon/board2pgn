@@ -12,8 +12,8 @@ d.fen(); d.pgn(); d.history()      // history: [{san, from, to, t}]
 
 Events:
 - `{type:'state', state:'moving'|'stable', t}`
-- `{type:'move', san, from, to, fen, t}`
-- `{type:'ambiguous', options:[san, ...], t}`: ask the player
+- `{type:'move', san, from, to, fen, t}`. After 15 s without a calm board in the first minute, a second reader made for fast games takes over and may change earlier moves: read `history()` after every `move`
+- `{type:'ambiguous', options:[san, ...], t}`: ask the player. Also sent with hands over the board, when two moves look nearly equal; `play(san)` with one of them goes on from there
 - `{type:'illegal', squares:['e4', ...], t}`: the board changed and no legal move explains it
 
 Games start from the initial position with a fixed camera. Promotion defaults to a queen.

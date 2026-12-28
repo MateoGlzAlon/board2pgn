@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Chess } from 'chess.js'
-import { createDetector } from '../src/detector.js'
+import { createDetector, movesOf, rootGame } from '../src/detector.js'
 
 // Tiny overhead renderer: flat squares, round pieces with a highlight, a little noise.
 const SIZE = 360, M = 20, Q = 40
@@ -170,4 +170,51 @@ test('a captured piece lifted first does not decide who captures', () => {
   assert.notEqual(lifted, after(...line))
   assert.ok(!sans(show(lifted)).some(m => m !== 'illegal' && m !== 'ambiguous'))
   assert.deepEqual(sans(show(after(...line, 'Nxd5'))), ['Nxd5'])
+})
+
+// A hand that never keeps still over a rectangle of the board [column, row, columns, rows]
+function wave(d, fen, [c, r, w, h], from, ms) {
+  const out = []
+  for (let t = from; t < from + ms; t += 125) {
+    const px = draw(fen), shift = (t / 125) % 4 * 25
+    for (let y = M + r * Q; y < M + (r + h) * Q; y++) for (let x = M + c * Q; x < M + (c + w) * Q; x++) {
+      const o = (y * SIZE + x) * 4, v = (x + y + shift) % 100 < 50 ? 0 : 50
+      px[o] = 200 - v; px[o + 1] = 120 - v; px[o + 2] = 130 - v
+    }
+    out.push(...d.push(px, t).filter(e => e.type !== 'state'))
+  }
+  return out
+}
+
+test('follows the game while a hand never leaves the board', () => {
+  const { d, show } = rig()
+  show(START)
+  const line = ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5']
+  line.forEach((_, i) => wave(d, after(...line.slice(0, i + 1)), [0, 3, 2, 3], 2500 + i * 5000, 5000))
+  assert.deepEqual(sans(d.history().map(m => ({ type: 'move', ...m }))), line)
+})
+
+test('asks when a hand hides which piece moved, and goes on with the answer', () => {
+  const { d, show } = rig()
+  show(START); show(after('d4')); show(after('d4', 'c6')); show(after('d4', 'c6', 'c4'))
+  const out = wave(d, after('d4', 'c6', 'c4', 'Qa5+'), [0, 0, 4, 2], 10000, 20000)
+  assert.deepEqual(sans(out), ['ambiguous'])
+  assert.deepEqual(out[0].options.toSorted(), ['Qa5+', 'a5'])
+  d.play('Qa5+')
+  assert.deepEqual(sans(wave(d, after('d4', 'c6', 'c4', 'Qa5+', 'Nc3'), [0, 0, 4, 2], 30000, 8000)), ['Nc3'])
+})
+
+test('finds the same legal moves as chess.js', () => {
+  const list = moves => moves.filter(m => !m.promotion || m.promotion === 'q').map(m => m.from + m.to + ' ' + m.after.split(' ')[0]).sort()
+  let pick = 7
+  for (let game = 0; game < 4; game++) {
+    const chess = new Chess()
+    for (let ply = 0; ply < 120 && !chess.isGameOver(); ply++) {
+      const pieces = chess.board().flat(), legal = chess.moves({ verbose: true })
+      const found = movesOf(rootGame(chess.fen(), pieces, pieces.map(p => p ? p.color + p.type : ''))).map(g => g.move)
+      assert.deepEqual(list(found), list(legal), chess.fen())
+      pick = pick * 16807 % 2147483647
+      chess.move(legal[pick % legal.length])
+    }
+  }
 })

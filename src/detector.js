@@ -21,7 +21,131 @@ const name = s => FILES[s % 8] + (8 - (s >> 3))
 const index = n => FILES.indexOf(n[0]) + (8 - n[1]) * 8
 const EMPTY = 0, EDGE = 1, WHITE = 2, BLACK = 3
 
-export function createDetector({ width, height, corners, debug }) {
+// --- Legal moves for the guessed games, in the order of chess.js, which also writes the notation of every move and is slow ---
+const PIECES = { '': null }
+for (const color of 'wb') for (const type of 'pnbrqk') PIECES[color + type] = { type, color }
+const DIRS = { n: [[-2, -1], [-1, -2], [1, -2], [2, -1], [2, 1], [1, 2], [-1, 2], [-2, 1]], b: [[-1, -1], [1, -1], [1, 1], [-1, 1]], r: [[0, -1], [1, 0], [0, 1], [-1, 0]],
+  k: [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0]] }
+DIRS.q = DIRS.k
+// RAYS[type][square]: for each direction, the squares a piece goes through
+const RAYS = Object.fromEntries(Object.entries(DIRS).map(([type, dirs]) => [type, Array.from({ length: 64 }, (_, s) => dirs.map(([dx, dy]) => {
+  const ray = []
+  for (let x = s % 8 + dx, y = (s >> 3) + dy; x >= 0 && x < 8 && y >= 0 && y < 8; x += dx, y += dy) { ray.push(y * 8 + x); if (type === 'n' || type === 'k') break }
+  return ray
+}))]))
+function attacked(code, s, by) {
+  for (const ray of RAYS.n[s]) if (ray.length && code[ray[0]] === by + 'n') return true
+  for (let d = 0; d < 8; d++) {
+    const ray = RAYS.q[s][d]
+    for (let i = 0; i < ray.length; i++) {
+      const c = code[ray[i]]
+      if (!c) continue
+      if (c[0] === by) {
+        const type = c[1], straight = d % 2 === 1
+        if (type === 'q' || type === (straight ? 'r' : 'b') || i === 0 && (type === 'k' || type === 'p' && !straight && (by === 'w' ? d === 4 || d === 6 : d < 3))) return true
+      }
+      break
+    }
+  }
+  return false
+}
+// Castling rights lost when something leaves or reaches a corner or the king moves
+const RIGHTS = { 63: 'K', 56: 'Q', 60: 'KQ', 7: 'k', 0: 'q', 4: 'kq' }
+class Game {
+  constructor(parent, from, to, squares, codes, ep) {
+    Object.assign(this, { parent, from, to, squares, codes, ep, turn: parent.turn === 'w' ? 'b' : 'w', rights: parent.rights })
+    for (const s of [from, to]) if (this.rights && RIGHTS[s]) for (const c of RIGHTS[s]) this.rights = this.rights.replace(c, '')
+  }
+  get code() {
+    if (!this.ownCode) { this.ownCode = this.parent.code.slice(); this.squares.forEach((s, i) => { this.ownCode[s] = this.codes[i] }) }
+    return this.ownCode
+  }
+  get pieces() { return this.ownPieces ??= this.code.map(c => PIECES[c]) }
+  get place() { return this.ownPlace ??= this.code.join() + this.turn }
+  // Notation, only when somebody asks
+  get move() { return this.ownMove ??= new Chess(this.parent.fen).move({ from: name(this.from), to: name(this.to), promotion: 'q' }) }
+  get fen() { return this.move.after }
+}
+// `only`: just the moves that land on this square
+const NO_CALM = 15000, WATCH = 60000 // ms
+export function movesOf(g, only = -1) {
+  const { code, turn: us, rights, ep } = g, them = us === 'w' ? 'b' : 'w', out = [], board = code.slice()
+  let king = code.indexOf(us + 'k')
+  const add = (from, to, squares, codes, ep = -1) => {
+    if (only >= 0 && to !== only) return
+    for (let i = 0; i < squares.length; i++) board[squares[i]] = codes[i]
+    if (!attacked(board, from === king ? to : king, them)) {
+      // Squares in order: the evidence is added up in that order
+      const order = squares.map((_, i) => i).sort((a, b) => squares[a] - squares[b])
+      out.push(new Game(g, from, to, order.map(i => squares[i]), order.map(i => codes[i]), ep))
+    }
+    for (const s of squares) board[s] = code[s]
+  }
+  for (let s = 0; s < 64; s++) {
+    const c = code[s]
+    if (!c || c[0] !== us) continue
+    if (c[1] === 'p') {
+      const up = us === 'w' ? -8 : 8, x = s % 8, y = s >> 3, put = y + up / 8 === (us === 'w' ? 0 : 7) ? us + 'q' : c
+      if (!code[s + up]) {
+        add(s, s + up, [s, s + up], ['', put])
+        if (y === (us === 'w' ? 6 : 1) && !code[s + 2 * up]) add(s, s + 2 * up, [s, s + 2 * up], ['', c], s + up)
+      }
+      for (const dx of us === 'w' ? [-1, 1] : [1, -1]) {
+        if (x + dx < 0 || x + dx > 7) continue
+        const to = s + up + dx
+        if (code[to] && code[to][0] === them) add(s, to, [s, to], ['', put])
+        else if (to === ep) add(s, to, [s, to, s + dx], ['', c, ''])
+      }
+    } else for (const ray of RAYS[c[1]][s]) for (const to of ray) {
+      if (code[to] && code[to][0] === us) break
+      add(s, to, [s, to], ['', c])
+      if (code[to]) break
+    }
+  }
+  const safe = s => !attacked(code, s, them)
+  if (rights.includes(us === 'w' ? 'K' : 'k') && !code[king + 1] && !code[king + 2] && safe(king) && safe(king + 1)) add(king, king + 2, [king, king + 1, king + 2, king + 3], ['', us + 'r', us + 'k', ''])
+  if (rights.includes(us === 'w' ? 'Q' : 'q') && !code[king - 1] && !code[king - 2] && !code[king - 3] && safe(king) && safe(king - 1)) add(king, king - 2, [king, king - 1, king - 2, king - 4], ['', us + 'r', us + 'k', ''])
+  return out
+}
+export function rootGame(fen, pieces, code) {
+  const [, turn, rights, ep] = fen.split(' ')
+  return { fen, pieces, code, turn, rights: rights.replace('-', ''), ep: ep === '-' ? -1 : index(ep), place: code.join() + turn, score: 0, fit: 0, prior: 0 }
+}
+
+// Two readers watch from the start: a strict one, that waits for a calm board, and one that follows the game
+// with hands over it. The first decides unless calm is too rare; then the second, that has read it all, takes over.
+export function createDetector(options) {
+  const strict = reader(options)
+  let main = strict, quick = reader({ ...options, fast: true }), firstT = null
+  const names = d => d.history().map(m => m.san).join()
+  // shortcut: a game that starts calm stays with the strict reader, watch it all the time if hurried endings matter
+  const push = (rgba, t) => {
+    firstT ??= t
+    if (!quick || main === quick) return main.push(rgba, t)
+    const events = strict.push(rgba, t), other = quick.push(rgba, t)
+    if (t - strict.calmAt() > NO_CALM && quick.history().length >= strict.history().length) {
+      main = quick
+      quick.lead()
+      const news = names(quick) === names(strict) ? [] : quick.history().slice(-1)
+      return [...other.filter(e => e.type !== 'move'), ...news.map(m => ({ type: 'move', san: m.san, from: m.from, to: m.to, fen: quick.fen(), t: m.t }))]
+    }
+    if (t - firstT > WATCH) quick = null
+    return events
+  }
+  // A correction holds for both, if they agree so far
+  const both = change => (...args) => {
+    if (quick && main !== quick && names(quick) !== names(strict)) quick = null
+    const result = change(main, ...args)
+    if (quick && main !== quick) change(quick, ...args)
+    return result
+  }
+  return {
+    push, play: both((d, san) => d.play(san)), undo: both(d => d.undo()),
+    fen: () => main.fen(), pgn: () => main.pgn(), history: () => main.history(),
+  }
+}
+
+function reader({ width, height, corners, debug, fast = false }) {
   const chess = new Chess()
   const { project, eye } = camera(corners, width, height)
 
@@ -107,33 +231,144 @@ export function createDetector({ width, height, corners, debug }) {
   const blurry = new Uint8Array(n) // reference taken while something (a hand) covered what should be there
   let model = null
 
+  // How far the board has drifted since the first frame, in pixels: [x, per column, per row, y, per column, per row]
+  const drift = [0, 0, 0, 0, 0, 0]
+  const across = p => (p % gw) / gw - 0.5, down = p => (p / gw | 0) / gh - 0.5
   function sample(rgba) {
-    const k = 4 / (step * step)
+    const k = 4 / (step * step), still = drift.every(v => !v)
     for (let r = 0, p = 0; r < gh; r++) for (let c = 0; c < gw; c++, p++) {
       let R = 0, G = 0, B = 0
-      for (let j = 0; j < step; j++) {
+      if (still) for (let j = 0; j < step; j++) {
         let o = ((y0 + r * step + j) * width + x0 + c * step) * 4
         for (let i = 0; i < step; i++, o += 4) { R += rgba[o]; G += rgba[o + 1]; B += rgba[o + 2] }
+      } else {
+        const u = c / gw - 0.5, v = r / gh - 0.5
+        const x = Math.max(0, Math.min(width - step - 1, x0 + c * step + drift[0] + drift[1] * u + drift[2] * v))
+        const y = Math.max(0, Math.min(height - step - 1, y0 + r * step + drift[3] + drift[4] * u + drift[5] * v))
+        const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi
+        for (let j = 0; j <= step; j++) for (let i = 0; i <= step; i++) {
+          const w = (i ? i < step ? 1 : fx : 1 - fx) * (j ? j < step ? 1 : fy : 1 - fy), o = ((yi + j) * width + xi + i) * 4
+          R += w * rgba[o]; G += w * rgba[o + 1]; B += w * rgba[o + 2]
+        }
       }
       raw[p * 3] = LOG[R * k | 0]; raw[p * 3 + 1] = LOG[G * k | 0]; raw[p * 3 + 2] = LOG[B * k | 0]
     }
   }
 
-  const lum = (a, b, q) => a[q * 3] + a[q * 3 + 1] + a[q * 3 + 2] - b[q * 3] - b[q * 3 + 1] - b[q * 3 + 2]
+  // The camera or the board shifts little by little: follow the grid lines of the first frame.
+  // Hands and moved pieces differ a lot from it, so they hardly count.
+  let lines = null, first = null, errors = null, sorted = null
+  function follow(rgba) {
+    sample(rgba)
+    if (!first) {
+      first = Float32Array.from({ length: n }, (_, p) => bright(raw, p))
+      lines = []
+      for (let p = gw + 1; p < n - gw - 1; p++) {
+        if (squareOf[p] < 0) continue
+        const gx = (first[p + 1] - first[p - 1]) / 2 / step, gy = (first[p + gw] - first[p - gw]) / 2 / step
+        if (Math.abs(gx) + Math.abs(gy) > 0.05 / step) lines.push(p, gx, gx * across(p), gx * down(p), gy, gy * across(p), gy * down(p))
+      }
+      lines = Float64Array.from(lines)
+      errors = new Float64Array(lines.length / 7); sorted = new Float64Array(lines.length / 7)
+      return
+    }
+    for (let it = 0; it < 4; it++) {
+      for (let i = 0; i < errors.length; i++) { const p = lines[i * 7]; errors[i] = bright(raw, p) - first[p] }
+      sorted.set(errors)
+      const middle = middleOf(sorted) ?? 0
+      const flat = new Float64Array(42)
+      let good = 0
+      for (let i = 0; i < errors.length; i++) {
+        const e = errors[i] - middle, l = i * 7 + 1
+        if (Math.abs(e) > 0.8) continue
+        const w = 1 / (1 + (e / 0.15) ** 2)
+        good += w
+        for (let a = 0; a < 6; a++) { const wa = w * lines[l + a]; for (let b = a; b < 6; b++) flat[a * 7 + b] += wa * lines[l + b]; flat[a * 7 + 6] -= wa * e }
+      }
+      if (good < errors.length * 0.2) return // mostly covered
+      const M = Array.from({ length: 6 }, (_, a) => flat.slice(a * 7, a * 7 + 7))
+      const add = solve(M)
+      const size = Math.max(Math.hypot(add[0], add[3]), Math.hypot(add[1], add[4]) / 2, Math.hypot(add[2], add[5]) / 2)
+      if (size < 0.2 || size > 6) return
+      for (let i = 0; i < 6; i++) drift[i] += add[i]
+      sample(rgba)
+    }
+  }
+  // The value sort() would leave in the middle, without sorting everything. It reorders v
+  function middleOf(v) {
+    const k = v.length >> 1
+    for (let lo = 0, hi = v.length - 1; lo < hi;) {
+      const x = v[lo + hi >> 1]
+      let i = lo, j = hi
+      while (i <= j) {
+        while (v[i] < x) i++
+        while (v[j] > x) j--
+        if (i <= j) { const e = v[i]; v[i++] = v[j]; v[j--] = e }
+      }
+      if (k <= j) hi = j
+      else if (k >= i) lo = i
+      else break
+    }
+    return v[k]
+  }
+  function solve(M) {
+    for (let a = 0; a < 6; a++) { for (let b = 0; b < a; b++) M[a][b] = M[b][a]; }
+    for (let a = 0; a < 6; a++) {
+      M[a][a] += 0.5
+      for (let q = 0; q < 6; q++) if (q !== a) { const f = M[q][a] / M[a][a]; for (let c = a; c < 7; c++) M[q][c] -= f * M[a][c] }
+    }
+    return M.map((r, i) => r[6] / r[i])
+  }
+
+  const sum3 = (a, q) => a[q * 3] + a[q * 3 + 1] + a[q * 3 + 2]
   // Cost 0..1 between two images. A shadow lowers the brightness smoothly and costs little;
   // a piece with the same tone as its square is given away by its relief.
   let shift = 0 // brightness change of the last diff()
-  function diff(a, b, p, g) {
-    const x = p % gw, l = x ? p - 1 : p, r = x < gw - 1 ? p + 1 : p, u = p >= gw ? p - gw : p, w = p < n - gw ? p + gw : p
-    const relief = ((lum(a, b, r) - lum(a, b, l)) ** 2 + (lum(a, b, w) - lum(a, b, u)) ** 2) / 9
-    const o = p * 3
-    const d0 = a[o] - g[0] - b[o], d1 = a[o + 1] - g[1] - b[o + 1], d2 = a[o + 2] - g[2] - b[o + 2]
+  // The exponentials of each picture, kept from one call to the next while measure() runs
+  const table = src => ({ src, sum: new Float64Array(n), exp: new Float64Array(n * 3), noise: new Float64Array(n), made: new Int32Array(n) })
+  const tables = { cur: table(cur), ref: table(ref), empty: table(empty) }
+  let pass = 0
+  function prepare() {
+    pass++
+    for (const { src, sum } of Object.values(tables)) for (let p = 0, o = 0; p < n; p++, o += 3) sum[p] = src[o] + src[o + 1] + src[o + 2]
+  }
+  // Same as diff(cur, b.src, p, gain, q), only while measure() runs. It stops with Infinity once the result is sure to pass `enough`
+  function quickDiff(b, p, q, enough) {
+    const a = tables.cur, A = a.sum, B = b.sum, x = p % gw, l = x ? 1 : 0, r = x < gw - 1 ? 1 : 0, u = p >= gw ? gw : 0, w = p < n - gw ? gw : 0
+    const h = A[p + r] - A[p - l] - B[q + r] + B[q - l], v = A[p + w] - A[p - u] - B[q + w] + B[q - u]
+    const relief = (h * h + v * v) / 9
+    const o = p * 3, k = q * 3
+    const d0 = cur[o] - gain[0] - b.src[k], d1 = cur[o + 1] - gain[1] - b.src[k + 1], d2 = cur[o + 2] - gain[2] - b.src[k + 2]
+    shift = (d0 + d1 + d2) / 3
+    if (relief < 0.004 && Math.max(Math.abs(d0), Math.abs(d1), Math.abs(d2)) < 0.03) return 0
+    if (relief / RELIEF > enough) return Infinity
+    const E = a.exp, F = b.exp
+    if (a.made[p] !== pass) {
+      a.made[p] = pass
+      for (let i = 0; i < 3; i++) E[o + i] = Math.exp(cur[o + i] - gain[i]) - 24
+      const low = Math.min(E[o], E[o + 1], E[o + 2]) + 24
+      a.noise[p] = 0.012 + 36 / (low * low)
+    }
+    if (b.made[q] !== pass) {
+      b.made[q] = pass
+      for (let i = 0; i < 3; i++) F[k + i] = Math.exp(b.src[k + i]) - 24
+      b.noise[q] = F[k] * F[k] + F[k + 1] * F[k + 1] + F[k + 2] * F[k + 2] + 1
+    }
+    const f = Math.max(0, (E[o] * F[k] + E[o + 1] * F[k + 1] + E[o + 2] * F[k + 2]) / b.noise[q])
+    const c0 = Math.log((E[o] + 24) / (f * F[k] + 24)), c1 = Math.log((E[o + 1] + 24) / (f * F[k + 1] + 24)), c2 = Math.log((E[o + 2] + 24) / (f * F[k + 2] + 24))
+    return (c0 * c0 + c1 * c1 + c2 * c2) / a.noise[p] + relief / RELIEF
+  }
+  function diff(a, b, p, g, q = p) {
+    const x = p % gw, l = x ? 1 : 0, r = x < gw - 1 ? 1 : 0, u = p >= gw ? gw : 0, w = p < n - gw ? gw : 0
+    const relief = ((sum3(a, p + r) - sum3(a, p - l) - sum3(b, q + r) + sum3(b, q - l)) ** 2 + (sum3(a, p + w) - sum3(a, p - u) - sum3(b, q + w) + sum3(b, q - u)) ** 2) / 9
+    const o = p * 3, k = q * 3
+    const d0 = a[o] - g[0] - b[k], d1 = a[o + 1] - g[1] - b[k + 1], d2 = a[o + 2] - g[2] - b[k + 2]
     const m = shift = (d0 + d1 + d2) / 3
     // Practically identical: skip the expensive part
     if (Math.max(Math.abs(d0), Math.abs(d1), Math.abs(d2)) < 0.03 && relief < 0.004) return 0
     // Colour: what remains after darkening or lightening b by a factor
     const a0 = Math.exp(a[o] - g[0]) - 24, a1 = Math.exp(a[o + 1] - g[1]) - 24, a2 = Math.exp(a[o + 2] - g[2]) - 24
-    const b0 = Math.exp(b[o]) - 24, b1 = Math.exp(b[o + 1]) - 24, b2 = Math.exp(b[o + 2]) - 24
+    const b0 = Math.exp(b[k]) - 24, b1 = Math.exp(b[k + 1]) - 24, b2 = Math.exp(b[k + 2]) - 24
     const f = Math.max(0, (a0 * b0 + a1 * b1 + a2 * b2) / (b0 * b0 + b1 * b1 + b2 * b2 + 1))
     const c = Math.log((a0 + 24) / (f * b0 + 24)) ** 2 + Math.log((a1 + 24) / (f * b1 + 24)) ** 2 + Math.log((a2 + 24) / (f * b2 + 24)) ** 2
     // In dark areas the video codec shifts the colour by several levels
@@ -147,38 +382,81 @@ export function createDetector({ width, height, corners, debug }) {
     for (let ch = 0; ch < 3; ch++) {
       const v = []
       for (let p = 0; p < n; p += 29) if (squareOf[p] >= 0 && visible[p]) v.push(cur[p * 3 + ch] - ref[p * 3 + ch])
-      gain[ch] = v.length ? v.sort((a, b) => a - b)[v.length >> 1] : 0
+      gain[ch] = v.length ? median(v) : 0
     }
   }
 
-  // Learns from the reference the colour of the empty squares and of each side
-  function calibrate() {
-    render(boardOf(chess), kind0, owner0)
-    ref.set(cur)
+  // Learns the colour of the empty squares and of each side from what is in view. Medians, because a hand may cover a part.
+  const seenEmpty = new Uint8Array(n), weight = new Float32Array(n).fill(1)
+  const median = v => Float64Array.from(v).sort()[v.length >> 1]
+  function learnLooks(src, ok) {
+    const zero = [0, 0, 0]
     for (const parity of [0, 1]) {
-      const idx = []
-      for (let p = 0; p < n; p++) {
+      const bySquare = new Map()
+      for (let p = 0; p < n; p += 3) {
         const s = squareOf[p]
-        if (s >= 0 && (s % 8 + (s >> 3)) % 2 === parity && inner[p] && kind0[p] === EMPTY) idx.push(p)
+        if (s < 0 || (s % 8 + (s >> 3)) % 2 !== parity || !inner[p] || kind0[p] !== EMPTY || !ok(p)) continue
+        if (!bySquare.has(s)) bySquare.set(s, [])
+        bySquare.get(s).push(p)
       }
-      const fit = [0, 1, 2].map(ch => plane(idx, ch))
+      const spots = [...bySquare].filter(([, v]) => v.length * 3 > area * 0.2)
+      if (spots.length < 5) continue
+      const fit = [0, 1, 2].map(ch => plane(spots.map(([s, v]) => [s % 8 + 0.5, (s >> 3) + 0.5, median(v.map(p => src[p * 3 + ch]))])))
       for (let p = 0; p < n; p++) {
         const s = squareOf[p]
-        if (s < 0 || (s % 8 + (s >> 3)) % 2 !== parity) continue
+        if (s < 0 || seenEmpty[p] || (s % 8 + (s >> 3)) % 2 !== parity) continue
         for (let ch = 0; ch < 3; ch++) empty[p * 3 + ch] = fit[ch][0] + fit[ch][1] * grid[p * 2] + fit[ch][2] * grid[p * 2 + 1]
       }
     }
+    // The strict reader takes the whole range of looks: a piece in shadow is still that piece
+    const looks = [WHITE, BLACK].map((k, j) => {
+      if (!fast) {
+        const m = [0, 0, 0], v = [0, 0, 0], f = [0, 0, 0]
+        let c = 0
+        for (let p = 0; p < n; p++) if (kind0[p] === k && ok(p)) { feat(src, p, m, zero); c++ }
+        for (let i = 0; i < 3; i++) m[i] /= c || 1
+        for (let p = 0; p < n; p++) if (kind0[p] === k && ok(p)) { f[0] = f[1] = f[2] = 0; feat(src, p, f, zero); for (let i = 0; i < 3; i++) v[i] += (f[i] - m[i]) ** 2 }
+        return { m, v: v.map((x, i) => x / (c || 1) + (i ? 0.004 : 0.03)) }
+      }
+      const v = [[], [], []], f = [0, 0, 0]
+      for (let p = 0; p < n; p += 2) if (kind0[p] === k && ok(p)) { f[0] = f[1] = f[2] = 0; feat(src, p, f, zero); for (let i = 0; i < 3; i++) v[i].push(f[i]) }
+      if (v[0].length < area * 0.5 && model) return model[j]
+      const m = v.map(median)
+      return { m, v: v.map((x, i) => Math.min(0.2, (1.5 * median(x.map(y => Math.abs(y - m[i])))) ** 2) + (i ? 0.004 : 0.03)) }
+    })
+    model = looks
+    // Where a side looks like the empty square, only the outline gives a piece away: make it count more
+    const f = [0, 0, 0]
+    for (let p = 0; p < n; p++) {
+      weight[p] = 1
+      if (squareOf[p] < 0 || !seenEmpty[p]) continue
+      f[0] = f[1] = f[2] = 0; feat(empty, p, f, zero)
+      weight[p] += 4 * (1 - Math.min(unlike(0, f), unlike(1, f)))
+    }
+  }
+  // 0..1: how little a look [brightness, colour, colour] resembles the pieces of a side
+  function unlike(side, f) {
+    const { m, v } = model[side]
+    return 1 - Math.exp(-((f[0] - m[0]) ** 2 / v[0] + (f[1] - m[1]) ** 2 / v[1] + (f[2] - m[2]) ** 2 / v[2]) / 6)
+  }
+  function calibrate() {
+    render(boardOf(chess), kind0, owner0)
+    ref.set(cur)
     for (let p = 0; p < n; p++) if (squareOf[p] < 0) for (let ch = 0; ch < 3; ch++) empty[p * 3 + ch] = ref[p * 3 + ch]
     for (let p = 0; p < n; p++) unseen[p] = squareOf[p] < 0 && kind0[p] !== EMPTY ? 1 : 0
+    seenEmpty.fill(0)
+    learnLooks(ref, () => true)
     learnEmpty()
-    model = [WHITE, BLACK].map(k => {
-      const m = [0, 0, 0], v = [0, 0, 0]
-      let c = 0
-      for (let p = 0; p < n; p++) if (kind0[p] === k) { feat(ref, p, m, [0, 0, 0], 1); c++ }
-      for (let i = 0; i < 3; i++) m[i] /= c || 1
-      for (let p = 0; p < n; p++) if (kind0[p] === k) { const f = [0, 0, 0]; feat(ref, p, f, [0, 0, 0], 1); for (let i = 0; i < 3; i++) v[i] += (f[i] - m[i]) ** 2 }
-      return { m, v: v.map((x, i) => x / (c || 1) + (i ? 0.004 : 0.03)) }
-    })
+    // A hand may be there in the first picture: do not take it for the look of the pieces
+    const f = [0, 0, 0], start = boardOf(chess)
+    for (let p = 0; p < n; p++) {
+      const k = kind0[p]
+      blurry[p] = 0
+      if (k === EMPTY) continue
+      f[0] = f[1] = f[2] = 0; feat(ref, p, f, f.slice())
+      const own = unlike(k === EDGE ? (start[owner0[p]].color === 'w' ? 0 : 1) : k === WHITE ? 0 : 1, f)
+      blurry[p] = (k === EDGE && squareOf[p] >= 0 ? Math.min(own, toCost(diff(ref, empty, p, [0, 0, 0]), shift, 0.6)) : k === EDGE ? 0 : own) > 0.5 ? 1 : 0
+    }
     debug?.({ model, eye, step, gw, gh, area })
   }
   // brightness and two colour axes
@@ -186,14 +464,13 @@ export function createDetector({ width, height, corners, debug }) {
     const o = p * 3, r = src[o] - g[0], q = src[o + 1] - g[1], b = src[o + 2] - g[2]
     out[0] += (r + q + b) / 3; out[1] += r - q; out[2] += q - b
   }
-  function plane(idx, ch) {
-    let w = [0, 0, 0], tol = Infinity
-    const med = idx.map(p => ref[p * 3 + ch]).sort((a, b) => a - b)[idx.length >> 1] ?? 0
-    w = [med, 0, 0]; tol = 0.4
-    for (let it = 0; it < 4; it++, tol = Math.max(0.15, tol * 0.6)) {
-      const M = [[1e-6, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0]]
-      for (const p of idx) {
-        const x = [1, grid[p * 2] - 4, grid[p * 2 + 1] - 4], y = ref[p * 3 + ch]
+  // Smooth light over the board, from the colour of each empty square: [x, y, value]
+  function plane(spots) {
+    let w = [median(spots.map(q => q[2])), 0, 0]
+    for (let it = 0, tol = 0.4; it < 4; it++, tol = Math.max(0.15, tol * 0.6)) {
+      const M = [[1e-6, 0, 0, 0], [0, 200, 0, 0], [0, 0, 200, 0]]
+      for (const [u, v, y] of spots) {
+        const x = [1, u - 4, v - 4]
         if (Math.abs(y - w[0] - w[1] * x[1] - w[2] * x[2]) > tol) continue
         for (let i = 0; i < 3; i++) { for (let j = 0; j < 3; j++) M[i][j] += x[i] * x[j]; M[i][3] += x[i] * y }
       }
@@ -204,99 +481,105 @@ export function createDetector({ width, height, corners, debug }) {
   }
   // Where the position says "empty", keep the real look unless it is in shadow
   function learnEmpty() {
+    plans.clear() // they depend on kind0, owner0 and unseen
     for (let p = 0; p < n; p++) {
       if (kind0[p] !== EMPTY) continue
       const o = p * 3
-      if (unseen[p] || ref[o] + ref[o + 1] + ref[o + 2] > empty[o] + empty[o + 1] + empty[o + 2] - 0.6) { unseen[p] = 0; for (let i = 0; i < 3; i++) empty[o + i] = ref[o + i] }
+      if (unseen[p] || ref[o] + ref[o + 1] + ref[o + 2] > empty[o] + empty[o + 1] + empty[o + 2] - 0.6) { unseen[p] = 0; seenEmpty[p] = 1; for (let i = 0; i < 3; i++) empty[o + i] = ref[o + i] }
     }
   }
 
-  // A knocked camera shifts everything by a few pixels: find the small affine motion that
-  // best maps the reference onto the current image, ignoring samples that differ a lot.
   const bright = (a, p) => (a[p * 3] + a[p * 3 + 1] + a[p * 3 + 2]) / 3
-  let alignedAt = -Infinity
-  function realign() {
-    const g0 = (gain[0] + gain[1] + gain[2]) / 3
-    const total = [0, 0, 0, 0, 0, 0]
-    const at = (q, k) => { const x = (q % gw) / gw - 0.5, y = (q / gw | 0) / gh - 0.5; return total[k] + total[k + 1] * x + total[k + 2] * y }
-    let first = 0, last = 0
-    for (let it = 0; it < 4; it++) {
-      const M = Array.from({ length: 6 }, () => new Float64Array(7))
-      let err = 0, count = 0
-      for (let p = gw + 1; p < n - gw - 1; p += 2) {
-        if (squareOf[p] < 0 || !visible[p]) continue
-        const v = warped(ref, p, at(p, 0), at(p, 3))
-        if (v === null) continue
-        const e = bright(cur, p) - g0 - v
-        err += Math.min(Math.abs(e), 0.5); count++
-        if (Math.abs(e) > 0.5) continue
-        const gx = (bright(cur, p + 1) - bright(cur, p - 1)) / 2, gy = (bright(cur, p + gw) - bright(cur, p - gw)) / 2
-        if (Math.abs(gx) + Math.abs(gy) < 0.05) continue
-        const x = (p % gw) / gw - 0.5, y = (p / gw | 0) / gh - 0.5
-        const j = [gx, gx * x, gx * y, gy, gy * x, gy * y]
-        for (let a = 0; a < 6; a++) { for (let b = 0; b < 6; b++) M[a][b] += j[a] * j[b]; M[a][6] += j[a] * e }
-      }
-      if (count < area * 16) return false
-      if (!it) first = err / count
-      last = err / count
-      if (it === 3) break
-      for (let i = 0; i < 6; i++) {
-        M[i][i] += 0.5
-        for (let q = 0; q < 6; q++) if (q !== i) { const f = M[q][i] / M[i][i]; for (let c = i; c < 7; c++) M[q][c] -= f * M[i][c] }
-      }
-      for (let i = 0; i < 6; i++) total[i] += M[i][6] / M[i][i]
-    }
-    const size = Math.max(Math.hypot(total[0], total[3]), Math.hypot(total[1], total[4]) / 2, Math.hypot(total[2], total[5]) / 2)
-    if (size < 0.15 || size > 4 || last > first * 0.8) return false
-    for (const a of [ref, empty]) {
-      const old = a.slice()
-      for (let p = 0; p < n; p++) for (let i = 0; i < 3; i++) a[p * 3 + i] = bilinear(old, p, at(p, 0), at(p, 3), i) ?? old[p * 3 + i]
-    }
-    return true
-  }
-  function bilinear(a, p, dx, dy, i) {
-    const x = p % gw + dx, y = (p / gw | 0) + dy, xi = Math.floor(x), yi = Math.floor(y)
-    if (xi < 0 || yi < 0 || xi >= gw - 1 || yi >= gh - 1) return null
-    const fx = x - xi, fy = y - yi, o = (yi * gw + xi) * 3 + i
-    return (a[o] * (1 - fx) + a[o + 3] * fx) * (1 - fy) + (a[o + gw * 3] * (1 - fx) + a[o + gw * 3 + 3] * fx) * fy
-  }
-  function warped(a, p, dx, dy) {
-    const r = bilinear(a, p, dx, dy, 0)
-    return r === null ? null : (r + bilinear(a, p, dx, dy, 1) + bilinear(a, p, dx, dy, 2)) / 3
-  }
 
+  // Lines and outlines may be one sample off: take the best match around, once the exact one fails
+  const around4 = [1, -1, gw, -gw]
+  function costOf(b, p, dark) {
+    let c = toCost(quickDiff(b, p, p, Infinity), shift, dark)
+    if (c > 0.3 && p >= 2 * gw && p < n - 2 * gw) for (let i = 0; i < 4; i++) {
+      // A larger difference than this cannot cost less than c
+      const d = quickDiff(b, p, p + around4[i], 1.000001 - 2 * Math.log(1 - c))
+      if (d === Infinity) continue
+      c = Math.min(c, toCost(d, shift, dark))
+      if (c < 0.1) break
+    }
+    return c
+  }
   function measure(t) {
     for (let p = 0; p < n; p++) visible[p] = t - changed[p] >= SETTLE ? 1 : 0
     measureGain()
-    if (t - alignedAt >= 900 && (alignedAt = t, realign())) debug?.({ note: 'realigned', t })
+    prepare()
+    const { ref, empty } = tables
     const f = [0, 0, 0]
     for (let p = 0; p < n; p++) {
       if (!visible[p] || !reach[p]) { cSame[p] = cEmpty[p] = cWhite[p] = cBlack[p] = cShade[p] = 0; continue }
-      cSame[p] = toCost(diff(cur, ref, p, gain), shift, 0.6)
-      const d = diff(cur, empty, p, gain)
-      cEmpty[p] = toCost(d, shift, 0.6)
-      cShade[p] = toCost(d, shift, 6) // empty but in deep shadow
-      if (kind0[p] === EMPTY && squareOf[p] >= 0) cSame[p] = Math.min(cSame[p], cEmpty[p]) // the reference may have been taken in shadow
+      const d = quickDiff(ref, p, p, Infinity)
+      cSame[p] = toCost(d, shift, 0.6)
+      const e = quickDiff(empty, p, p, Infinity)
+      cEmpty[p] = toCost(e, shift, 0.6)
+      cShade[p] = toCost(e, shift, 6) // empty but in deep shadow
       f[0] = f[1] = f[2] = 0
       feat(cur, p, f, gain)
-      for (const k of [0, 1]) {
-        const { m, v } = model[k]
-        const d = (f[0] - m[0]) ** 2 / v[0] + (f[1] - m[1]) ** 2 / v[1] + (f[2] - m[2]) ** 2 / v[2]
-        ;(k ? cBlack : cWhite)[p] = 1 - Math.exp(-d / 6)
+      cWhite[p] = unlike(0, f); cBlack[p] = unlike(1, f)
+      finish(p)
+    }
+  }
+  function finish(p) {
+    if (kind0[p] === EMPTY && squareOf[p] >= 0) cSame[p] = Math.min(cSame[p], cEmpty[p]) // the reference may have been taken in shadow
+    if (blurry[p]) cSame[p] = Math.min(cSame[p], kind0[p] === WHITE ? cWhite[p] : kind0[p] === BLACK ? cBlack[p] : squareOf[p] >= 0 && kind0[p] === EMPTY ? cEmpty[p] : 0)
+  }
+  // More tolerant costs, to follow the game while hands keep moving over the board
+  function loosen() {
+    const { ref, empty } = tables
+    for (let p = 0; p < n; p++) {
+      if (!visible[p] || !reach[p]) continue
+      if (cSame[p] > 0.3) cSame[p] = costOf(ref, p, 0.6)
+      // A square never seen empty is only a guess: do not hold much against it
+      cEmpty[p] = seenEmpty[p] ? cEmpty[p] > 0.3 ? costOf(empty, p, 0.6) : cEmpty[p] : costOf(empty, p, 6) * 0.5
+      finish(p)
+    }
+    hideCovered()
+  }
+  // Near a hand or a sign drawn over the video nothing can be trusted: leave out whatever is mostly surrounded by it
+  const sums = new Int32Array((gw + 1) * (gh + 1))
+  function hideCovered() {
+    const w = gw + 1, R = Math.max(2, Math.round(Math.sqrt(area) * 0.4))
+    for (let r = 0, p = 0; r < gh; r++) for (let c = 0, row = 0; c < gw; c++, p++) {
+      if (!visible[p] || reach[p] && squareOf[p] >= 0 && Math.min(cSame[p], cEmpty[p], cWhite[p], cBlack[p]) > 0.6) row++
+      sums[(r + 1) * w + c + 1] = sums[r * w + c + 1] + row
+    }
+    for (let r = 0, p = 0; r < gh; r++) for (let c = 0; c < gw; c++, p++) {
+      if (!visible[p]) continue
+      const a = Math.max(0, r - R), b = Math.min(gh, r + R + 1), l = Math.max(0, c - R), e = Math.min(gw, c + R + 1)
+      if (sums[b * w + e] - sums[a * w + e] - sums[b * w + l] + sums[a * w + l] > (b - a) * (e - l) * 0.4) {
+        visible[p] = 0
+        cSame[p] = cEmpty[p] = cWhite[p] = cBlack[p] = cShade[p] = 0
       }
-      if (blurry[p]) cSame[p] = Math.min(cSame[p], kind0[p] === WHITE ? cWhite[p] : kind0[p] === BLACK ? cBlack[p] : squareOf[p] >= 0 && kind0[p] === EMPTY ? cEmpty[p] : 0)
     }
   }
 
   // Cost of explaining the image with these pieces, in squares
-  function costAt(p, pieces) {
+  const costAt = (p, pieces) => readCost(p, lookAt(p, pieces))
+  // Which cost counts for this sample. It depends on the pieces only, not on the picture, so track() can remember it
+  function lookAt(p, pieces) {
     const k = kind1[p]
     if (squareOf[p] < 0 && k === EMPTY && kind0[p] === EMPTY) return 0
-    if (k === kind0[p] && owner1[p] === owner0[p]) return k === EDGE ? cSame[p] / 2 : cSame[p]
-    if (k === EMPTY) return unseen[p] ? cSame[p] / (kind0[p] === EDGE ? 2 : 1) : cEmpty[p] // unseen: neither for nor against
-    if (k === WHITE) return cWhite[p]
-    if (k === BLACK) return cBlack[p]
-    return Math.min(cEmpty[p], pieces[owner1[p]].color === 'w' ? cWhite[p] : cBlack[p]) / 2
+    if (k === kind0[p] && owner1[p] === owner0[p]) return k === EDGE ? 2 : 1
+    if (k === EMPTY) return unseen[p] ? kind0[p] === EDGE ? 2 : 1 : 3 // unseen: neither for nor against
+    if (k === WHITE) return 4
+    if (k === BLACK) return 5
+    return pieces[owner1[p]].color === 'w' ? 6 : 7
+  }
+  function readCost(p, look) {
+    switch (look) {
+      case 1: return cSame[p]
+      case 2: return cSame[p] / 2
+      case 3: return cEmpty[p]
+      case 4: return cWhite[p]
+      case 5: return cBlack[p]
+      case 6: return Math.min(cEmpty[p], cWhite[p]) / 2
+      case 7: return Math.min(cEmpty[p], cBlack[p]) / 2
+    }
+    return 0
   }
   function cost(pieces) {
     render(pieces, kind1, owner1)
@@ -479,7 +762,7 @@ export function createDetector({ width, height, corners, debug }) {
       if (v.worst < MIN_WORST && Math.max(...v.gains.values()) < 0.4) continue
       // Nothing that clearly changed may stay unexplained
       const clash = [...changes].filter(([s]) => v.squares.includes(s)).concat(unexplained(v, before, changes))
-      if (clash.some(([s, x]) => x.gain > 0.35 && !stale(s, x) && kindOf(c.after[s]) !== x.to && (v.gains.get(s) ?? 0) < Math.min(0.35, x.gain - 0.25)
+      if (clash.some(([s, x]) => x.gain > 0.42 && !stale(s, x) && kindOf(c.after[s]) !== x.to && (v.gains.get(s) ?? 0) < Math.min(0.35, x.gain - 0.25)
         && !(x.to === BLACK && !c.after[s] && x.shade < 0.4))) { c.denied = true; continue }
       good.push(Object.assign(c, v))
     }
@@ -540,8 +823,242 @@ export function createDetector({ width, height, corners, debug }) {
   // A settled board already contradicted this position, so accepting it would invent the order
   const denies = pieces => seen.some(m => [...m].some(([s, x]) => x.to !== EMPTY && kindOf(pieces[s]) !== x.to))
 
+  // --- Following several possible games at once ---
+  // In fast games a hand is nearly always over the board. Instead of waiting for calm, every likely
+  // sequence of legal moves gathers evidence from the squares in view, and a move is accepted
+  // when all the games that still fit agree on it.
+  const SWITCH = 1, LEAD = 3, WIDTH = 60, DEPTH = 20, FAR = 15, GAIN = 0.06
+  let games = [], root = null
+  const pathOf = g => { const path = []; for (; g !== root; g = g.parent) path.unshift(g); return path }
+  const codes = pieces => pieces.map(pc => pc ? pc.color + pc.type : '')
+  // Every game has one object, however it was reached
+  const nextOf = g => g.next ??= movesOf(g).map(x => g.takes?.find(y => y.from === x.from && y.to === x.to) ?? x)
+  const takesOf = g => g.next ? g.next.filter(x => x.to === g.to) : g.takes ??= movesOf(g, g.to) // captures on the square just reached
+  // Moves people rarely make need more evidence: when the picture cannot tell, the ordinary move wins
+  function unusual(x) {
+    const g = x.parent, mine = g !== root && g.parent !== root ? g.parent : null
+    const back = mine && mine.to === x.from && mine.from === x.to ? 1 : 0
+    if (g.code[x.to] || x.squares.length > 2 || g.code.filter(Boolean).length <= 20) return back
+    const file = x.to % 8, edge = file === 0 || file === 7
+    switch (g.code[x.from][1]) {
+      case 'k': return back + 1.5
+      case 'r': return back + 0.7
+      case 'n': return back + (edge ? 0.5 : 0)
+      case 'p': return edge || file === 5 ? 0.3 : 0
+    }
+    return back
+  }
+  function restart() { const pieces = boardOf(chess); root = rootGame(chess.fen(), pieces, codes(pieces)); games = [root] }
+  // Keep the look of what is in plain view up to date: light and focus change slowly, and a square that
+  // was never seen empty has to be learnt after its piece leaves
+  const moved = new Float64Array(n).fill(-Infinity), busy2 = new Uint8Array(n)
+  let learntAt = 0
+  function refresh(t) {
+    busy2.fill(0)
+    for (const g of games) if (g.score < LEAD) for (let s = 0; s < 64; s++) if (g.code[s] !== root.code[s])
+      for (const pc of [g.pieces[s], root.pieces[s]]) if (pc) for (const p of shape(pc.type, s).outer) busy2[p] = 1
+    for (let p = 0; p < n; p++) {
+      if (!reach[p] || t - changed[p] < 1000) continue
+      if (cSame[p] <= 0.3) {
+        const k = blurry[p] ? 1 : 0.1
+        for (let i = p * 3; i < p * 3 + 3; i++) ref[i] += (cur[i] - ref[i]) * k
+        blurry[p] = 0
+      } else if (t - moved[p] < 6000 && !busy2[p]) {
+        for (let i = p * 3; i < p * 3 + 3; i++) ref[i] = cur[i]
+        blurry[p] = 1
+        cSame[p] = 0
+      }
+    }
+    if (t - learntAt < 1000) return
+    learntAt = t
+    learnLooks(cur, p => visible[p] && !busy2[p] && cSame[p] < 0.3)
+  }
+  const now = new Float32Array(n) // what each sample costs with the accepted position
+  const over = new Float64Array(n * 8) // for each sample and look, how much more than that it costs, weighted
+  const plans = new Map() // squares that differ -> the entries of `over` to add up
+  let known = new Map(), plannedFor = ''
+  // Difference in cost, in squares, between the accepted position and one that differs from it in these squares
+  function extra(pieces, code) {
+    const list = []
+    for (let s = 0; s < 64; s++) if (code[s] !== root.code[s]) list.push(s)
+    if (!list.length) return 0
+    const key = list.map(s => s + code[s]).join()
+    if (known.has(key)) return known.get(key)
+    let plan = plans.get(key)
+    if (!plan) plans.set(key, plan = planOf(list, pieces))
+    let sum = 0
+    for (let i = 0; i < plan.length; i++) sum += over[plan[i]]
+    known.set(key, sum / area)
+    return sum / area
+  }
+  const region = new Int32Array(n), boxes = {}
+  // Rows and columns a piece covers: [top, bottom, left, right]
+  const boxOf = (type, s) => boxes[type + s] ??= shape(type, s).outer.reduce((b, p) => [Math.min(b[0], p / gw | 0), Math.max(b[1], p / gw | 0), Math.min(b[2], p % gw), Math.max(b[3], p % gw)], [gh, 0, gw, 0])
+  function planOf(list, pieces) {
+    round++
+    let size = 0
+    const areas = []
+    for (const s of list) for (const pc of [root.pieces[s], pieces[s]]) {
+      if (!pc) continue
+      const { outer } = shape(pc.type, s)
+      areas.push(boxOf(pc.type, s))
+      for (let i = 0; i < outer.length; i++) { const p = outer[i]; if (mark[p] !== round) { mark[p] = round; region[size++] = p; kind1[p] = EMPTY; owner1[p] = -1 } }
+    }
+    for (const s of order) {
+      const pc = pieces[s]
+      if (!pc) continue
+      const a = boxOf(pc.type, s)
+      if (!areas.some(b => a[0] <= b[1] && b[0] <= a[1] && a[2] <= b[3] && b[2] <= a[3])) continue
+      const { core, outer } = shape(pc.type, s), k = pc.color === 'w' ? WHITE : BLACK
+      for (let i = 0; i < outer.length; i++) { const p = outer[i]; if (mark[p] === round) { kind1[p] = EDGE; owner1[p] = s } }
+      for (let i = 0; i < core.length; i++) { const p = core[i]; if (mark[p] === round) { kind1[p] = k; owner1[p] = s } }
+    }
+    const plan = new Int32Array(size)
+    for (let i = 0; i < size; i++) plan[i] = region[i] * 8 + lookAt(region[i], pieces)
+    return plan
+  }
+  // The same for a single square
+  const alone = new Map()
+  function single(s, pc, code) {
+    if (code === root.code[s]) return 0
+    const key = s + code
+    if (alone.has(key)) return alone.get(key)
+    const pieces = root.pieces.slice(), c = root.code.slice()
+    pieces[s] = pc; c[s] = code
+    const v = extra(pieces, c)
+    alone.set(key, v)
+    return v
+  }
+  let firstMove = null, firstSince = 0, edge = 0, steps = 0
+  let heard = false // nobody hears the questions of the reader that is not in charge
+  let asked = null // the games behind the last question, until it is answered
+  function track(t, busy) {
+    known = new Map(); alone.clear()
+    render(root.pieces, kind1, owner1)
+    for (let p = 0; p < n; p++) {
+      now[p] = reach[p] ? costAt(p, root.pieces) : 0
+      for (let look = 0; look < 8; look++) over[p * 8 + look] = visible[p] ? (readCost(p, look) - now[p]) * weight[p] : 0
+    }
+    if (plannedFor !== root.code.join() || plans.size > 20000) { plans.clear(); plannedFor = root.code.join() }
+    const score = new Map(games.map(g => [g, g.score])), all = [...games]
+    const fade = 0.99 // old evidence fades; what each move costs does not
+    for (const g of games) g.fit *= fade
+    for (const g of games) g.cost = extra(g.pieces, g.code)
+    // Moves that explain the picture better than g. In a quick exchange the pieces taken are never seen
+    // on the square: follow it to the end while every capture leaves its square empty.
+    const grow = (g, from, steps) => {
+      for (const x of steps > 1 ? takesOf(g) : nextOf(g)) {
+        if (score.has(x)) continue
+        const left = x.from, arrived = single(left, null, '') - single(left, g.pieces[left], g.code[left])
+        let guess = 0
+        if (steps === 1) for (let i = 0; i < x.squares.length; i++) { const s = x.squares[i], c = x.codes[i]; guess += single(s, PIECES[c], c) - single(s, g.pieces[s], g.code[s]) }
+        else for (let s = 0; s < 64; s++) if (x.code[s] !== from.code[s]) guess += single(s, x.pieces[s], x.code[s]) - single(s, from.pieces[s], from.code[s])
+        if (guess <= -GAIN) {
+          x.cost = extra(x.pieces, x.code)
+          if (x.cost < from.cost - GAIN) { x.fit = from.fit; x.prior = from.prior + SWITCH + unusual(x) + 1.5 * (steps - 1); all.push(x); continue }
+        }
+        if (steps < 4 && score.get(from) < LEAD && arrived < 0.02) grow(x, from, steps + 1)
+      }
+    }
+    for (const g of games) if (g === root || pathOf(g).length < DEPTH) grow(g, g, 1)
+    // A game also fits as well as the one it continues did until now
+    const until = new Map(all.map(g => [g, g.fit]))
+    for (const g of all) {
+      if (g !== root && until.has(g.parent)) g.fit = Math.min(g.fit, until.get(g.parent))
+      g.fit += g.cost
+      g.score = g.fit + g.prior
+    }
+    all.sort((a, b) => a.score - b.score)
+    const best = all[0], low = best.score, places = new Set()
+    for (const g of all) { g.score -= low; g.fit -= low }
+    // The same position in another order: only the order that fits best stays
+    games = all.filter(g => {
+      const { place } = g
+      if (g !== root && (places.size >= WIDTH || g.score > FAR || places.has(place))) return false
+      places.add(place)
+      return true
+    })
+    debug?.({ maps: { gw, gh, raw, cSame, cEmpty, visible, kind0, gain }, t, games: games.slice(0, 5).map(g => (pathOf(g).map(x => x.move.san).join(' ') || '-') + ' ' + g.score.toFixed(1) + '/' + g.cost.toFixed(2)) })
+    if (best === root) return []
+    const path = pathOf(best)
+    if (!busy && path.length < 3) return []
+    const first = path[0], rival = games.find(g => pathOf(g)[0] !== first)
+    if (same(first.move, blocked)) return [] // the undone move is still on the board
+    if (first !== firstMove) { firstMove = first; firstSince = t; edge = steps = 0 }
+    if (rival) { edge += rival.cost - best.cost; steps++ }
+    // A move that the same game takes back later leaves nothing to see: there is no proof of it
+    if (first.squares.every(s => best.code[s] === root.code[s])) return []
+    // Never against what one of its squares shows right now
+    for (let s = 0; s < 64; s++) if (first.code[s] !== root.code[s] && first.code[s] === best.code[s] && single(s, first.pieces[s], first.code[s]) > 0.05) return []
+    // The longer the same move stays ahead, the smaller the lead it needs
+    if (rival && rival.score < Math.max(2, LEAD - (t - firstSince) / 1000 * 0.4)) return []
+    // Ahead only by a little, all the time: that is how a constant error looks, so ask
+    const other = rival && pathOf(rival)[0]
+    if (other && !same(other.move, blocked) && edge / steps < 0.2) {
+      const options = [first, other].map(g => g.move.san), key = [...options].sort().join()
+      if (!heard || warned.has(key)) return []
+      warned.add(key)
+      asked = [first, other]
+      return [{ type: 'ambiguous', options, t }]
+    }
+    return commit(first, best, t)
+  }
+  const differ = (a, b, s) => a[s]?.type !== b[s]?.type || a[s]?.color !== b[s]?.color
+  const around = (a, b, visit) => { for (let s = 0; s < 64; s++) if (differ(a, b, s)) for (const pc of [a[s], b[s]]) if (pc) for (const p of shape(pc.type, s).outer) visit(p) }
+  // The accepted position changes with the board half covered: only what fits it in plain view gives a new look
+  function settle(before, after, t, later) {
+    render(after, kind1, owner1)
+    around(before, after, p => {
+      const c = !visible[p] || later?.[p] ? 1 : kind1[p] === EMPTY ? cEmpty[p] : kind1[p] === WHITE ? cWhite[p] : kind1[p] === BLACK ? cBlack[p] : 0
+      if (differ(before, after, squareOf[p])) moved[p] = t // never the neighbours: another move may be happening there
+      blurry[p] = c > 0.5 ? 1 : 0
+      if (c <= 0.5) for (let i = p * 3; i < p * 3 + 3; i++) ref[i] = cur[i]
+    })
+    render(after, kind0, owner0)
+    learnEmpty()
+    seen = []; warned = new Set(); blocked = null; twoKey = ''; pending = false
+    since.clear(); old.clear(); calm.clear()
+  }
+  // The accepted position moves on to g: keep only the games that go through it
+  function advance(g, fallback) {
+    const line = games.filter(x => x !== root && pathOf(x)[0] === g)
+    root = g
+    if (!line.includes(g)) { line.unshift(g); g.score = FAR; g.fit = fallback.fit + FAR; g.prior = fallback.prior }
+    games = line
+  }
+  function commit(g, best, t) {
+    asked = null
+    remember()
+    const mv = chess.move({ from: g.move.from, to: g.move.to, promotion: 'q' })
+    history.push({ san: mv.san, from: mv.from, to: mv.to, t })
+    // What the following moves changed is not the look of this one
+    const later = new Uint8Array(n)
+    around(best.pieces, g.pieces, p => { later[p] = 1 })
+    settle(root.pieces, g.pieces, t, later)
+    advance(g, best)
+    return [{ type: 'move', san: mv.san, from: mv.from, to: mv.to, fen: chess.fen(), t }]
+  }
+
+  // On a calm board the strict rules decide. When hands leave no calm, the games being followed do.
+  let lastCalm = 0
   function evaluate(t, moving) {
     measure(t)
+    const events = calmRules(t, moving)
+    if (t - firstT < 1000) { lastCalm = t; root = null; return events }
+    if (events.some(e => e.type === 'move')) {
+      const m = history.at(-1)
+      const g = root && events.length === 1 && games.find(x => x !== root && x.parent === root && x.move.from === m.from && x.move.to === m.to)
+      if (g) advance(g, g); else restart()
+      return events
+    }
+    if (events.length || !fast) return events
+    if (!root) restart()
+    loosen()
+    refresh(t)
+    return track(t, t - lastCalm > 2500)
+  }
+
+  function calmRules(t, moving) {
     const before = boardOf(chess)
     const changes = readChanges(before, 0.15)
     const dwell = state === 'stable' ? t - stableSince : 0
@@ -559,6 +1076,7 @@ export function createDetector({ width, height, corners, debug }) {
     const hand = unknown > 1 || largestBlob(p => cSame[p] > 0.4) > 2.5
     if (state === 'stable') for (const s of calm.keys()) if (isVisible(s) && !changes.has(s)) calm.delete(s)
     if (dwell >= DWELL_WEAK && !hand) for (const [s, x] of changes) if (x.gain > 0.35 && x.to !== EMPTY && !stale(s, x)) calm.set(s, x)
+    if (dwell >= DWELL_MOVE && !hand) lastCalm = t
     const base = cost(before)
     // Squares with differences, even if what is on them is unknown
     const touched = new Float32Array(64)
@@ -570,6 +1088,7 @@ export function createDetector({ width, height, corners, debug }) {
       return []
     }
     if (worst < 0.08) {
+      root = null
       if (dwell >= DWELL_SEEN && !changes.size) { seen = []; warned = new Set() }
       // Calm and unchanged board: refresh the reference (light, blurred first frame)
       if (dwell >= DWELL_SEEN && !changes.size && !blocked) {
@@ -624,6 +1143,7 @@ export function createDetector({ width, height, corners, debug }) {
         twoKey = key
         const two = rankTwo(before, changes, base)
         if (two && two.margin >= MIN_MARGIN && !pendingChange(two.best) && !residue(two.best) && (dwell >= DWELL_MOVE || clear(two) && covered(two.best))) return accept(two.best, t, dwell >= DWELL_MOVE, leftover(two), changes)
+        if (two) twoKey = '' // the pair is there but the hand is still close: look again
       }
     }
     // Pieces already placed that no move explains yet
@@ -685,7 +1205,7 @@ export function createDetector({ width, height, corners, debug }) {
 
   function push(rgba, t) {
     const events = []
-    sample(rgba)
+    follow(rgba)
     let moving = 0
     for (let p = 0; p < n; p++) {
       const o = p * 3
@@ -701,7 +1221,7 @@ export function createDetector({ width, height, corners, debug }) {
     const now = moving / area < MAX_MOTION ? 'stable' : 'moving'
     if (now !== state) { state = now; stableSince = t; events.push({ type: 'state', state, t }) }
     if (pending) {
-      if (state === 'stable' && t - stableSince >= DWELL_MOVE) adopt(true)
+      if (state === 'stable' && t - stableSince >= DWELL_MOVE) { render(boardOf(chess), kind1, owner1); adopt(true); root = null }
       return events
     }
     if (t - lastEval < 200) return events
@@ -711,9 +1231,20 @@ export function createDetector({ width, height, corners, debug }) {
   }
 
   function play(san) {
-    const m = chess.move(san)
+    // The answer to a question keeps the games that go through it
+    const g = asked?.find(x => x.move.san === san)
+    if (g && g.parent === root && !pending) {
+      commit(g, games.find(x => pathOf(x)[0] === g) ?? g, lastEval)
+      return history.at(-1).san
+    }
+    const before = boardOf(chess), m = chess.move(san)
     since.clear(); old.clear(); calm.clear()
-    if (model) { remember(); pending = true }
+    if (model) {
+      remember()
+      // No calm board will come in a fast game: go on with what is in view
+      if (fast) { measure(lastEval); settle(before, boardOf(chess), lastEval) } else pending = true
+    }
+    root = null
     blocked = null
     history.push({ san: m.san, from: m.from, to: m.to, t: lastEval > 0 ? lastEval : 0 })
     return m.san
@@ -729,6 +1260,7 @@ export function createDetector({ width, height, corners, debug }) {
     render(boardOf(chess), kind0, owner0)
     seen = []; warned = new Set()
     pending = !prev
+    root = null; plans.clear()
     if (prev) { ref.set(prev.ref); empty.set(prev.empty); unseen.set(prev.unseen); blurry.set(prev.blurry); blocked = { from: m.from, to: m.to, after } }
     return m.san
   }
@@ -739,5 +1271,5 @@ export function createDetector({ width, height, corners, debug }) {
     return chess.pgn()
   }
 
-  return { push, play, undo, fen: () => chess.fen(), pgn, history: () => history.map(h => ({ ...h })) }
+  return { push, play, undo, calmAt: () => lastCalm, lead: () => { heard = true }, fen: () => chess.fen(), pgn, history: () => history.map(h => ({ ...h })) }
 }

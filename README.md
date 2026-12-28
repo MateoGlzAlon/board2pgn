@@ -49,7 +49,7 @@ Open `http://localhost:8080`. To stop the app, run `make deprovision`.
 ## How it works
 
 1. The four corners tell the app where each square is in the picture.
-2. The app looks at 8 frames per second and waits until the hand is gone and the board is still.
+2. The app looks at 8 frames per second and waits until the hand is gone and the board is still. In fast games, when hands never leave, it follows the squares it can see and asks you when two moves look alike.
 3. It compares the board with every legal move and records the one that explains the change.
 4. If two moves fit, it asks. If none fits, it warns you.
 
