@@ -10,6 +10,7 @@ const corners = [[M, M], [M + 8 * Q, M], [M + 8 * Q, M + 8 * Q], [M, M + 8 * Q]]
 let seed = 1
 const noise = () => ((seed = seed * 16807 % 2147483647) / 2147483647 - 0.5) * 4
 
+let light = [225, 220, 205] // the colour of the light squares
 function draw(fen, pushed = {}) {
   const board = new Chess(fen, { skipValidation: true }).board().flat()
   const px = new Uint8ClampedArray(SIZE * SIZE * 4)
@@ -17,7 +18,7 @@ function draw(fen, pushed = {}) {
     const c = Math.floor((x - M) / Q), r = Math.floor((y - M) / Q)
     let rgb = [90, 60, 40]
     if (c >= 0 && c < 8 && r >= 0 && r < 8) {
-      rgb = (c + r) % 2 ? [40, 100, 60] : [225, 220, 205]
+      rgb = (c + r) % 2 ? [40, 100, 60] : light
       const [px0, py0] = pushed['abcdefgh'[c] + (8 - r)] ?? [0, 0]
       const pc = board[r * 8 + c], dx = x - M - (c + 0.5) * Q - px0, dy = y - M - (r + 0.5) * Q - py0, d = Math.hypot(dx, dy)
       if (pc && d < 13) {
@@ -253,6 +254,22 @@ test('missed moves typed while the hand of the next one comes in do not lose it'
   wave(d, next, [0, 0, 2, 2], 12750, 500)
   for (let t = 13250; t < 16000; t += 125) d.push(draw(next), t)
   assert.deepEqual(d.history().map(m => m.san), ['d4', 'd5', ...typed, 'Nf6'])
+})
+
+test('a typed move counts as seen though its pawn was hardly visible on the square it left', t => {
+  t.after(() => { light = [225, 220, 205] })
+  light = [230, 190, 120] // almost like the white pieces
+  const { d, show } = rig()
+  show(START)
+  const line = ['e4', 'c5', 'Nf3']
+  line.forEach((_, i) => show(after(...line.slice(0, i + 1))))
+  const typed = ['e6', 'e5', 'Nc6', 'c3'], next = after(...line, ...typed, 'f6')
+  assert.deepEqual(sans(show(after(...line, ...typed), 4000)), ['gap'])
+  d.undo()
+  typed.forEach(m => d.play(m))
+  wave(d, next, [4, 0, 3, 2], 14000, 500)
+  for (let t = 14500; t < 17500; t += 125) d.push(draw(next), t)
+  assert.deepEqual(d.history().map(m => m.san), [...line, ...typed, 'f6'])
 })
 
 test('finds the same legal moves as chess.js', () => {

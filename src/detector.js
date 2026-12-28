@@ -1220,12 +1220,13 @@ function reader({ width, height, corners, debug, fast = false }) {
     cur.set(still)
     measure(Infinity)
     render(after, kind1, owner1)
-    // Colours only: the reference may already hold what is being typed
+    // Colours only: the reference may already hold what is being typed. A piece that has arrived is proof enough:
+    // the square it left may look much the same with or without it, so that one only has to be possible
     const shown = after.every((pc, s) => {
       const had = kindOf(before[s]), has = kindOf(pc)
       if (had === has) return true
       const c = squareCosts(s, (pc ?? before[s]).type)
-      return c.seen > 0.3 && c.by[has] + 0.1 < c.by[had]
+      return c.seen > 0.3 && c.by[has] < c.by[had] + (has === EMPTY ? 0.4 : -0.1)
     })
     if (shown) adopt(true)
     else looks(learnt)
