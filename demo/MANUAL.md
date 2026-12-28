@@ -12,7 +12,7 @@ digichess watches a real chessboard through a fixed camera and records the game 
 
 To stop the app, run `make deprovision`.
 
-> **Not tested yet:** phones, Safari and physical cameras. In Chromium, video files work, and so does **Use the camera** with a simulated camera.
+> **Not tested yet:** phones and physical cameras. Video files work in Chromium and in Safari's engine on a Mac. **Use the camera** works in Chromium with a simulated camera.
 
 ## Place the phone
 
@@ -87,7 +87,8 @@ The browser keeps the last game. On the Home screen:
 ## Limits
 
 - The game must start from the initial position.
-- It has not been tested on a real phone, in Safari or with a physical camera.
+- It has not been tested on a real phone or with a physical camera. In Safari, only video files on a Mac have been tested.
+- If a video is damaged in its last 4 seconds, Safari may finish without a warning. Check the last moves.
 - In difficult videos the app can miss moves or record a wrong one. Check the list and fix it as shown in "If something goes wrong".
 
 ## Measured accuracy
