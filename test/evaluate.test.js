@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { Chess } from 'chess.js'
 import { spawnSync, execFileSync } from 'node:child_process'
 import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -37,11 +38,12 @@ test('command line with fake detectors', t => {
     writeFileSync(path.join(dir, `${name}.json`), JSON.stringify({
       video, width: 108, height: 192, corners: [[0, 0], [108, 0], [108, 192], [0, 192]], view: 'vertical', synthetic: false }))
   }
+  const movesOf = pgn => { const c = new Chess(); c.loadPgn(pgn); return c.history({ verbose: true }).map(({ san, from, to }) => ({ san, from, to })) }
   const run = (body, pgn, games = 'real2', extra = []) => {
     const det = path.join(dir, 'det.mjs')
     writeFileSync(det, `export const createDetector = ({ width, height, corners }) => ({
       push(rgba, t) { if (width !== 640 || height !== 1138 || rgba.length !== width * height * 4 || !(Math.abs(corners[2][1] - 1138) <= ${extra.length ? 19.2 : 0})) throw new Error('size'); ${body} },
-      pgn: () => ${JSON.stringify(pgn)} })`)
+      history: () => ${JSON.stringify(movesOf(pgn))} })`)
     return spawnSync(process.execPath, [path.join(root, 'tools/evaluate.js'), '--detector', det, '--games', games, '--fixtures', dir, '--samples', dir, ...extra], { encoding: 'utf8' })
   }
   fixture('real2', 'v.mp4')

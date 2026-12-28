@@ -51,7 +51,7 @@ Open `http://localhost:8080`. To stop the app, run `make deprovision`.
 1. The four corners tell the app where each square is in the picture.
 2. The app looks at 8 frames per second and waits until the hand is gone and the board is still. In fast games, when hands never leave, it follows the squares it can see and asks you when two moves look alike.
 3. It compares the board with every legal move and records the one that explains the change.
-4. If two moves fit, it asks. If none fits, it warns you.
+4. If two moves fit, it asks. If a few moves were missed, it leaves a gap in the list and goes on from the position on the board, but only when a single position clearly fits. If nothing fits, it warns you.
 
 There is no server and no trained model: everything is plain JavaScript in the browser, with [chess.js](https://github.com/jhlywa/chess.js) for the rules.
 
@@ -73,6 +73,7 @@ The five games are also exact when the corners are marked up to 3 % of the pictu
 - It has not been tested on a real phone or with a physical camera. In Safari, only video files on a Mac have been tested.
 - No full game filmed at an angle with a real camera has been tested.
 - It can miss a move or record a wrong one. In the hardest synthetic video, with roughly marked corners, it only gets the first 18 of 38 plies (moves by one player).
+- After missed moves it cannot always find the position again: not after more than 6 plies, not in fast games, and rarely with a low camera, where pieces hide the squares behind them.
 - The game must start from the initial position, and the camera and the board must not move.
 
 ## Development

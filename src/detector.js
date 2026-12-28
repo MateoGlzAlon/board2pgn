@@ -1,5 +1,7 @@
 import { Chess } from 'chess.js'
 import { camera, homography, silhouette } from './geometry.js'
+import { identify } from './identify.js'
+import { index, movesOf, name, PIECES, rootGame } from './rules.js'
 
 // General settings (times in ms, areas in squares)
 const SETTLE = 300 // a pixel counts as still after this time without changing
@@ -16,118 +18,27 @@ const MIN_MARGIN = 0.04 // smallest lead over the second best move
 
 const RELIEF = 0.01 // how much new relief gives a piece away
 
-const FILES = 'abcdefgh'
-const name = s => FILES[s % 8] + (8 - (s >> 3))
-const index = n => FILES.indexOf(n[0]) + (8 - n[1]) * 8
 const EMPTY = 0, EDGE = 1, WHITE = 2, BLACK = 3
 
-// --- Legal moves for the guessed games, in the order of chess.js, which also writes the notation of every move and is slow ---
-const PIECES = { '': null }
-for (const color of 'wb') for (const type of 'pnbrqk') PIECES[color + type] = { type, color }
-const DIRS = { n: [[-2, -1], [-1, -2], [1, -2], [2, -1], [2, 1], [1, 2], [-1, 2], [-2, 1]], b: [[-1, -1], [1, -1], [1, 1], [-1, 1]], r: [[0, -1], [1, 0], [0, 1], [-1, 0]],
-  k: [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0]] }
-DIRS.q = DIRS.k
-// RAYS[type][square]: for each direction, the squares a piece goes through
-const RAYS = Object.fromEntries(Object.entries(DIRS).map(([type, dirs]) => [type, Array.from({ length: 64 }, (_, s) => dirs.map(([dx, dy]) => {
-  const ray = []
-  for (let x = s % 8 + dx, y = (s >> 3) + dy; x >= 0 && x < 8 && y >= 0 && y < 8; x += dx, y += dy) { ray.push(y * 8 + x); if (type === 'n' || type === 'k') break }
-  return ray
-}))]))
-function attacked(code, s, by) {
-  for (const ray of RAYS.n[s]) if (ray.length && code[ray[0]] === by + 'n') return true
-  for (let d = 0; d < 8; d++) {
-    const ray = RAYS.q[s][d]
-    for (let i = 0; i < ray.length; i++) {
-      const c = code[ray[i]]
-      if (!c) continue
-      if (c[0] === by) {
-        const type = c[1], straight = d % 2 === 1
-        if (type === 'q' || type === (straight ? 'r' : 'b') || i === 0 && (type === 'k' || type === 'p' && !straight && (by === 'w' ? d === 4 || d === 6 : d < 3))) return true
-      }
-      break
-    }
-  }
-  return false
-}
-// Castling rights lost when something leaves or reaches a corner or the king moves
-const RIGHTS = { 63: 'K', 56: 'Q', 60: 'KQ', 7: 'k', 0: 'q', 4: 'kq' }
-class Game {
-  constructor(parent, from, to, squares, codes, ep) {
-    Object.assign(this, { parent, from, to, squares, codes, ep, turn: parent.turn === 'w' ? 'b' : 'w', rights: parent.rights })
-    for (const s of [from, to]) if (this.rights && RIGHTS[s]) for (const c of RIGHTS[s]) this.rights = this.rights.replace(c, '')
-  }
-  get code() {
-    if (!this.ownCode) { this.ownCode = this.parent.code.slice(); this.squares.forEach((s, i) => { this.ownCode[s] = this.codes[i] }) }
-    return this.ownCode
-  }
-  get pieces() { return this.ownPieces ??= this.code.map(c => PIECES[c]) }
-  get place() { return this.ownPlace ??= this.code.join() + this.turn }
-  // Notation, only when somebody asks
-  get move() { return this.ownMove ??= new Chess(this.parent.fen).move({ from: name(this.from), to: name(this.to), promotion: 'q' }) }
-  get fen() { return this.move.after }
-}
-// `only`: just the moves that land on this square
 const NO_CALM = 15000, WATCH = 60000 // ms
-export function movesOf(g, only = -1) {
-  const { code, turn: us, rights, ep } = g, them = us === 'w' ? 'b' : 'w', out = [], board = code.slice()
-  let king = code.indexOf(us + 'k')
-  const add = (from, to, squares, codes, ep = -1) => {
-    if (only >= 0 && to !== only) return
-    for (let i = 0; i < squares.length; i++) board[squares[i]] = codes[i]
-    if (!attacked(board, from === king ? to : king, them)) {
-      // Squares in order: the evidence is added up in that order
-      const order = squares.map((_, i) => i).sort((a, b) => squares[a] - squares[b])
-      out.push(new Game(g, from, to, order.map(i => squares[i]), order.map(i => codes[i]), ep))
-    }
-    for (const s of squares) board[s] = code[s]
-  }
-  for (let s = 0; s < 64; s++) {
-    const c = code[s]
-    if (!c || c[0] !== us) continue
-    if (c[1] === 'p') {
-      const up = us === 'w' ? -8 : 8, x = s % 8, y = s >> 3, put = y + up / 8 === (us === 'w' ? 0 : 7) ? us + 'q' : c
-      if (!code[s + up]) {
-        add(s, s + up, [s, s + up], ['', put])
-        if (y === (us === 'w' ? 6 : 1) && !code[s + 2 * up]) add(s, s + 2 * up, [s, s + 2 * up], ['', c], s + up)
-      }
-      for (const dx of us === 'w' ? [-1, 1] : [1, -1]) {
-        if (x + dx < 0 || x + dx > 7) continue
-        const to = s + up + dx
-        if (code[to] && code[to][0] === them) add(s, to, [s, to], ['', put])
-        else if (to === ep) add(s, to, [s, to, s + dx], ['', c, ''])
-      }
-    } else for (const ray of RAYS[c[1]][s]) for (const to of ray) {
-      if (code[to] && code[to][0] === us) break
-      add(s, to, [s, to], ['', c])
-      if (code[to]) break
-    }
-  }
-  const safe = s => !attacked(code, s, them)
-  if (rights.includes(us === 'w' ? 'K' : 'k') && !code[king + 1] && !code[king + 2] && safe(king) && safe(king + 1)) add(king, king + 2, [king, king + 1, king + 2, king + 3], ['', us + 'r', us + 'k', ''])
-  if (rights.includes(us === 'w' ? 'Q' : 'q') && !code[king - 1] && !code[king - 2] && !code[king - 3] && safe(king) && safe(king - 1)) add(king, king - 2, [king, king - 1, king - 2, king - 4], ['', us + 'r', us + 'k', ''])
-  return out
-}
-export function rootGame(fen, pieces, code) {
-  const [, turn, rights, ep] = fen.split(' ')
-  return { fen, pieces, code, turn, rights: rights.replace('-', ''), ep: ep === '-' ? -1 : index(ep), place: code.join() + turn, score: 0, fit: 0, prior: 0 }
-}
 
 // Two readers watch from the start: a strict one, that waits for a calm board, and one that follows the game
 // with hands over it. The first decides unless calm is too rare; then the second, that has read it all, takes over.
 export function createDetector(options) {
   const strict = reader(options)
   let main = strict, quick = reader({ ...options, fast: true }), firstT = null
-  const names = d => d.history().map(m => m.san).join()
+  const names = d => d.history().map(m => m.san ?? m.fen).join()
   // shortcut: a game that starts calm stays with the strict reader, watch it all the time if hurried endings matter
   const push = (rgba, t) => {
     firstT ??= t
     if (!quick || main === quick) return main.push(rgba, t)
     const events = strict.push(rgba, t), other = quick.push(rgba, t)
-    if (t - strict.calmAt() > NO_CALM && quick.history().length >= strict.history().length) {
+    if (events.some(e => e.type === 'gap')) quick = null // the strict one found its way back
+    else if (t - strict.calmAt() > NO_CALM && quick.history().length >= strict.history().length) {
       main = quick
       quick.lead()
       const news = names(quick) === names(strict) ? [] : quick.history().slice(-1)
-      return [...other.filter(e => e.type !== 'move'), ...news.map(m => ({ type: 'move', san: m.san, from: m.from, to: m.to, fen: quick.fen(), t: m.t }))]
+      return [...other.filter(e => e.type !== 'move' && e.type !== 'gap'), ...news.map(m => ({ type: m.gap ? 'gap' : 'move', fen: quick.fen(), ...m }))]
     }
     if (t - firstT > WATCH) quick = null
     return events
@@ -140,13 +51,13 @@ export function createDetector(options) {
     return result
   }
   return {
-    push, play: both((d, san) => d.play(san)), undo: both(d => d.undo()),
+    push, play: both((d, san) => d.play(san)), jump: both((d, fen) => d.jump(fen)), undo: both(d => d.undo()),
     fen: () => main.fen(), pgn: () => main.pgn(), history: () => main.history(),
   }
 }
 
 function reader({ width, height, corners, debug, fast = false }) {
-  const chess = new Chess()
+  let chess = new Chess()
   const { project, eye } = camera(corners, width, height)
 
   // --- Samples: grid over the board area, averaging step x step pixels ---
@@ -633,7 +544,7 @@ function reader({ width, height, corners, debug, fast = false }) {
     return c.seen > 0.5 && c.by[kindOf(pc)] < 0.35 && c.by[EMPTY] - c.by[kindOf(pc)] > 0.3
   })
 
-  // Squares whose content seems to have changed: Map square -> {to: what it looks like, gain}
+  // Squares whose content seems to have changed: Map square -> {to: what it looks like, gain, sure: not as much like the side it had}
   function readChanges(pieces, min) {
     owner1.fill(-1)
     const out = new Map()
@@ -641,7 +552,7 @@ function reader({ width, height, corners, debug, fast = false }) {
       const old = kindOf(pieces[s]), c = squareCosts(s, pieces[s]?.type ?? 'p')
       if (c.seen < 0.4) continue
       const to = [EMPTY, WHITE, BLACK].filter(k => k !== old).sort((a, b) => c.by[a] - c.by[b])[0]
-      if (c.same - c.by[to] > min && !(to === EMPTY && pushed(s, pieces[s]))) out.set(s, { to, gain: c.same - c.by[to], shade: c.shade })
+      if (c.same - c.by[to] > min && !(to === EMPTY && pushed(s, pieces[s]))) out.set(s, { to, gain: c.same - c.by[to], shade: c.shade, sure: !old || c.by[old] - c.by[to] > 0.1 })
     }
     return out
   }
@@ -698,6 +609,8 @@ function reader({ width, height, corners, debug, fast = false }) {
   let strongKey = '', strongSince = 0
   let firstT = 0, twoKey = ''
   let pending = false // after play(): the next still board is the reference
+  let clean = null // the empty squares as they looked before the first of several typed moves
+  let still = null // the last calm picture, unless the position has changed since without calm
   let blocked = null // undone move, not repeated until the board changes
   let seen = [], warned = new Set()
   const past = [] // referencias anteriores, para undo()
@@ -731,6 +644,8 @@ function reader({ width, height, corners, debug, fast = false }) {
 
   function accept({ moves, squares }, t, whole, keep, changes) {
     const events = [], onset = Math.min(...squares.map(s => since.get(s) ?? t))
+    if (!whole) still = null
+    clean = null
     old.clear(); calm.clear()
     for (const [s, x] of changes) if (!squares.includes(s) && since.get(s) < onset) old.set(s, x.gain)
     for (const s of squares) since.delete(s)
@@ -762,7 +677,7 @@ function reader({ width, height, corners, debug, fast = false }) {
       if (v.worst < MIN_WORST && Math.max(...v.gains.values()) < 0.4) continue
       // Nothing that clearly changed may stay unexplained
       const clash = [...changes].filter(([s]) => v.squares.includes(s)).concat(unexplained(v, before, changes))
-      if (clash.some(([s, x]) => x.gain > 0.42 && !stale(s, x) && kindOf(c.after[s]) !== x.to && (v.gains.get(s) ?? 0) < Math.min(0.35, x.gain - 0.25)
+      if (clash.some(([s, x]) => x.gain > 0.42 && x.sure && !stale(s, x) && kindOf(c.after[s]) !== x.to && (v.gains.get(s) ?? 0) < Math.min(0.35, x.gain - 0.25)
         && !(x.to === BLACK && !c.after[s] && x.shade < 0.4))) { c.denied = true; continue }
       good.push(Object.assign(c, v))
     }
@@ -1076,7 +991,7 @@ function reader({ width, height, corners, debug, fast = false }) {
     const hand = unknown > 1 || largestBlob(p => cSame[p] > 0.4) > 2.5
     if (state === 'stable') for (const s of calm.keys()) if (isVisible(s) && !changes.has(s)) calm.delete(s)
     if (dwell >= DWELL_WEAK && !hand) for (const [s, x] of changes) if (x.gain > 0.35 && x.to !== EMPTY && !stale(s, x)) calm.set(s, x)
-    if (dwell >= DWELL_MOVE && !hand) lastCalm = t
+    if (dwell >= DWELL_MOVE && !hand) { lastCalm = t; (still ??= cur.slice()).set(cur) }
     const base = cost(before)
     // Squares with differences, even if what is on them is unknown
     const touched = new Float32Array(64)
@@ -1159,6 +1074,11 @@ function reader({ width, height, corners, debug, fast = false }) {
       return [{ type: 'ambiguous', options, t }]
     }
     if (!settled || t - strongSince < DWELL_WARN || r || blocked) return []
+    if (!fast && key !== lookedFor) {
+      lookedFor = key
+      const fen = resync(before, changes, strong.length)
+      if (fen) { arrive(fen, t); return [{ type: 'gap', fen, t }] }
+    }
     const squares = strong.map(([s]) => name(s))
     if (warned.has(key)) return []
     warned.add(key)
@@ -1179,6 +1099,55 @@ function reader({ width, height, corners, debug, fast = false }) {
     const one = lead(a), two = lead(b)
     return one.some((x, s) => x > limit && two[s] > limit)
   }
+
+  // --- Moves that were missed: go to the position on the board and leave a gap ---
+  const JUMP = 0.1 // smallest lead, in squares, over any other position that could be there
+  const EXPLAINED = 0.45 // smallest part of what does not fit now that the new position explains
+  const REACH = 6 // half moves; from farther away too many positions look the same
+  let lookedFor = '', refused = null
+  const places = fen => fen.split(' ')[0]
+  // The next square towards the camera, or -1
+  function nearer(s) {
+    const x = s % 8, y = s >> 3, dx = eye[0] - x - 0.5, dy = eye[1] - y - 0.5, far = Math.max(Math.abs(dx), Math.abs(dy))
+    const u = x + Math.round(dx / far), v = y + Math.round(dy / far)
+    return u < 0 || u > 7 || v < 0 || v > 7 ? -1 : v * 8 + u
+  }
+  // The position the board shows if no other one is close, or null
+  function resync(before, changes, changed) {
+    owner1.fill(-1)
+    const colours = before.map((pc, s) => {
+      const x = changes.get(s), c = squareCosts(s, pc?.type ?? 'p')
+      if (c.seen < 0.4 || (x ? x.gain < 0.3 || pc && x.to !== EMPTY : c.same > 0.3)) return null
+      // A tall piece also shows over the square behind it
+      if (x && x.to !== EMPTY && changes.get(nearer(s))?.to === x.to) return null
+      return x ? ['', '', 'w', 'b'][x.to] : pc?.color ?? ''
+    })
+    const { boards, plies } = identify(chess.fen(), colours, REACH + 2)
+    if (!boards.length || boards.length > 60) return null
+    // More moves, and changes where nothing can be seen, are less likely
+    const [best, rival] = boards.map((fen, i) => {
+      const after = boardOf(new Chess(fen)), unseen = after.filter((pc, s) => colours[s] === null && pc?.color !== before[s]?.color).length
+      const plain = cost(after)
+      return { fen, plies: plies[i], plain, cost: plain + 0.1 * (plies[i] - plies[0] + unseen) }
+    }).sort((a, b) => a.cost - b.cost)
+    // Pieces that go back and forth are only a way to make an impossible board legal
+    if (best.plain > cost(before) * (1 - EXPLAINED)) return null
+    if (best.plies > REACH || best.plies >= changed || places(best.fen) === refused || rival?.cost - best.cost < JUMP) return null
+    return best.fen
+  }
+  function arrive(fen, t) {
+    if (model) remember()
+    skipped.push(chess)
+    chess = new Chess(fen)
+    history.push({ gap: true, fen, t })
+    since.clear(); old.clear(); calm.clear()
+    root = null; asked = null; clean = null
+    if (!model) return
+    render(boardOf(chess), kind1, owner1)
+    adopt(true)
+  }
+  const skipped = [] // the games before each gap
+  function jump(fen) { arrive(fen, Math.max(0, lastEval)) }
 
   // Two half moves in a row without a pause between them
   function rankTwo(before, changes, base) {
@@ -1230,6 +1199,28 @@ function reader({ width, height, corners, debug, fast = false }) {
     return events
   }
 
+  // The typed move was already on the last calm picture: that is the reference, the next one may show another move
+  function adoptStill(before) {
+    if (!still) return false
+    const live = cur.slice(), after = boardOf(chess), learnt = [empty.slice(), unseen.slice(), seenEmpty.slice()]
+    const looks = ([e, u, s]) => { empty.set(e); unseen.set(u); seenEmpty.set(s) }
+    looks(clean ??= learnt)
+    cur.set(still)
+    measure(Infinity)
+    render(after, kind1, owner1)
+    // Colours only: the reference may already hold what is being typed
+    const shown = after.every((pc, s) => {
+      const had = kindOf(before[s]), has = kindOf(pc)
+      if (had === has) return true
+      const c = squareCosts(s, (pc ?? before[s]).type)
+      return c.seen > 0.3 && c.by[has] + 0.1 < c.by[had]
+    })
+    if (shown) adopt(true)
+    else looks(learnt)
+    cur.set(live)
+    return shown
+  }
+
   function play(san) {
     // The answer to a question keeps the games that go through it
     const g = asked?.find(x => x.move.san === san)
@@ -1242,7 +1233,7 @@ function reader({ width, height, corners, debug, fast = false }) {
     if (model) {
       remember()
       // No calm board will come in a fast game: go on with what is in view
-      if (fast) { measure(lastEval); settle(before, boardOf(chess), lastEval) } else pending = true
+      if (fast) { measure(lastEval); settle(before, boardOf(chess), lastEval) } else pending = !adoptStill(before)
     }
     root = null
     blocked = null
@@ -1251,9 +1242,11 @@ function reader({ width, height, corners, debug, fast = false }) {
   }
 
   function undo() {
-    const after = boardOf(chess), m = chess.undo()
-    if (!m) return null
+    const after = boardOf(chess), gap = history.at(-1)?.gap
+    if (!history.length) return null
     history.pop()
+    const m = gap ? { san: null } : chess.undo()
+    if (gap) { refused = places(chess.fen()); chess = skipped.pop() }
     since.clear(); old.clear(); calm.clear()
     if (!model) return m.san
     const prev = past.pop()
@@ -1261,7 +1254,7 @@ function reader({ width, height, corners, debug, fast = false }) {
     seen = []; warned = new Set()
     pending = !prev
     root = null; plans.clear()
-    if (prev) { ref.set(prev.ref); empty.set(prev.empty); unseen.set(prev.unseen); blurry.set(prev.blurry); blocked = { from: m.from, to: m.to, after } }
+    if (prev) { ref.set(prev.ref); empty.set(prev.empty); unseen.set(prev.unseen); blurry.set(prev.blurry); if (!gap) blocked = { from: m.from, to: m.to, after } }
     return m.san
   }
 
@@ -1271,5 +1264,5 @@ function reader({ width, height, corners, debug, fast = false }) {
     return chess.pgn()
   }
 
-  return { push, play, undo, calmAt: () => lastCalm, lead: () => { heard = true }, fen: () => chess.fen(), pgn, history: () => history.map(h => ({ ...h })) }
+  return { push, play, jump, undo, calmAt: () => lastCalm, lead: () => { heard = true }, fen: () => chess.fen(), pgn, history: () => history.map(h => ({ ...h })) }
 }

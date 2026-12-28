@@ -141,11 +141,11 @@ async function evaluate({ name, detector, dirs, samples, fps, seed, mark }) {
   if (code !== 0) throw new Error(`ffmpeg exited with ${code}: ${errors.trim()}`)
   if (!frames || filled) throw new Error(`incomplete video: ${frames} frames and ${filled} stray bytes`)
 
-  const detected = movesFromPgn(d.pgn())
+  const detected = d.history().map(m => m.gap ? { san: '(gap)', uci: '(gap)' } : { san: m.san, uci: m.from + m.to })
   const text = readFileSync(files[1], 'utf8')
   const base = { view: fx.view, synthetic: fx.synthetic, doubts, warnings }
   if (name === 'cam_example') {
-    const { ok, invented } = judgeIllegal(movesFromTxt(text), detected.map(m => m.uci), warnings)
+    const { ok, invented } = judgeIllegal(movesFromTxt(text), detected.filter(m => m.uci !== '(gap)').map(m => m.uci), warnings) // a gap invents nothing
     return { ...base, status: ok ? 'OK' : 'FAIL', detail: `${detected.length} moves recorded, invented: ${invented.join(' ') || 'none'}` }
   }
   const r = name === 'knightvision_3s'

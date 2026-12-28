@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Chess } from 'chess.js'
-import { createDetector, movesOf, rootGame } from '../src/detector.js'
+import { createDetector } from '../src/detector.js'
+import { movesOf, rootGame } from '../src/rules.js'
 
 // Tiny overhead renderer: flat squares, round pieces with a highlight, a little noise.
 const SIZE = 360, M = 20, Q = 40
@@ -88,8 +89,41 @@ test('warns about an illegal turn and never invents the order', () => {
   const events = show(blackFirst, 4000)
   assert.deepEqual(sans(events), ['illegal'])
   assert.deepEqual(events[0].squares.sort(), ['e5', 'e7'])
-  show(after('e4', 'e5'))
+  // Both have moved: the board is known, the order is not
+  assert.deepEqual(sans(show(after('e4', 'e5'))), ['gap'])
+  assert.deepEqual(d.history().map(m => m.gap), [true])
+})
+
+test('leaves a gap and goes on when several moves were missed', () => {
+  const { d, show } = rig()
+  show(START)
+  show(after('e4'))
+  const events = show(after('e4', 'e5', 'Nf3', 'Nc6'), 4000)
+  assert.deepEqual(sans(events), ['gap'])
+  assert.equal(events[0].fen, d.fen())
+  assert.equal(d.fen().split(' ').slice(0, 2).join(' '), after('e4', 'e5', 'Nf3', 'Nc6').split(' ').slice(0, 2).join(' '))
+  assert.deepEqual(sans(show(after('e4', 'e5', 'Nf3', 'Nc6', 'Bb5'))), ['Bb5'])
+  assert.deepEqual(d.history().map(m => m.gap ? 'gap' : m.san), ['e4', 'gap', 'Bb5'])
+})
+
+test('undo() of a gap goes back to the game before it and does not jump there again', () => {
+  const { d, show } = rig()
+  show(START)
+  show(after('e4'))
+  const board = after('e4', 'e5', 'Nf3', 'Nc6')
+  show(board, 4000)
+  d.undo()
+  assert.deepEqual(d.history().map(m => m.san), ['e4'])
+  assert.ok(!sans(show(board, 4000)).includes('gap'))
+  d.undo()
   assert.equal(d.history().length, 0)
+})
+
+test('jump() before the first frame resumes a game with a gap', () => {
+  const { d, show } = rig()
+  d.play('e4'); d.jump(after('e4', 'e5', 'Nf3', 'Nc6')); d.play('Bb5')
+  assert.deepEqual(show(after('e4', 'e5', 'Nf3', 'Nc6', 'Bb5')), [])
+  assert.deepEqual(sans(show(after('e4', 'e5', 'Nf3', 'Nc6', 'Bb5', 'a6'))), ['a6'])
 })
 
 test('play() before the first frame resumes a game', () => {
@@ -202,6 +236,23 @@ test('asks when a hand hides which piece moved, and goes on with the answer', ()
   assert.deepEqual(out[0].options.toSorted(), ['Qa5+', 'a5'])
   d.play('Qa5+')
   assert.deepEqual(sans(wave(d, after('d4', 'c6', 'c4', 'Qa5+', 'Nc3'), [0, 0, 4, 2], 30000, 8000)), ['Nc3'])
+})
+
+test('missed moves typed while the hand of the next one comes in do not lose it', () => {
+  const { d, show } = rig()
+  show(START); show(after('d4')); show(after('d4', 'd5'))
+  // A capture that was never on the board alone, and a piece on a square never seen empty since
+  const typed = ['c4', 'dxc4', 'Nc3'], board = after('d4', 'd5', ...typed)
+  assert.deepEqual(sans(show(board, 4000)), ['gap'])
+  d.undo()
+  d.play(typed[0]); d.play(typed[1])
+  show(board, 1000)
+  wave(d, board, [0, 0, 2, 2], 12500, 250)
+  d.play(typed[2])
+  const next = after('d4', 'd5', ...typed, 'Nf6')
+  wave(d, next, [0, 0, 2, 2], 12750, 500)
+  for (let t = 13250; t < 16000; t += 125) d.push(draw(next), t)
+  assert.deepEqual(d.history().map(m => m.san), ['d4', 'd5', ...typed, 'Nf6'])
 })
 
 test('finds the same legal moves as chess.js', () => {
