@@ -148,7 +148,8 @@ export default function App() {
   }
 
   // Only the initial position can be fitted: the first frame of a video, or the camera before the first move.
-  const canFit = () => source === 'file' ? video.current.currentTime === 0 : !(resume && game.moves.length)
+  // After going to 0, Chrome may report 0.0001.
+  const canFit = () => source === 'file' ? video.current.currentTime < 0.1 : !(resume && game.moves.length)
 
   // The four corners are marked, in any order: sort them, snap them to the grid and turn them so that White is on ranks 1 and 2.
   async function completeCorners(points) {
