@@ -86,8 +86,18 @@ function frameReader(video) {
     toFrame: ([x, y]) => [x * width / w, y * height / h],
     toVideo: ([x, y]) => [x * w / width, y * h / height],
     grab() {
+      ctx.clearRect(0, 0, width, height)
       ctx.drawImage(video, 0, 0, width, height)
       return ctx.getImageData(0, 0, width, height).data.buffer
+    },
+    // Safari sometimes has no picture to draw yet right after a seek.
+    async ready() {
+      for (let i = 0; i < 50; i++) {
+        ctx.clearRect(0, 0, 1, 1)
+        ctx.drawImage(video, 0, 0, width, height)
+        if (ctx.getImageData(0, 0, 1, 1).data[3]) return
+        await sleep(20)
+      }
     },
   }
 }
@@ -117,7 +127,7 @@ export function refine(video, corners, signal) {
 // onLimit(speed) tells that this browser cannot play the video faster than that.
 // onReply receives { events, moves? } for each analyzed frame and each fix, in order.
 export function analyze({ video, corners, moves, from = 0, options, signal, isWaiting, getSpeed, getRate, onLimit, onReply, onProgress }) {
-  const { width, height, toFrame, grab } = frameReader(video)
+  const { width, height, toFrame, grab, ready } = frameReader(video)
   const worker = new Worker(new URL('./detector-worker.js', import.meta.url), { type: 'module' })
   signal.addEventListener('abort', () => worker.terminate())
   worker.postMessage({
@@ -199,6 +209,7 @@ export function analyze({ video, corners, moves, from = 0, options, signal, isWa
       video.pause()
       speed = 1
       await seek(video, t)
+      await ready()
       if (signal.aborted || held) return
       capture(t)
       last = t
