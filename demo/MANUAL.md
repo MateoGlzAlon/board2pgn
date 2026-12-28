@@ -37,6 +37,8 @@ To stop the app, run `make deprovision`.
 4. If the grid is off, drag a ring to move that corner.
 5. Press **Start**.
 
+If you cannot tap the corners, press **Place them for me**, drag each ring to a corner and press **Fit the grid**.
+
 If the game already has moves, the grid does not fit itself. Check it with extra care.
 
 ## Play
@@ -51,8 +53,8 @@ A video must start from the initial position. It is analyzed at close to its rea
 
 | What you see | What to do |
 | --- | --- |
-| "Which move was played?" | Press the right move. A video waits for your answer; a camera does not. |
-| "The board does not match…" | Put the pieces back as they should be, or press the move that was played. **Dismiss** hides the warning. A video does not wait. |
+| "Which move was played?" | Press the right move. If the move is not there, press **None of these** and use **Add move**. A video waits for your answer; a camera does not. |
+| "The real board does not match the digital one…" | Put the pieces back as they should be, or press the move that was played. **Ignore** hides the warning. A video does not wait. |
 | A wrong move in the list | **Pause** → **Undo** → on the digital board, press the piece and then its square → **Resume**. |
 | An older wrong move | **Pause**, press **Undo** back to it, make the right moves one by one on the digital board and press **Resume**. |
 | A promotion to a rook, bishop or knight | The app assumes a queen. Press **Undo**, move the pawn on the digital board and choose the piece. |

@@ -28,7 +28,8 @@ function load(name) {
 }
 const first = load(o.game)
 const second = load(o.second)
-const VIEW = { width: 1600, height: 900 } // below 1500 px the moves go under the picture and the captions cover them
+const VIEW = { width: 1600, height: 900 }
+const STRIP = 108 // height kept under the app for the captions
 const CORRECT_AT = 4 // plies before showing the correction
 const FAST = 4 // speed of the stretches between the correction and the end of the first video
 const FASTER = 10 // speed of the second video
@@ -47,55 +48,51 @@ try {
   const failures = []
   page.on('pageerror', e => failures.push(e.message))
 
-  // Caption, pointer and "Synthetic video" badge: the only things added to the app.
-  await page.addInitScript(() => addEventListener('DOMContentLoaded', () => {
-    const r = Object.assign(document.createElement('div'), { id: 'caption' })
-    r.style.cssText = 'position:fixed;inset:auto 0 0;width:auto;margin:0;border:0;padding:14px 24px;background:#10201af2;color:#fff;font:600 22px system-ui;text-align:center;white-space:pre-line;pointer-events:none'
-    const p = document.createElement('div')
-    p.style.cssText = 'position:fixed;inset:0 auto auto -40px;padding:0;width:22px;height:22px;margin:-11px;border-radius:50%;background:#f3c33ccc;border:2px solid #17251f;pointer-events:none'
-    const s = Object.assign(document.createElement('div'), { id: 'synthetic', textContent: 'Synthetic video', hidden: true })
-    s.style.cssText = 'position:fixed;inset:9px auto auto 50%;margin:0;border:0;transform:translateX(-50%);padding:5px 18px;border-radius:8px;background:#f3c33c;color:#17251f;font:700 20px system-ui;pointer-events:none'
-    // Popovers, raised after each modal dialog opens: otherwise the dialog would cover them.
-    for (const e of [r, p, s]) { e.popover = 'manual'; document.body.append(e) }
-    const raise = () => { for (const e of [r, p, s]) { e.hidePopover(); if (!e.hidden) e.showPopover() } }
-    raise()
-    const { showModal } = HTMLDialogElement.prototype
-    HTMLDialogElement.prototype.showModal = function () { showModal.call(this); raise() }
-    window.showSynthetic = on => { s.hidden = !on; raise() }
-    addEventListener('mousemove', e => { p.style.left = e.clientX + 'px'; p.style.top = e.clientY + 'px' }, true)
-  }))
+  // The app runs in a frame. The caption, the pointer and the "Synthetic video" badge stay outside it, so nothing in the app covers them.
+  const url = server.resolvedUrls.local[0]
+  await page.route(url + 'demo-frame', route => route.fulfill({ contentType: 'text/html', body: `<!doctype html><style>
+    body { margin: 0; overflow: hidden; background: #10201a; color: #fff; font: 600 20px/1.3 system-ui }
+    iframe { display: block; border: 0; width: 100%; height: calc(100vh - ${STRIP}px) }
+    #caption { display: grid; place-content: center; height: ${STRIP}px; text-align: center; white-space: pre-line }
+    #synthetic { position: fixed; left: 50%; top: 9px; transform: translateX(-50%); padding: 4px 18px; border-radius: 8px; background: #f3c33c; color: #17251f; font-weight: 700; pointer-events: none }
+    #pointer { position: fixed; left: -40px; width: 22px; height: 22px; margin: -13px; border-radius: 50%; background: #f3c33ccc; border: 2px solid #17251f; pointer-events: none }
+    [hidden] { display: none }
+    </style><iframe name="app" src="/"></iframe><div id="caption"></div><div id="synthetic" hidden>Synthetic video</div><div id="pointer"></div>` }))
+  await page.goto(url + 'demo-frame')
+  const app = page.frame('app')
+  await app.waitForSelector('#home')
+  await page.evaluate(() => document.querySelector('iframe').contentWindow.addEventListener('mousemove', e => {
+    Object.assign(document.getElementById('pointer').style, { left: e.clientX + 'px', top: e.clientY + 'px' })
+  }, true))
   const caption = async (text, ms = 0) => {
-    const covered = await page.evaluate(t => {
+    const fits = await page.evaluate(t => {
       const bar = document.getElementById('caption')
       bar.textContent = t
-      const top = bar.getBoundingClientRect().top
-      return [...document.querySelectorAll(':is(main, dialog) :is(button, label, select, input, p, #stage, #board, #moves)')]
-        .filter(e => e.getBoundingClientRect().height && e.getBoundingClientRect().bottom > top).map(e => e.id || e.textContent.slice(0, 30))
+      return bar.scrollHeight <= bar.clientHeight
     }, text)
-    if (covered.length) failures.push(`the caption "${text.split('\n')[0]}" covers: ${covered.join(', ')}`)
+    if (!fits) failures.push(`the caption "${text.split('\n')[0]}" does not fit`)
     await page.waitForTimeout(ms)
   }
   const moveTo = async sel => {
-    const l = page.locator(sel)
+    const l = app.locator(sel)
     await l.scrollIntoViewIfNeeded()
     const b = await l.boundingBox()
     await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 20 })
   }
-  const press = async sel => { await moveTo(sel); await page.waitForTimeout(250); await page.click(sel) }
-  const plies = () => page.locator('#moves button').count()
+  const press = async sel => { await moveTo(sel); await page.waitForTimeout(250); await app.click(sel) }
+  const plies = () => app.locator('#moves button').count()
 
-  await page.goto(server.resolvedUrls.local[0])
   await caption('digichess: film a real board, get the game as PGN', 3500)
 
   const choose = async (game, replaces) => {
-    await page.setInputFiles('#video-file', game.file)
+    await app.setInputFiles('#video-file', game.file)
     if (replaces) await press('#confirm-ok') // the new game replaces the saved one
-    await page.waitForSelector('[data-screen=calibrate]')
-    await page.evaluate(on => window.showSynthetic(on), game.synthetic)
+    await app.waitForSelector('[data-screen=calibrate]')
+    await page.evaluate(on => { document.getElementById('synthetic').hidden = !on }, game.synthetic)
   }
   const random = randomFrom(12345)
   const markCorners = async (game, pause) => {
-    const box = await page.locator('#overlay').boundingBox()
+    const box = await app.locator('#overlay').boundingBox()
     const marks = markByFinger(game.corners, game.width * FINGER_ERROR, random)
     for (const [x, y] of [3, 1, 0, 2].map(i => marks[i])) { // any order works
       await page.mouse.move(box.x + x * box.width / game.width, box.y + y * box.height / game.height, { steps: 20 })
@@ -105,7 +102,7 @@ try {
       await page.waitForTimeout(pause)
     }
   }
-  const finished = async () => (await page.getAttribute('#status', 'data-state')) === 'finished'
+  const finished = async () => (await app.getAttribute('#status', 'data-state')) === 'finished'
 
   await caption('1. Open a video or use the camera')
   await moveTo('label[for=video-file]')
@@ -115,7 +112,7 @@ try {
   await markCorners(first, 250)
   await caption('The grid fits itself and finds the White side', 3000)
   await press('#start')
-  await page.waitForSelector('[data-screen=game]')
+  await app.waitForSelector('[data-screen=game]')
   await caption('3. Moves are recorded automatically')
   await moveTo('#pause')
 
@@ -130,12 +127,12 @@ try {
     const deadline = Date.now() + 300_000
     while (!(await done())) {
       if (Date.now() > deadline) throw new Error('the app is not advancing')
-      if (await page.locator('#error:not([hidden])').count()) throw new Error(await page.locator('#error').innerText())
-      if (await page.locator('#notice[data-type=ambiguous]:not([hidden])').count()) {
+      if (await app.locator('#error:not([hidden])').count()) throw new Error(await app.locator('#error').innerText())
+      if (await app.locator('#notice[data-type=ambiguous]:not([hidden])').count()) {
         doubts++
         if (stretches.length) stretches.at(-1)[1] = now() // the doubt is shown at normal speed
         const option = `#notice [data-san="${expected[await plies()].san}"]`
-        if (!(await page.locator(option).count())) throw new Error('the doubt does not offer the correct move')
+        if (!(await app.locator(option).count())) throw new Error('the doubt does not offer the correct move')
         await caption('When in doubt, the app asks', 2000)
         await press(option)
         await caption(running)
@@ -148,10 +145,10 @@ try {
 
   // Pauses right after a move: correcting with the hand over the board could miss the next one.
   await follow(async () => (await plies()) >= CORRECT_AT)
-  await page.click('#pause')
+  await app.click('#pause')
   await caption('4. A mistake? Pause, undo the last move…', 2000)
   const n = await plies()
-  const hasMoves = k => page.waitForFunction(k => document.querySelectorAll('#moves button').length === k, k)
+  const hasMoves = k => app.waitForFunction(k => document.querySelectorAll('#moves button').length === k, k)
   await press('#undo')
   await hasMoves(n - 1)
   await caption('…and make the right one on the digital board', 1500)
@@ -180,7 +177,7 @@ try {
   await press('#save')
   await caption('Add the names and the result if you want', 1500)
   await moveTo('#download')
-  const [download] = await Promise.all([page.waitForEvent('download'), page.click('#download')])
+  const [download] = await Promise.all([page.waitForEvent('download'), app.click('#download')])
   const pgn = readFileSync(await download.path(), 'utf8')
   await caption(`${download.suggestedFilename()}\n${pgn.split('\n\n').at(-1).trim()}`, 4000)
 
@@ -201,13 +198,13 @@ try {
   await markCorners(second, 400)
   await page.waitForTimeout(4000)
   await press('#start')
-  await page.waitForSelector('[data-screen=game]')
+  await app.waitForSelector('[data-screen=game]')
   await caption(running)
   await moveTo('#pause')
   await follow(finished)
   stretches.at(-1)[1] = now()
   await caption('digichess: from your board to PGN', 2500)
-  check(o.second, second, await page.locator('#moves button').evaluateAll(l => l.map(b => b.dataset.san)))
+  check(o.second, second, await app.locator('#moves button').evaluateAll(l => l.map(b => b.dataset.san)))
   if (failures.length) throw new Error(failures.join('; '))
   console.log(`${doubts} doubts`)
 
