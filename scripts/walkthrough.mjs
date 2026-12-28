@@ -681,6 +681,25 @@ async function touchDrag() {
   await page.context().close()
 }
 
+// A piece follows the finger instead of scrolling the page.
+async function fingerMove(size) {
+  const page = await open(size)
+  await seed(page, 'e4 e5')
+  await page.click('#open-saved')
+  const cdp = await page.context().newCDPSession(page)
+  const middle = async square => {
+    const b = await page.locator(`#game [data-square=${square}] > rect`).first().boundingBox()
+    return [b.x + b.width / 2, b.y + b.height / 2]
+  }
+  const [x0, y0] = await middle('g1'), [x1, y1] = await middle('f3')
+  const touch = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints })
+  await touch('touchStart', [{ x: x0, y: y0 }])
+  for (let i = 1; i <= 6; i++) await touch('touchMove', [{ x: x0 + (x1 - x0) * i / 6, y: y0 + (y1 - y0) * i / 6 }])
+  await touch('touchEnd', [])
+  await waitMoves(page, ['e4', 'e5', 'Nf3'])
+  await page.context().close()
+}
+
 async function cornersFromUrl() {
   const page = await open({ width: 390, height: 844 }, '?corners=' + CORNERS.flat())
   await page.setInputFiles('#video-file', clip)
@@ -700,6 +719,8 @@ try {
     wholeGame('desktop', { width: 1440, height: 900 }),
     cornersFromUrl(),
     touchDrag(),
+    fingerMove({ width: 390, height: 844 }),
+    fingerMove({ width: 844, height: 390 }),
     fitCorners(),
     badFiles(),
     busyCamera(),

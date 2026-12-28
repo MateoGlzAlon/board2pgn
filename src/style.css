@@ -166,7 +166,8 @@ dialog::backdrop { background: #0f1f1899; }
 .picked { fill: #2f7fd8; opacity: .55; }
 .target { fill: #17251f55; }
 .target[data-capture] { fill: none; stroke: #17251f66; stroke-width: 4; }
-[data-can] { cursor: pointer; touch-action: none; outline: none; }
+[data-can] { cursor: pointer; outline: none; }
+#board svg:has([data-can]) { touch-action: none; } /* Chrome ignores it on the squares */
 [data-can]:focus-visible > rect:first-child { stroke: #2f7fd8; stroke-width: 6; }
 .held { pointer-events: none; }
 #board text { font-size: 8px; font-weight: 700; fill: #12241b; }
