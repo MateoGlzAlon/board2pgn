@@ -67,6 +67,17 @@ export const configs = {
     noise: 12, crf: 29,
     hard: { lens: 0.06, shake: 0.6, bump: [-1.9, 3.0], nudge: 0.45, hover: 0.2, linger: 0.15, feint: 0.15, autoExposure: 0.2, person: true },
   },
+  synth_dura3: {
+    seed: 115, view: 'diagonal', captureSide: 1,
+    camera: { elevation: 46, azimuth: -127, distance: 17, fov: 37, target: [0, 0, -0.4] },
+    board: { light: '#e3cfae', dark: '#8b4538', frame: '#2d1a16', grain: 0.10 },
+    pieces: { white: '#e2c99c', black: '#33241e', roughness: 0.32 },
+    table: '#56616e',
+    light: { key: [6, 11, -8], color: '#ffe9cf', intensity: 2.4, ambient: 0.45, exposure: 0.7, softness: 7 },
+    skin: '#b27a58', sleeve: '#a3a89b',
+    noise: 12, crf: 29,
+    hard: { lens: 0.07, shake: 0.6, bump: [3.1, 1.8], nudge: 0.45, hover: 0.2, linger: 0.15, feint: 0.15, autoExposure: 0.2, person: true },
+  },
   // Tone on tone: the pieces almost match the squares.
   synth_practice1: {
     seed: 71, view: 'diagonal', captureSide: 1,
