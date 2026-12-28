@@ -1,75 +1,101 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Board from './Board.jsx'
+import Dialog from './Dialog.jsx'
+import Icon from './Icon.jsx'
 import { buildPgn, chessAt } from './game.js'
 import { useKeepFocus } from './useKeepFocus.js'
 
 const NO_SQUARES = []
 
-export default function Game({ game, status, notice, onPlay, onUndo, onDismiss, onDetails }) {
+export default function Game({ game, turn, notice, onPlay, onUndo, onDismiss, onDetails }) {
   const { moves } = game
   const panel = useRef(null)
   useKeepFocus(panel)
+  const [dialog, setDialog] = useState(null) // add | save
+  const [promotion, setPromotion] = useState(null) // the four moves to choose from
   const [viewPly, setViewPly] = useState(null) // null: follow the last move
   const ply = Math.min(viewPly ?? moves.length, moves.length)
   const live = ply === moves.length
   const goTo = n => setViewPly(n >= moves.length ? null : Math.max(0, n))
 
-  const squares = notice?.squares ?? NO_SQUARES
-  const { fits, others } = useMemo(() => {
+  useEffect(() => setPromotion(null), [moves])
+  useEffect(() => {
+    const onKey = e => {
+      const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key]
+      if (step && !e.altKey && !e.metaKey && !e.ctrlKey && !e.target.closest('input, select, dialog')) goTo(ply + step)
+    }
+    addEventListener('keydown', onKey)
+    return () => removeEventListener('keydown', onKey)
+  })
+
+  // With many squares changed, usually an arm or a moved board, pointing at them says nothing.
+  const squares = notice?.squares?.length < 7 ? notice.squares : NO_SQUARES
+  const { legal, fits, others } = useMemo(() => {
     const touched = m => squares.includes(m.from) + squares.includes(m.to)
     const legal = chessAt(moves).moves({ verbose: true })
     return {
+      legal,
       fits: legal.filter(touched).sort((a, b) => touched(b) - touched(a)),
       others: legal.filter(m => !touched(m)),
     }
   }, [moves, squares])
 
-  const play = san => { setViewPly(null); onPlay(san) }
+  const play = san => { setViewPly(null); setPromotion(null); onPlay(san) }
   const undo = () => { setViewPly(null); onUndo() }
 
   return (
     <>
       <div id="game" ref={panel} tabIndex={-1}>
-        <p id="status" role="status" data-state={status.state}>{status.text}</p>
-        <div role="alert">
-          {notice && <Notice notice={notice} fits={fits} onPlay={play} onDismiss={onDismiss} />}
-        </div>
-        <Board moves={moves} ply={ply} marked={live ? squares : NO_SQUARES} />
-        <div className="row nav">
-          <button id="first" aria-label="Go to the start" disabled={ply === 0} onClick={() => goTo(0)}>⏮︎</button>
-          <button id="prev" disabled={ply === 0} onClick={() => goTo(ply - 1)}>Previous</button>
-          <button id="next" disabled={live} onClick={() => goTo(ply + 1)}>Next</button>
-          <button id="last" aria-label="Go to the last move" disabled={live} onClick={() => goTo(moves.length)}>⏭︎</button>
+        <Board key={ply} moves={moves} ply={ply} marked={live ? squares : NO_SQUARES} legal={live ? legal : undefined}
+          onPick={list => list.length > 1 ? setPromotion(list) : play(list[0].san)} />
+        <div className="nav" role="group" aria-label="Replay">
+          <button id="first" aria-label="Go to the start" disabled={ply === 0} onClick={() => goTo(0)}><Icon name="first" /></button>
+          <button id="prev" aria-label="Previous move" disabled={ply === 0} onClick={() => goTo(ply - 1)}><Icon name="back" /></button>
+          <span id="position">{live ? 'Latest move' : ply === 0 ? 'Start' : `Move ${Math.ceil(ply / 2)}, ${ply % 2 ? 'White' : 'Black'}`}</span>
+          <button id="next" aria-label="Next move" disabled={live} onClick={() => goTo(ply + 1)}><Icon name="next" /></button>
+          <button id="last" aria-label="Go to the last move" disabled={live} onClick={() => goTo(moves.length)}><Icon name="last" /></button>
         </div>
       </div>
       <div id="record">
-        <h2>Moves</h2>
-        <MoveList moves={moves} ply={ply} onSelect={goTo} />
-        <h2>Fix a move</h2>
-        <div className="row">
-          <button id="undo" disabled={!moves.length} onClick={undo}>Undo last move</button>
-          <ManualMove key={moves.length} fits={fits} others={others} onPlay={play} />
+        <div role="alert">
+          {promotion ? <Choice type="ambiguous" text="Promote to which piece?" options={promotion.map(m => m.san)} onPlay={play} cancel="Cancel" onCancel={() => setPromotion(null)} />
+            : notice && <Notice notice={notice} fits={fits} onPlay={play} onDismiss={onDismiss} />}
         </div>
-        <h2>Save</h2>
-        <PgnForm game={game} onDetails={onDetails} />
+        <div id="moves-title"><h2>Moves</h2>{turn && <span className="hint">{turn}</span>}</div>
+        <MoveList moves={moves} ply={ply} onSelect={goTo} />
+        <div id="actions">
+          <button id="undo" disabled={!moves.length} onClick={undo}><Icon name="undo" />Undo</button>
+          <button id="open-add" disabled={!legal.length} onClick={() => setDialog('add')}><Icon name="plus" />Add move</button>
+          <button id="save" className="primary" disabled={!moves.length} onClick={() => setDialog('save')}><Icon name="download" />Save PGN</button>
+        </div>
       </div>
+      {dialog === 'add' && (
+        <Dialog title="Add a move" onClose={() => setDialog(null)}>
+          <ManualMove fits={fits} others={others} onPlay={play} />
+        </Dialog>
+      )}
+      {dialog === 'save' && <Dialog title="Save the game" onClose={() => setDialog(null)}><PgnForm game={game} onDetails={onDetails} /></Dialog>}
     </>
   )
 }
 
 function Notice({ notice, fits, onPlay, onDismiss }) {
   const doubt = notice.type === 'ambiguous'
-  const options = doubt ? notice.options : fits.slice(0, 6).map(m => m.san)
+  const options = doubt ? notice.options : fits.slice(0, 5).map(m => m.san)
   return (
-    <div id="notice" data-type={notice.type}>
-      <p>
-        {doubt ? 'Which move was played?'
-          : `No legal move explains the change on ${notice.squares.join(', ')}. Fix the board${
-            options.length ? ', pick one of these moves, or find another under Fix a move.' : ' or pick the move under Fix a move.'}`}
-      </p>
+    <Choice type={notice.type} options={options} onPlay={onPlay} cancel={doubt ? 'None of these' : 'Ignore'} onCancel={onDismiss}
+      text={doubt ? 'Which move was played?'
+        : `The real board does not match the digital one. Put the pieces back, or ${options.length ? 'choose the move that was played.' : 'add the missing move.'}`} />
+  )
+}
+
+function Choice({ type, text, options, onPlay, cancel, onCancel }) {
+  return (
+    <div id="notice" data-type={type}>
+      <p>{text}</p>
       <div className="row">
         {options.map(san => <button key={san} data-san={san} onClick={() => onPlay(san)}>{san}</button>)}
-        <button className="quiet" onClick={onDismiss}>Dismiss</button>
+        <button className="quiet" onClick={onCancel}>{cancel}</button>
       </div>
     </div>
   )
@@ -78,10 +104,11 @@ function Notice({ notice, fits, onPlay, onDismiss }) {
 function MoveList({ moves, ply, onSelect }) {
   const list = useRef(null)
   useEffect(() => {
-    const current = list.current?.querySelector('[aria-current]')
-    if (current) list.current.scrollTop = current.offsetTop - list.current.clientHeight / 2
+    const el = list.current, current = el?.querySelector('[aria-current]')
+    if (current) el.scrollTo(current.offsetLeft - el.clientWidth / 2, current.offsetTop - el.clientHeight / 2)
+    else el?.scrollTo(0, 0)
   }, [moves, ply])
-  if (!moves.length) return <p className="hint">No moves yet.</p>
+  if (!moves.length) return <p id="no-moves" className="hint">The moves appear here as you play.</p>
   const cell = i => moves[i] && (
     <button data-san={moves[i].san} aria-current={ply === i + 1 || undefined} onClick={() => onSelect(i + 1)}>{moves[i].san}</button>
   )
@@ -94,41 +121,53 @@ function MoveList({ moves, ply, onSelect }) {
 
 function ManualMove({ fits, others, onPlay }) {
   const [san, setSan] = useState('')
-  const over = !fits.length && !others.length
   const options = list => list.map(m => <option key={m.san} value={m.san}>{`${m.san} (${m.from}-${m.to})`}</option>)
   return (
-    <span className="join">
-      <select id="manual-move" aria-label="Move to add" value={san} disabled={over} onChange={e => setSan(e.target.value)}>
-        <option value="">{over ? 'Game over' : 'Choose a move…'}</option>
-        {fits.length > 0 && <optgroup label="Moves on the changed squares">{options(fits)}</optgroup>}
-        {others.length > 0 && <optgroup label="Legal moves">{options(others)}</optgroup>}
-      </select>
-      <button id="add-move" disabled={!san} onClick={() => onPlay(san)}>Add</button>
-    </span>
+    <>
+      <p>You can also press a piece on the digital board and then the square it moves to.</p>
+      <form method="dialog" className="fields">
+        <label>Move
+          <select id="manual-move" value={san} onChange={e => setSan(e.target.value)}>
+            <option value="">Choose a move…</option>
+            {fits.length > 0 && <optgroup label="Moves on the changed squares">{options(fits)}</optgroup>}
+            {others.length > 0 && <optgroup label="Legal moves">{options(others)}</optgroup>}
+          </select>
+        </label>
+        <div className="row end">
+          <button>Cancel</button>
+          <button id="add-move" className="primary" disabled={!san} onClick={() => onPlay(san)}>Add move</button>
+        </div>
+      </form>
+    </>
   )
 }
 
 function PgnForm({ game, onDetails }) {
   const field = id => ({ id, value: game[id], onChange: e => onDetails({ [id]: e.target.value }) })
-  const download = e => {
-    e.preventDefault()
+  const download = () => {
     const url = URL.createObjectURL(new Blob([buildPgn(game)], { type: 'application/x-chess-pgn' }))
     Object.assign(document.createElement('a'), { href: url, download: `digichess-${game.date}.pgn` }).click()
     setTimeout(() => URL.revokeObjectURL(url), 10000)
   }
   return (
-    <form id="pgn-form" onSubmit={download}>
-      <label>White <input {...field('white')} autoComplete="off" placeholder="Optional" /></label>
-      <label>Black <input {...field('black')} autoComplete="off" placeholder="Optional" /></label>
-      <label>Result
-        <select {...field('result')}>
-          <option value="*">Not set</option>
-          <option value="1-0">White wins (1-0)</option>
-          <option value="0-1">Black wins (0-1)</option>
-          <option value="1/2-1/2">Draw (½-½)</option>
-        </select>
-      </label>
-      <button id="download" className="primary" disabled={!game.moves.length}>Download PGN</button>
-    </form>
+    <>
+      <p>A PGN file opens in any chess program.</p>
+      <form id="pgn-form" method="dialog" className="fields" onSubmit={download}>
+        <label>White <input {...field('white')} autoComplete="off" placeholder="Name (optional)" /></label>
+        <label>Black <input {...field('black')} autoComplete="off" placeholder="Name (optional)" /></label>
+        <label>Result
+          <select {...field('result')}>
+            <option value="*">Not set</option>
+            <option value="1-0">White wins (1-0)</option>
+            <option value="0-1">Black wins (0-1)</option>
+            <option value="1/2-1/2">Draw (½-½)</option>
+          </select>
+        </label>
+        <div className="row end">
+          <button type="button" onClick={e => e.target.closest('dialog').close()}>Cancel</button>
+          <button id="download" className="primary"><Icon name="download" />Download PGN</button>
+        </div>
+      </form>
+    </>
   )
 }

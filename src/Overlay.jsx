@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { boardProjection, validCorners } from './corners.js'
 
-export const CORNER_NAMES = ['a8', 'h8', 'h1', 'a1']
+const CORNER_NAMES = ['a8', 'h8', 'h1', 'a1']
 const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
 
 export default function Overlay({ size: [w, h], corners, editing, onChange, onComplete }) {
@@ -44,8 +44,8 @@ export default function Overlay({ size: [w, h], corners, editing, onChange, onCo
     onClick(e) {
       if (onCorner.current || corners.length === 4) return
       const next = [...corners, inside(...point(e))]
-      onChange(next)
       if (next.length === 4) onComplete(next)
+      else onChange(next)
     },
   }
 
@@ -57,15 +57,13 @@ export default function Overlay({ size: [w, h], corners, editing, onChange, onCo
     place(i, corners[i][0] + arrow[0] * n, corners[i][1] + arrow[1] * n)
   }
 
-  const middle = corners.reduce((sum, p) => sum + p[1], 0) / corners.length
   return (
     <svg id="overlay" ref={svg} viewBox={`0 0 ${w} ${h}`} aria-label="Board corners" {...events}>
-      {validCorners(corners) && <Grid corners={corners} editing={editing} fontSize={14 * px} />}
+      {validCorners(corners) && <Grid corners={corners} editing={editing} fontSize={13 * px} />}
       {editing && corners.map(([x, y], i) => (
         <g key={i} className="corner" data-i={i} tabIndex={0} role="button" onKeyDown={e => nudge(e, i)}
-          aria-label={`Corner ${CORNER_NAMES[i]}. Move it with the arrow keys`} transform={`translate(${x} ${y}) scale(${px})`}>
+          aria-label={`Corner ${corners.length === 4 ? CORNER_NAMES[i] : i + 1}. Move it with the arrow keys`} transform={`translate(${x} ${y}) scale(${px})`}>
           <circle className="hit" r="24" /><circle className="ring" r="13" /><circle className="center" r="2.5" />
-          <text y={corners.length < 4 || y < middle ? -24 : 24} fontSize="14">{CORNER_NAMES[i]}</text>
         </g>
       ))}
     </svg>
@@ -85,8 +83,8 @@ function Grid({ corners, editing, fontSize }) {
   return (
     <>
       <path className="grid-shadow" d={d} /><path className="grid" d={d} />
-      {editing && [...'abcdefgh'].map((file, i) => label(file, i + 0.5, 7.5))}
-      {editing && [2, 3, 4, 5, 6, 7, 8].map(rank => label(rank, 0.5, 8.5 - rank))}
+      {editing && [...'abcdefgh'].map((file, i) => label(file, i + 0.5, 8.45))}
+      {editing && [1, 2, 3, 4, 5, 6, 7, 8].map(rank => label(rank, -0.45, 8.5 - rank))}
     </>
   )
 }
