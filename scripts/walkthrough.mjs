@@ -1,0 +1,301 @@
+// Walks through the app in Chromium with the fake detector: npm run test:app [screenshot folder]
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { Chess } from 'chess.js'
+import { chromium } from 'playwright'
+import { createServer } from 'vite'
+import { boardProjection } from '../src/corners.js'
+
+const CORNERS = [[120, 60], [520, 60], [600, 440], [40, 440]]
+const out = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'digichess-'))
+const clip = join(out, 'clip.webm')
+// Brightness rises with time (20 per second), which proves each frame belongs to its timestamp.
+execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=black:s=640x480:r=30:d=8',
+  '-vf', "geq=lum='16+20*T':cb=128:cr=128", '-c:v', 'libvpx', '-b:v', '1M', clip])
+
+const audio = join(out, 'audio.webm')
+execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=d=2', '-c:a', 'libopus', audio])
+// Cut at 40%, with the index first so that the browser still opens it.
+const damaged = join(out, 'damaged.mp4')
+execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=s=640x480:r=30:d=8', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', damaged])
+const whole = readFileSync(damaged)
+writeFileSync(damaged, whole.subarray(0, whole.length * 0.4))
+
+// A still board in the initial position, with grey round pieces.
+const board = join(out, 'board.webm')
+{
+  const at = boardProjection(CORNERS), px = Buffer.alloc(640 * 480, 110), n = 1600
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const u = i / n * 8, v = j / n * 8, row = Math.floor(v)
+    const piece = (row < 2 || row > 5) && Math.hypot(u % 1 - 0.5, v % 1 - 0.5) < 0.33
+    const [x, y] = at(u / 8, v / 8).map(Math.floor)
+    px[y * 640 + x] = piece ? (row < 2 ? 35 : 215) : (Math.floor(u) + row) % 2 ? 80 : 190
+  }
+  writeFileSync(join(out, 'board.pgm'), Buffer.concat([Buffer.from('P5 640 480 255\n'), px]))
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-loop', '1', '-framerate', '10', '-t', '1', '-i', join(out, 'board.pgm'), '-c:v', 'libvpx', '-b:v', '4M', '-pix_fmt', 'yuv420p', board])
+}
+
+const server = await createServer({ mode: 'fake', logLevel: 'error', server: { port: 0 } })
+await server.listen()
+const url = server.resolvedUrls.local[0]
+const browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] })
+const errors = []
+
+async function open(size, path = '') {
+  const context = await browser.newContext({ viewport: size, hasTouch: size.width < 500, permissions: ['camera'], deviceScaleFactor: 2 })
+  const page = await context.newPage()
+  page.setDefaultTimeout(20000)
+  page.on('pageerror', e => errors.push(e.message))
+  page.on('dialog', d => d.accept())
+  page.on('worker', w => { if (w.url().includes('detector-worker')) page.workersStarted = (page.workersStarted ?? 0) + 1 })
+  await page.goto(url + path)
+  return page
+}
+const shot = (page, name) => page.screenshot({ path: join(out, name + '.png'), fullPage: true })
+const sans = page => page.locator('#moves button').evaluateAll(bs => bs.map(b => b.dataset.san))
+// fixes go through the worker, so the list changes a moment after the click
+const waitMoves = (page, list) => page.waitForFunction(list =>
+  [...document.querySelectorAll('#moves button')].map(b => b.dataset.san).join() === list.join(), list)
+const noOverflow = async page => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'overflows sideways')
+
+async function wholeGame(name, size) {
+  const page = await open(size)
+  await shot(page, `${name}-1-home`)
+  await noOverflow(page)
+  await page.setInputFiles('#video-file', clip)
+  await page.locator('[data-screen=calibrate]').waitFor()
+  const box = await page.locator('#overlay').boundingBox()
+  const at = ([x, y]) => [box.x + x * box.width / 640, box.y + y * box.height / 480]
+  const tap = p => size.width < 500 ? page.touchscreen.tap(...at(p)) : page.mouse.click(...at(p))
+  for (const c of [CORNERS[0], CORNERS[1], CORNERS[2]]) await tap(c)
+  assert.ok(await page.locator('#start').isDisabled())
+  await tap([80, 400])
+  await page.mouse.move(...at([80, 400]))
+  await page.mouse.down()
+  await page.mouse.move(...at(CORNERS[3]), { steps: 5 })
+  await page.mouse.up()
+  await shot(page, `${name}-2-calibrate`)
+  await noOverflow(page)
+  await page.click('#start')
+
+  await page.locator('#notice[data-type=ambiguous]').waitFor()
+  const reg = () => page.workers().at(-1).evaluate(() => globalThis.fakeLog)
+  ;(await reg()).corners.flat().forEach((n, i) => assert.ok(Math.abs(n - CORNERS.flat()[i]) < 3, `corner off: ${n} instead of ${CORNERS.flat()[i]}`))
+  await shot(page, `${name}-3-doubt`)
+  const waiting = (await reg()).frames.length
+  await page.waitForTimeout(400)
+  assert.equal((await reg()).frames.length, waiting, 'the video waits for the answer')
+  await page.click('#notice [data-san=Nc6]')
+  await page.locator('#notice[data-type=illegal]').waitFor()
+  await page.locator('#status[data-state=finished]').waitFor()
+  await shot(page, `${name}-4-illegal`)
+  await noOverflow(page)
+  await page.click('#notice [data-san=Bb5]')
+  await waitMoves(page, ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5'])
+
+  const { frames } = await reg()
+  frames.forEach(([t, gray], i) => {
+    if (i) assert.ok(t > frames[i - 1][0] && t - frames[i - 1][0] <= 190, `gap at ${t}`)
+    if (t < 7900) assert.ok(Math.abs(gray - t / 1000 * 20 * 255 / 219) < 4, `wrong frame at ${t}: ${gray}`)
+  })
+  assert.ok(Math.abs(frames.at(-1)[0] - 8000) < 60)
+  assert.equal(page.workersStarted, 1, 'StrictMode must not create two detectors')
+
+  await page.click('#undo')
+  await waitMoves(page, ['e4', 'e5', 'Nf3', 'Nc6'])
+  await page.selectOption('#manual-move', 'Bc4')
+  await page.click('#add-move')
+  await waitMoves(page, ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4'])
+  await page.click('#first')
+  assert.ok(await page.locator('#prev').isDisabled())
+  await page.click('#next')
+  assert.equal(await page.locator('[data-square=e4] [data-piece=wp]').count(), 1)
+
+  await page.fill('#white', 'Ann')
+  await page.selectOption('#result', '1-0')
+  await page.reload()
+  await page.click('#open-saved')
+  assert.deepEqual(await sans(page), ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4'])
+  await page.click('#undo')
+  await page.selectOption('#manual-move', 'Bb5')
+  await page.click('#add-move')
+  await shot(page, `${name}-5-saved`)
+  await noOverflow(page)
+  const [file] = await Promise.all([page.waitForEvent('download'), page.click('#download')])
+  const chess = new Chess()
+  chess.loadPgn(readFileSync(await file.path(), 'utf8'))
+  assert.deepEqual(chess.history(), ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5'])
+  assert.equal(chess.getHeaders().White, 'Ann')
+  assert.equal(chess.getHeaders().Result, '1-0')
+
+  // resume the saved game with the camera, placing the corners by keyboard only
+  await page.click('#go-home')
+  await page.click('#use-camera')
+  await page.locator('[data-screen=calibrate]').waitFor()
+  await page.focus('#place-corners')
+  await page.keyboard.press('Enter')
+  const x = () => page.locator('.corner').first().getAttribute('transform')
+  const before = await x()
+  await page.keyboard.press('ArrowRight')
+  assert.notEqual(await x(), before)
+  await page.focus('#start')
+  await page.keyboard.press('Enter')
+  await page.locator('#moves button').nth(5).waitFor()
+  assert.equal((await sans(page)).length, 6)
+  assert.equal(page.workersStarted, 2)
+  await shot(page, `${name}-6-camera`)
+  const track = await page.evaluateHandle(() => document.querySelector('#video').srcObject.getTracks()[0])
+  await page.click('#go-home')
+  assert.equal(await track.evaluate(t => t.readyState), 'ended', 'the camera turns off on leaving')
+  await page.waitForTimeout(100)
+  assert.equal(page.workers().length, 0, 'the detector stops on leaving')
+  await page.context().close()
+}
+
+async function fitCorners() {
+  const page = await open({ width: 390, height: 844 })
+  await page.setInputFiles('#video-file', board)
+  await page.locator('[data-screen=calibrate]').waitFor()
+  const box = await page.locator('#overlay').boundingBox()
+  const tapAll = async points => { for (const [x, y] of points) await page.touchscreen.tap(box.x + x * box.width / 640, box.y + y * box.height / 480) }
+  const marks = () => page.locator('.corner').evaluateAll(gs => gs.map(g => g.getAttribute('transform').match(/[-\d.]+/g).slice(0, 2).map(Number)))
+  const off = (a, b) => Math.max(...a.map((p, i) => Math.hypot(p[0] - b[i][0], p[1] - b[i][1])))
+  const rough = CORNERS.map(([x, y], i) => [x + [9, -8, 7, -9][i], y + [8, 9, -8, -7][i]])
+
+  await tapAll(rough)
+  await page.locator('#start:enabled').waitFor()
+  assert.ok(off(await marks(), CORNERS) < 3, `the corners snap to the grid: ${off(await marks(), CORNERS)}`)
+  assert.equal(await page.locator('#flipped').count(), 0)
+  await page.locator('.corner').first().focus()
+  await page.keyboard.press('Shift+ArrowRight')
+  await page.waitForTimeout(500)
+  assert.ok(off(await marks(), CORNERS) > 15, 'a change by hand is not fitted again')
+
+  await page.click('#clear-corners')
+  await tapAll([...rough.slice(2), ...rough.slice(0, 2)])
+  await page.locator('#flipped').waitFor()
+  await shot(page, 'phone-7-turned')
+  await noOverflow(page)
+  await page.click('#turn-corners')
+  assert.ok(off(await marks(), CORNERS) < 3, 'turning the corners puts them in order')
+  assert.equal(await page.locator('#flipped').count(), 0)
+  await page.context().close()
+}
+
+async function badFiles() {
+  const page = await open({ width: 1280, height: 800 }, '?corners=' + CORNERS.flat())
+  await page.setInputFiles('#video-file', audio)
+  await page.locator('#error', { hasText: 'cannot read' }).waitFor()
+  await page.setInputFiles('#video-file', damaged)
+  await page.locator('#error', { hasText: 'The video is damaged at 0:0' }).waitFor()
+  await page.locator('#status[data-state=error]').waitFor()
+  assert.deepEqual(await sans(page), ['e4', 'e5'], 'the moves before the damage are kept')
+  await page.click('#undo')
+  await waitMoves(page, ['e4'])
+  await page.context().close()
+}
+
+async function busyCamera() {
+  const page = await open({ width: 1280, height: 800 })
+  await page.evaluate(() => { navigator.mediaDevices.getUserMedia = async () => { throw new DOMException('', 'NotReadableError') } })
+  await page.click('#use-camera')
+  await page.locator('#error', { hasText: 'The camera is busy' }).waitFor()
+  await page.context().close()
+}
+
+// With kings ready to castle on both sides, O-O is legal again right after O-O.
+async function doubleClick() {
+  const page = await open({ width: 1280, height: 800 }, '?corners=' + CORNERS.flat())
+  const chess = new Chess()
+  const moves = 'e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d3 d6'.split(' ').map(san => { const { from, to } = chess.move(san); return { san, from, to } })
+  await page.evaluate(moves => { localStorage.digichess = JSON.stringify({ moves, white: '', black: '', result: '*', date: '2026-12-28' }) }, moves)
+  await page.reload()
+  await page.click('#use-camera')
+  await page.click('#pause')
+  await page.selectOption('#manual-move', 'O-O')
+  await page.evaluate(() => { const add = document.querySelector('#add-move'); add.click(); add.click() })
+  await page.locator('#moves [data-san=O-O]').first().waitFor()
+  await page.waitForTimeout(300)
+  assert.equal((await sans(page)).length, 11, 'a double click adds one move')
+  await page.context().close()
+}
+
+async function keyboardFocus() {
+  const page = await open({ width: 1280, height: 800 })
+  const focused = () => page.evaluate(() => document.activeElement.id || document.activeElement.tagName)
+  await page.focus('#video-file')
+  await page.setInputFiles('#video-file', clip)
+  await page.locator('[data-screen=calibrate]').waitFor()
+  assert.equal(await focused(), 'MAIN', 'focus after opening a video')
+  await page.focus('#place-corners')
+  await page.keyboard.press('Enter')
+  await page.focus('#start')
+  await page.keyboard.press('Enter')
+  await page.locator('[data-screen=game]').waitFor()
+  assert.equal(await focused(), 'MAIN', 'focus after Start')
+  await page.locator('#moves [data-san=e4]').waitFor()
+  await page.click('#pause')
+  for (let n = (await sans(page)).length; n > 0; n--) {
+    await page.focus('#undo')
+    await page.keyboard.press('Enter')
+    await page.waitForFunction(n => document.querySelectorAll('#moves button').length === n, n - 1)
+  }
+  await page.waitForTimeout(100)
+  assert.equal(await focused(), 'game', 'focus after undoing the only move')
+  await page.context().close()
+}
+
+// Finger drag on a short screen: the page could scroll and drop the corner.
+async function touchDrag() {
+  const page = await open({ width: 390, height: 500 })
+  await page.setInputFiles('#video-file', clip)
+  await page.click('#place-corners')
+  const spot = async i => {
+    const b = await page.locator('.corner .center').nth(i).boundingBox()
+    return { x: b.x + b.width / 2, y: b.y + b.height / 2 }
+  }
+  const from = await spot(0)
+  const scroll = await page.evaluate(() => scrollY)
+  const cdp = await page.context().newCDPSession(page)
+  const touch = (type, dy) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: from.x, y: from.y + dy }] })
+  await touch('touchStart', 0)
+  for (let dy = 5; dy <= 80; dy += 5) await touch('touchMove', dy)
+  await touch('touchEnd')
+  const to = await spot(0)
+  assert.equal(await page.evaluate(() => scrollY), scroll, 'the page scrolled while dragging')
+  assert.ok(Math.abs(to.y - from.y - 80) < 3, `the corner moved ${to.y - from.y} px instead of 80`)
+  await page.context().close()
+}
+
+async function cornersFromUrl() {
+  const page = await open({ width: 390, height: 844 }, '?corners=' + CORNERS.flat())
+  await page.setInputFiles('#video-file', clip)
+  await page.locator('[data-screen=game]').waitFor()
+  await page.waitForFunction(() => document.querySelector('#progress').value > 0)
+  assert.deepEqual(await page.workers()[0].evaluate(() => globalThis.fakeLog.corners), CORNERS)
+  await page.click('#go-home')
+  await page.setInputFiles('#video-file', { name: 'x.mp4', mimeType: 'video/mp4', buffer: Buffer.from('nothing') })
+  await page.locator('#error', { hasText: 'cannot read' }).waitFor()
+}
+
+try {
+  await Promise.all([
+    wholeGame('phone', { width: 390, height: 844 }),
+    wholeGame('desktop', { width: 1440, height: 900 }),
+    cornersFromUrl(),
+    touchDrag(),
+    fitCorners(),
+    badFiles(),
+    busyCamera(),
+    doubleClick(),
+    keyboardFocus(),
+  ])
+  assert.deepEqual(errors, [])
+} finally {
+  await browser.close()
+  await server.close()
+}
+console.log('App OK. Screenshots in', out)
