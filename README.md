@@ -50,4 +50,4 @@ Phones only allow the camera over HTTPS. The certificate is self-signed, so the 
 - `npm run dev:fake`: the app with a fake detector that follows a script.
 - `?corners=x,y,x,y,x,y,x,y`: corners a8, h8, h1, a1 in video px; skips calibration.
 
-The pieces in `src/Board.jsx` were drawn for this project.
+The pieces in `src/Board.jsx` are the "Cburnett" set by Colin M.L. Burnett, under a BSD license: see [NOTICE.txt](public/NOTICE.txt).
