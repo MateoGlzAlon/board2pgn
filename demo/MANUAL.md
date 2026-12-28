@@ -53,12 +53,14 @@ A video must start from the initial position. It is analyzed at close to its rea
 
 | What you see | What to do |
 | --- | --- |
-| "Which move was played?" | Press the right move. If the move is not there, press **None of these** and use **Add move**. A video waits for your answer; a camera does not. |
+| "Which move was played?" | Press the right move. If it is not there, use **Add move**. **None of these** hides the question without adding a move. A video waits for your answer; a camera does not. |
 | "The real board does not match the digital one…" | Put the pieces back as they should be, or press the move that was played. **Ignore** hides the warning. A video does not wait. |
 | A wrong move in the list | **Pause** → **Undo** → on the digital board, press the piece and then its square → **Resume**. |
-| An older wrong move | **Pause**, press **Undo** back to it, make the right moves one by one on the digital board and press **Resume**. |
+| An older wrong move | **Pause**, press **Undo** until that move is gone, make the right moves one by one on the digital board and press **Resume**. |
 | A promotion to a rook, bishop or knight | The app assumes a queen. Press **Undo**, move the pawn on the digital board and choose the piece. |
-| The grid no longer lines up | Press **Recalibrate**, adjust the corners and press **Start**. With a video, the analysis starts over and the moves are deleted. |
+| The grid no longer lines up | Press **Recalibrate** (only an icon on narrow screens), adjust the corners and press **Start**. With a video, the analysis starts over and the moves are deleted. |
+| **Undo** is disabled | You are looking at an earlier move. Go to the last move first. |
+| The camera or the video does not open | Press **Cancel** and try again. |
 | `make provision` says a port is taken | Run `make provision HTTP_PORT=8081 HTTPS_PORT=8444` and open that port. |
 
 You can also press **Add move** and choose the move from a list.
@@ -72,9 +74,9 @@ You can also press **Add move** and choose the move from a list.
 The browser keeps the last game. On the Home screen:
 
 - **View game** opens it.
-- **Continue with the camera** goes on from the last position. The pieces must be in that position.
+- **Continue with the camera** goes on from the last position. When you press **Start**, the app shows that position. Set up the real pieces like that and press **Yes, continue**.
 - **Delete** removes it.
-- **Use the camera** and **Open a video** start a new game, which replaces it. The app asks first.
+- **Use the camera** and **Open a video** start a new game. The app asks first, and the first move of the new game replaces the saved one.
 
 ## Without Docker
 
