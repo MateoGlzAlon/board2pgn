@@ -20,6 +20,7 @@ export default function App() {
   const [size, setSize] = useState(null)
   const [corners, setCorners] = useState([])
   const [refining, setRefining] = useState(false)
+  const [rough, setRough] = useState(false) // the app placed the corners: they still have to be dragged and fitted
   const [opening, setOpening] = useState(null) // camera | file, while it opens
   const [resume, setResume] = useState(false) // the camera goes on with the current game instead of a new one
   const [question, setQuestion] = useState(null) // { title, text, action, onYes } waiting for a confirmation
@@ -143,6 +144,7 @@ export default function App() {
     fitting.current?.abort()
     setRefining(false)
     setCorners(value)
+    if (Array.isArray(value) && value.length < 4) setRough(false)
   }
 
   // Only the initial position can be fitted: the first frame of a video, or the camera before the first move.
@@ -152,6 +154,7 @@ export default function App() {
   async function completeCorners(points) {
     const marked = orderCorners(points, !canFit() && String(game.size) === String(size) && validCorners(game.corners) ? game.corners : null)
     changeCorners(marked)
+    setRough(false)
     if (!validCorners(marked) || !canFit()) return
     const { signal } = fitting.current = new AbortController()
     setRefining(true)
@@ -284,14 +287,14 @@ export default function App() {
           {/* The video stays mounted on every screen: it is the source of the analysis. */}
           <div id="source">
             {screen === 'calibrate' && (
-              <CalibrationHelp corners={corners} refining={refining} {...cameras} source={source} onCamera={id => chooseCamera(id, resume)} />
+              <CalibrationHelp corners={corners} rough={rough} refining={refining} {...cameras} source={source} onCamera={id => chooseCamera(id, resume)} />
             )}
             <div id="stage" style={size && { '--ratio': size[0] / size[1] }}>
               <video id="video" ref={video} muted playsInline preload="auto" onResize={onVideoResize} />
               {size && screen !== 'home' && <Overlay size={size} corners={corners} editing={screen === 'calibrate'} onChange={changeCorners} onComplete={completeCorners} />}
             </div>
             {screen === 'calibrate' && (
-              <CalibrationActions size={size} corners={corners} setCorners={changeCorners} refining={refining} onStart={() => start(source, corners, resume)} />
+              <CalibrationActions size={size} corners={corners} setCorners={changeCorners} refining={refining} rough={rough} setRough={setRough} onFit={() => completeCorners(corners)} onStart={() => start(source, corners, resume)} />
             )}
             {screen === 'game' && source && (
               <div id="controls">
@@ -304,7 +307,7 @@ export default function App() {
                 )}
                 <div className="row">
                   <button id="pause" disabled={over} onClick={() => changePaused(!paused)}><Icon name={paused ? 'play' : 'pause'} />{paused ? 'Resume' : 'Pause'}</button>
-                  <button id="recalibrate" onClick={recalibrate}><Icon name="corners" />Recalibrate</button>
+                  <button id="recalibrate" title="Recalibrate" onClick={recalibrate}><Icon name="corners" /><span>Recalibrate</span></button>
                 </div>
               </div>
             )}
@@ -328,10 +331,11 @@ export default function App() {
   )
 }
 
-function CalibrationHelp({ corners, refining, cameras, cameraId, source, onCamera }) {
+function CalibrationHelp({ corners, rough, refining, cameras, cameraId, source, onCamera }) {
   const n = corners.length
   const [title, text] = n < 4 ? ['Tap the four corners of the board', 'In any order, where the squares end. The wooden edge does not count.']
     : refining ? ['Fitting the grid…', 'One moment.']
+    : rough ? ['Drag each ring to a corner', 'Take them to where the squares end. Then press Fit the grid.']
     : validCorners(corners) ? ['Does the grid match the squares?', 'White must be on ranks 1 and 2; if not, press Rotate. Drag a ring to move a corner.']
     : ['These corners do not form a board', 'Drag the rings to the corners, or clear them and tap again.']
   return (
@@ -352,16 +356,20 @@ function CalibrationHelp({ corners, refining, cameras, cameraId, source, onCamer
   )
 }
 
-function CalibrationActions({ size: [w, h], corners, setCorners, refining, onStart }) {
+function CalibrationActions({ size: [w, h], corners, setCorners, refining, rough, setRough, onFit, onStart }) {
   const placeAll = () => {
     const r = Math.min(w, h) * 0.35
-    flushSync(() => setCorners([[-r, -r], [r, -r], [r, r], [-r, r]].map(([x, y]) => [w / 2 + x, h / 2 + y])))
+    flushSync(() => {
+      setCorners([[-r, -r], [r, -r], [r, r], [-r, r]].map(([x, y]) => [w / 2 + x, h / 2 + y]))
+      setRough(true)
+    })
     document.querySelector('.corner').focus()
   }
   return (
     <div id="calibration-actions" className="row">
       <button id="start" className="primary" disabled={refining || !validCorners(corners)} onClick={onStart}>Start</button>
-      {corners.length === 4 && <button id="rotate-corners" disabled={refining} onClick={() => setCorners(turnCorners(corners, 1))}><Icon name="rotate" />Rotate</button>}
+      {rough && <button id="fit-corners" onClick={onFit}><Icon name="corners" />Fit the grid</button>}
+      {corners.length === 4 && !rough && <button id="rotate-corners" disabled={refining} onClick={() => setCorners(turnCorners(corners, 1))}><Icon name="rotate" />Rotate</button>}
       {corners.length < 4 && <button id="place-corners" onClick={placeAll}>Place them for me</button>}
       {corners.length > 0 && <button id="clear-corners" onClick={() => setCorners([])}>Clear</button>}
     </div>

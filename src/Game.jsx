@@ -28,7 +28,8 @@ export default function Game({ game, turn, notice, onPlay, onUndo, onDismiss, on
     return () => removeEventListener('keydown', onKey)
   })
 
-  const squares = notice?.squares ?? NO_SQUARES
+  // With many squares changed, usually an arm or a moved board, pointing at them says nothing.
+  const squares = notice?.squares?.length < 7 ? notice.squares : NO_SQUARES
   const { legal, fits, others } = useMemo(() => {
     const touched = m => squares.includes(m.from) + squares.includes(m.to)
     const legal = chessAt(moves).moves({ verbose: true })
@@ -81,11 +82,10 @@ export default function Game({ game, turn, notice, onPlay, onUndo, onDismiss, on
 function Notice({ notice, fits, onPlay, onDismiss }) {
   const doubt = notice.type === 'ambiguous'
   const options = doubt ? notice.options : fits.slice(0, 5).map(m => m.san)
-  const where = notice.squares?.length < 5 ? ` on ${notice.squares.join(', ')}` : ''
   return (
-    <Choice type={notice.type} options={options} onPlay={onPlay} cancel="Dismiss" onCancel={onDismiss}
+    <Choice type={notice.type} options={options} onPlay={onPlay} cancel={doubt ? 'None of these' : 'Ignore'} onCancel={onDismiss}
       text={doubt ? 'Which move was played?'
-        : `The board does not match${where}. Put the pieces back${options.length ? ' or choose the move that was played.' : ', or add the move by hand.'}`} />
+        : `The real board does not match the digital one. Put the pieces back, or ${options.length ? 'choose the move that was played.' : 'add the missing move.'}`} />
   )
 }
 
