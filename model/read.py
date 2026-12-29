@@ -8,7 +8,7 @@ import sys
 import cv2
 import numpy as np
 import onnxruntime
-from board import lean, warp
+from board import follow, lean, warp
 
 RATE = 4  # pictures per second
 
@@ -45,6 +45,9 @@ while video.grab():
         points = corners.reshape(4, 2) * k
         tilt = lean(points, round(w * k), round(h * k))[None]
     img = cv2.resize(img, (round(w * k), round(h * k)), interpolation=cv2.INTER_AREA)[:, :, ::-1]
+    moved = follow(img, points)
+    if moved is not points:
+        points, tilt = moved, lean(moved, img.shape[1], img.shape[0])[None]
     y = model.run(None, {'board': warp(img, points).transpose(2, 0, 1)[None].astype(np.float32) / 255, 'lean': tilt})[0][0].astype(np.float64)
     p = np.exp(y[:3] - y[:3].max(0))
     p = (p / p.sum(0)).transpose(1, 2, 0).reshape(64, 3)
