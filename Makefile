@@ -56,13 +56,14 @@ clean: ## Remove the build output
 build: ## Build the Docker image
 	$(COMPOSE) build
 
-provision: ## Build and start the app in Docker, without the game saved before, and wait until it is healthy
-	VITE_PROVISION=$$(date +%s) $(COMPOSE) up -d --build --wait
+provision: ## Build and start the app in Docker (detached) and wait until it is healthy
+	VITE_DEPROVISIONED=$$(cat .deprovisioned 2>/dev/null) $(COMPOSE) up -d --build --wait
 	@echo "This computer: http://localhost:$(HTTP_PORT)"
 	@echo "Phone on the same network: https://$(or $(LAN_IP),<address of this computer>):$(HTTPS_PORT) (accept the certificate warning)"
 
-deprovision: ## Stop the app and remove its container and network
+deprovision: ## Stop the app, remove its container and network, and forget the saved game
 	$(COMPOSE) down --remove-orphans -v
+	@date +%s > .deprovisioned # the game is in the browser: the app deletes it when it is opened after the next provision
 
 logs: ## Follow the logs of the app (Ctrl-C to stop)
 	$(COMPOSE) logs -f

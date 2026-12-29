@@ -1,4 +1,5 @@
 .DS_Store
+.deprovisioned
 samples/
 node_modules/
 dist/

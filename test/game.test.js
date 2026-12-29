@@ -45,7 +45,7 @@ test('a saved game can have gaps, but not a damaged position', () => {
   for (const fen of ['nonsense', GAP.fen.replace('RNBQK2R', 'RNBQ3R'), undefined]) assert.deepEqual(load([{ ...GAP, fen }]), [])
 })
 
-test('the first visit after each make provision deletes the saved game, once', () => {
+test('the first visit after each make deprovision deletes the saved game, once', () => {
   const kept = new Map()
   globalThis.localStorage = { getItem: k => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v), removeItem: k => kept.delete(k) }
   try {

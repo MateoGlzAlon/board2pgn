@@ -78,7 +78,7 @@ To make a move, drag the piece, or press it and then its square. To see an earli
 2. Press **Save PGN** and add the names and the result if you want.
 3. Press **Download PGN**. Any chess program can open the file.
 
-The browser keeps the last game, until you run `make provision` again. On the Home screen:
+The browser keeps the last game, until you run `make deprovision`: the app then deletes it the next time you open it. On the Home screen:
 
 - **View game** opens it.
 - **Continue with the camera** goes on from the last position. When you press **Start**, the app shows that position. Set up the real pieces like that and press **Yes, continue**.

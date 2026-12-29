@@ -5,7 +5,7 @@ services:
     build:
       context: .
       args:
-        VITE_PROVISION: ${VITE_PROVISION:-}
+        VITE_DEPROVISIONED: ${VITE_DEPROVISIONED:-}
     image: digichess-web
     environment:
       LAN_IP: ${LAN_IP:-}

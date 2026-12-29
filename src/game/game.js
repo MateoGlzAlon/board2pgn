@@ -49,12 +49,12 @@ export function loadGame() {
   } catch { return newGame() }
 }
 
-// Each `make provision` has another id: the first visit after it deletes the game saved before.
+// Each `make deprovision` leaves another id: the first visit after it deletes the game saved before.
 export function forgetOldGame(id) {
   try {
-    if (!id || localStorage.getItem(KEY + '-provision') === id) return
+    if (!id || localStorage.getItem(KEY + '-deprovisioned') === id) return
     localStorage.removeItem(KEY)
-    localStorage.setItem(KEY + '-provision', id)
+    localStorage.setItem(KEY + '-deprovisioned', id)
   } catch { /* this browser does not save anything */ }
 }
 

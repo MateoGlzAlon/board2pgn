@@ -29,7 +29,7 @@ cd digichess
 make provision     # build and start the app
 ```
 
-Open `http://localhost:8080`. To stop the app, run `make deprovision`. Each `make provision` also deletes the game that the browser had saved, so download its PGN first if you want to keep it.
+Open `http://localhost:8080`. To stop the app, run `make deprovision`. It also makes the app delete the game saved in the browser the next time you open it, so download its PGN first if you want to keep it.
 
 **On a phone:** connect it to the same Wi-Fi and open the `https://…:8443` address that `make provision` prints. The browser warns you about the certificate because it is self-signed: choose to continue.
 

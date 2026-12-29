@@ -4,8 +4,8 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
-# `make provision` sends another value each time: the app then forgets the game saved before
-ARG VITE_PROVISION
+# When `make deprovision` ran last: the app forgets the game saved before
+ARG VITE_DEPROVISIONED
 RUN npm run build
 
 FROM nginxinc/nginx-unprivileged:stable-alpine
