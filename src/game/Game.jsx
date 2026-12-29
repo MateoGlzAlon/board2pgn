@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Board from './Board.jsx'
 import Dialog from '../ui/Dialog.jsx'
+import Grip from '../ui/Grip.jsx'
 import Icon from '../ui/Icon.jsx'
 import { buildPgn, chessAt, moveCount, NAMES, SIDES } from './game.js'
 import { useKeepFocus } from '../ui/useKeepFocus.js'
 
-export default function Game({ game, turn, lost, view, lookingBack, onView, onMove, onStep, onAdding, onPlay, onUndo, onDismiss, onDetails }) {
+export default function Game({ game, sizes, turn, lost, view, lookingBack, onView, onMove, onStep, onAdding, onPlay, onUndo, onDismiss, onDetails }) {
   const { moves } = game
   const panel = useRef(null)
   useKeepFocus(panel)
@@ -59,6 +60,7 @@ export default function Game({ game, turn, lost, view, lookingBack, onView, onMo
         <Board key={`${ply} ${escapes}`} moves={moves} ply={ply} legal={legal} turn={live || adding ? chess.turn() : undefined}
           adding={!!adding} onIllegal={warn}
           onPick={list => list.length > 1 ? setPromotion(list) : play(list[0].san)} />
+        <Grip of="board" name="digital board" sizes={sizes} />
         <div className="nav" role="group" aria-label="Replay">
           <button id="first" aria-label="Go to the start" disabled={ply === 0} onClick={() => goTo(0)}><Icon name="first" /></button>
           <button id="prev" aria-label="Previous move" disabled={ply === 0} onClick={() => goTo(ply - 1)}><Icon name="back" /></button>

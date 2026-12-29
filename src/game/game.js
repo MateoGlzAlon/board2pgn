@@ -49,6 +49,15 @@ export function loadGame() {
   } catch { return newGame() }
 }
 
+// Each `make provision` has another id: the first visit after it deletes the game saved before.
+export function forgetOldGame(id) {
+  try {
+    if (!id || localStorage.getItem(KEY + '-provision') === id) return
+    localStorage.removeItem(KEY)
+    localStorage.setItem(KEY + '-provision', id)
+  } catch { /* this browser does not save anything */ }
+}
+
 export function saveGame(game) {
   if (game.moves.length) localStorage.setItem(KEY, JSON.stringify(game))
   else localStorage.removeItem(KEY)

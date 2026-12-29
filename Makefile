@@ -56,8 +56,8 @@ clean: ## Remove the build output
 build: ## Build the Docker image
 	$(COMPOSE) build
 
-provision: ## Build and start the app in Docker (detached) and wait until it is healthy
-	$(COMPOSE) up -d --build --wait
+provision: ## Build and start the app in Docker, without the game saved before, and wait until it is healthy
+	VITE_PROVISION=$$(date +%s) $(COMPOSE) up -d --build --wait
 	@echo "This computer: http://localhost:$(HTTP_PORT)"
 	@echo "Phone on the same network: https://$(or $(LAN_IP),<address of this computer>):$(HTTPS_PORT) (accept the certificate warning)"
 

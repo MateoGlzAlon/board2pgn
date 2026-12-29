@@ -179,7 +179,7 @@ dialog::backdrop { background: #0f1f1899; }
 .piece .cross { stroke-width: 3; }
 .piece.b .line { stroke: #e9e9e9; } .piece.b .dot { fill: #e9e9e9; stroke: none; } .piece.w .dot { fill: #1b1b1b; stroke: none; }
 
-.nav { display: flex; align-items: center; justify-content: center; gap: 4px; margin-top: 4px; }
+.nav { display: flex; align-items: center; justify-content: center; gap: 4px; }
 .nav button { width: 48px; padding: 0; border-color: transparent; background: none; }
 .nav button:enabled:hover { background: #e3eae3; }
 #position { min-width: 7.6em; text-align: center; font-size: .9rem; color: var(--soft); font-variant-numeric: tabular-nums; }
@@ -207,7 +207,7 @@ dialog::backdrop { background: #0f1f1899; }
 /* On an upright phone the question sits under the thumb and does not push the board. */
 @media (max-width: 859px) and (min-height: 501px) {
   [data-screen=game] main { padding-block: 10px calc(8px + env(safe-area-inset-bottom)); }
-  [data-screen=game] #board { width: min(100%, max(240px, 100dvh - 340px)); }
+  [data-screen=game] #board { width: min(100%, max(240px, 100dvh - 354px)); }
   [data-screen=game] #work { gap: 8px; }
   main:has(#notice) { padding-bottom: 200px; } /* so that the squares behind it can be scrolled into view */
   #notice { position: fixed; z-index: 1; inset: auto 8px calc(8px + env(safe-area-inset-bottom)); box-shadow: 0 8px 32px #0f1f1859; }
@@ -301,6 +301,38 @@ dialog::backdrop { background: #0f1f1899; }
   #work:has(#notice) .nav { display: none; }
   #work #record:has(#notice) { grid-area: 2 / 2 / 4; }
 }
+/* ---- sizes chosen by hand, with the bar under the video and the one under the board (see Grip.jsx) */
+.grip { display: block; width: 96px; height: 18px; min-height: 0; margin: 0 auto; padding: 0; border: 0; background: none; cursor: ns-resize; touch-action: none; }
+.grip::before { content: ''; display: block; width: 44px; height: 6px; margin: auto; border: 1px solid #fff; border-radius: 4px; background: #7d8b83; box-sizing: content-box; }
+.grip:enabled:hover { background: none; }
+.grip:hover::before, .grip:active::before { background: var(--green); }
+.grip:enabled:active { transform: none; }
+.grip[data-of=stage] { position: absolute; left: calc(50% - 48px); bottom: -9px; }
+@media (min-height: 501px) {
+  [data-screen=game] #work { --least: 300px; }
+  [data-screen=game] #stage { max-width: calc(var(--most) * var(--ratio)); --most: 70dvh; }
+  [data-screen=game] #work[data-sized~=stage] #stage { width: min(100%, var(--stage)); }
+  [data-screen=game] #work[data-sized~=board] #board { width: min(100%, var(--board)); }
+}
+@media (max-width: 859px) and (min-height: 501px) {
+  [data-screen=game] #work[data-sized~=stage] #source { display: flex; flex-wrap: wrap; }
+  #work[data-sized~=stage] #controls { flex: 1 1 246px; }
+}
+@media (min-width: 860px) and (min-height: 501px) {
+  [data-screen=game] #board { max-width: calc(100dvh - var(--header) - 96px); margin: 0 auto; }
+  /* Under the video there must be room for its buttons, a warning, some moves and the actions. */
+  [data-screen=game][data-shape=wide] #stage { --most: max(44dvh, 100dvh - var(--header) - 350px); }
+  [data-screen=game][data-shape=tall] #stage { --most: calc(100dvh - var(--header) - 190px); }
+  [data-screen=game][data-shape=tall] #work { --least: 240px; }
+  .app[data-screen=game][data-shape] #work[data-sized] { --side: max(var(--least), var(--stage)); justify-content: center; grid-template-columns: minmax(var(--least), var(--side)) minmax(0, var(--board)); }
+  .app[data-screen=game][data-shape=tall] #work[data-sized] { grid-template-columns: minmax(var(--least), var(--side)) minmax(0, var(--board)) 300px; }
+  .app[data-screen=game][data-source=none] #work[data-sized] { grid-template-columns: minmax(0, var(--board)) 320px; }
+}
+@media (min-width: 1600px) and (min-height: 501px) {
+  [data-screen=game][data-shape=wide] #stage { --most: max(70dvh, 100dvh - var(--header) - 190px); }
+  .app[data-screen=game][data-shape=wide]:not([data-source=none]) #work[data-sized] { grid-template-columns: minmax(var(--least), var(--side)) minmax(0, var(--board)) 320px; }
+}
+@media (max-height: 500px) { .grip { display: none; } } /* a phone lying on its side has no room to spare */
 @media (prefers-reduced-motion: no-preference) {
   button, .file label { transition: background-color .15s, border-color .15s, transform .1s; }
   dialog[open], #notice { animation: rise .2s cubic-bezier(.2, .8, .2, 1); }

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Chess } from 'chess.js'
-import { buildPgn, chessAt, loadGame } from '../src/game/game.js'
+import { buildPgn, chessAt, forgetOldGame, loadGame } from '../src/game/game.js'
 
 test('the PGN reads back, with odd names and a result', () => {
   const moves = ['f3', 'e5', 'g4', 'Qh4#'].map(san => ({ san }))
@@ -43,4 +43,13 @@ test('a saved game can have gaps, but not a damaged position', () => {
   }
   assert.deepEqual(load(withGap), withGap)
   for (const fen of ['nonsense', GAP.fen.replace('RNBQK2R', 'RNBQ3R'), undefined]) assert.deepEqual(load([{ ...GAP, fen }]), [])
+})
+
+test('the first visit after each make provision deletes the saved game, once', () => {
+  const kept = new Map()
+  globalThis.localStorage = { getItem: k => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v), removeItem: k => kept.delete(k) }
+  try {
+    const left = id => { kept.set('digichess', 'a game'); forgetOldGame(id); return kept.has('digichess') }
+    assert.deepEqual([left(''), left(undefined), left('1'), left('1'), left('2'), left('2')], [true, true, false, true, false, true])
+  } finally { delete globalThis.localStorage }
 })

@@ -7,6 +7,7 @@ import { chessAt, loadGame, newGame, saveGame, turnText } from './game/game.js'
 import Game from './game/Game.jsx'
 import Home from './home/Home.jsx'
 import Dialog from './ui/Dialog.jsx'
+import Grip, { useSizes } from './ui/Grip.jsx'
 import Icon from './ui/Icon.jsx'
 import { useKeepFocus } from './ui/useKeepFocus.js'
 import { analyze, closeSource, openCamera, openFile, refine } from './video/capture.js'
@@ -38,6 +39,8 @@ export default function App() {
   const [limit, setLimit] = useState(MAX_SPEED) // the fastest this browser can play the open video
   const [error, setError] = useState('')
   const [cameras, setCameras] = useState({ cameras: [], cameraId: '' })
+
+  const sizes = useSizes() // of the video and the digital board
 
   const main = useRef(null)
   const video = useRef(null)
@@ -418,7 +421,7 @@ export default function App() {
           <Home game={game} opening={opening} onCamera={() => askToReplace(() => chooseCamera())} onResume={() => chooseCamera(undefined, 'saved')} onCancel={() => goHome()}
             onFile={file => askToReplace(() => chooseFile(file))} onOpen={openSaved} onDelete={deleteSaved} />
         )}
-        <div id="work">
+        <div id="work" {...sizes.props}>
           {/* The video stays mounted on every screen: it is the source of the analysis. */}
           <div id="source">
             {screen === 'calibrate' && (
@@ -427,6 +430,7 @@ export default function App() {
             <div id="stage" style={size && { '--ratio': size[0] / size[1] }}>
               <video id="video" ref={video} muted playsInline preload="auto" onResize={onVideoResize} />
               {size && screen !== 'home' && <Overlay size={size} corners={corners} editing={screen === 'calibrate'} onChange={changeCorners} onComplete={completeCorners} />}
+              {screen === 'game' && source && <Grip of="stage" name="video" sizes={sizes} />}
             </div>
             {screen === 'calibrate' && (
               <CalibrationActions size={size} corners={corners} setCorners={changeCorners} refining={refining} rough={rough} setRough={setRough} onFit={() => completeCorners(corners)} onStart={askToStart} />
@@ -457,7 +461,7 @@ export default function App() {
             )}
           </div>
           {screen === 'game' && (
-            <Game game={game} turn={source ? null : turn} lost={lost} view={view} lookingBack={at !== null} onView={lookAt} onMove={ply => lookAt(ply, (game.moves[ply - 1].t ?? 0) / 1000)} onStep={n => setView(view + n)}
+            <Game game={game} sizes={sizes} turn={source ? null : turn} lost={lost} view={view} lookingBack={at !== null} onView={lookAt} onMove={ply => lookAt(ply, (game.moves[ply - 1].t ?? 0) / 1000)} onStep={n => setView(view + n)}
               onAdding={value => { wait.current.adding = value && source === 'file'; setAdding(value) }} onPlay={play} onUndo={undo}
               onDismiss={() => setLost(false)} onDetails={details => setGame(g => ({ ...g, ...details }))} />
           )}

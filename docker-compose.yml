@@ -2,7 +2,10 @@ name: digichess
 
 services:
   web:
-    build: .
+    build:
+      context: .
+      args:
+        VITE_PROVISION: ${VITE_PROVISION:-}
     image: digichess-web
     environment:
       LAN_IP: ${LAN_IP:-}

@@ -383,6 +383,49 @@ async function slowVideo() {
   await page.context().close()
 }
 
+// The bars under the video and the board change their sizes, and nothing leaves the screen.
+async function resizing(size) {
+  const page = await open(size, '?corners=' + CORNERS.flat())
+  const name = `${size.width}x${size.height}`, wide = size.width >= 860
+  await page.setInputFiles('#video-file', clip)
+  await page.locator('#moves [data-san=Nc6]').waitFor()
+  const width = async id => (await page.locator('#' + id).boundingBox()).width
+  const pull = async (id, y) => {
+    await page.locator(`.grip[data-of=${id}]`).scrollIntoViewIfNeeded()
+    const box = await page.locator(`.grip[data-of=${id}]`).boundingBox(), x = box.x + box.width / 2, from = box.y + box.height / 2
+    await page.mouse.move(x, from)
+    await page.mouse.down()
+    await page.mouse.move(x, from + y, { steps: 10 })
+    await page.mouse.up()
+    await noOverflow(page)
+    if (wide) for (const what of ['#board', '#stage', '#save', '#undo', '#last']) {
+      const b = await page.locator(what).boundingBox()
+      assert.ok(b.x >= 0 && b.y >= 0 && b.x + b.width <= size.width + 1 && b.y + b.height <= size.height + 1, `${name}: ${what} leaves the screen`)
+    }
+    const [v, b] = await Promise.all(['#source', '#board'].map(s => page.locator(s).boundingBox()))
+    assert.ok(v.x + v.width <= b.x + 1 || v.y + v.height <= b.y + 1, `${name}: the video and the board overlap`)
+  }
+  const usual = [await width('stage'), await width('board')]
+  await pull('board', -80)
+  assert.ok(Math.abs(await width('board') - (usual[1] - 80)) < 4, `${name}: the board follows the pointer: ${usual[1]} to ${await width('board')}`)
+  const small = await width('stage')
+  await pull('stage', 600)
+  assert.ok(await width('stage') > small + 15, `${name}: the video grows: ${small} to ${await width('stage')}`)
+  await shot(page, `size-${name}-video`)
+  await pull('stage', -900)
+  assert.ok(Math.abs(await width('stage') - 120) < 2, `${name}: the smallest video`)
+  await pull('board', 900)
+  assert.ok(await width('board') >= usual[1] - 1, `${name}: the board grows`)
+  await shot(page, `size-${name}-board`)
+  const before = await width('board')
+  await page.focus('.grip[data-of=board]')
+  await page.keyboard.press('ArrowUp')
+  assert.ok(Math.abs(await width('board') - (before - 20)) < 2, `${name}: the arrow keys change it too`)
+  await page.dblclick('.grip[data-of=board]')
+  assert.deepEqual([await width('stage'), await width('board')], usual, `${name}: a double click gives the usual sizes back`)
+  await page.context().close()
+}
+
 async function layout(size) {
   const page = await open(size)
   const name = `${size.width}x${size.height}`, problems = []
@@ -862,6 +905,7 @@ try {
   ])
   const sizes = [[844, 390], [667, 375], [390, 844], [390, 664], [360, 640], [820, 1180], [1024, 768], [1280, 800], [1366, 768], [1600, 792], [1920, 1080]]
   assert.deepEqual((await Promise.all(sizes.map(([width, height]) => layout({ width, height })))).flat(), [])
+  await Promise.all([[390, 844], [820, 1180], [1024, 768], [1440, 900], [1920, 1080]].map(([width, height]) => resizing({ width, height })))
   assert.deepEqual(errors, [])
 } finally {
   await browser.close()

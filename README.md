@@ -14,6 +14,7 @@
 - Corrects an earlier move by itself when what comes later shows that it was another one.
 - Lets you go back in a video, change a wrong move and go on from there.
 - Accepts only legal moves when you correct the game by hand.
+- Lets you change the size of the video and of the digital board.
 - Saves the game as PGN, which any chess program can open.
 
 The video never leaves your device: the model runs in the browser.
@@ -28,7 +29,7 @@ cd digichess
 make provision     # build and start the app
 ```
 
-Open `http://localhost:8080`. To stop the app, run `make deprovision`.
+Open `http://localhost:8080`. To stop the app, run `make deprovision`. Each `make provision` also deletes the game that the browser had saved, so download its PGN first if you want to keep it.
 
 **On a phone:** connect it to the same Wi-Fi and open the `https://…:8443` address that `make provision` prints. The browser warns you about the certificate because it is self-signed: choose to continue.
 

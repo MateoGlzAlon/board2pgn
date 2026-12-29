@@ -51,6 +51,8 @@ A video must start from the initial position. It is analyzed on your device and 
 
 To analyze a video sooner, set a speed of up to 8× next to **Pause**: use the arrows or type it. **Fastest** (two arrows on narrow screens) goes straight to 8×. If your device cannot keep up, it goes as fast as it can. Safari cannot go above 2×; for more, use Chrome. The speed goes down to 0.1×. If moves are missing at high speed, change to 1×, go back to the last right move and press **Go on**.
 
+To make the video or the digital board bigger or smaller, drag the bar under it. If there is no room for both, the other one shrinks. Double-click a bar to go back to the usual sizes. A phone lying on its side has no bars.
+
 If the real board does not match the digital one for 10 seconds, the app tells you.
 
 ## If something goes wrong
@@ -76,7 +78,7 @@ To make a move, drag the piece, or press it and then its square. To see an earli
 2. Press **Save PGN** and add the names and the result if you want.
 3. Press **Download PGN**. Any chess program can open the file.
 
-The browser keeps the last game. On the Home screen:
+The browser keeps the last game, until you run `make provision` again. On the Home screen:
 
 - **View game** opens it.
 - **Continue with the camera** goes on from the last position. When you press **Start**, the app shows that position. Set up the real pieces like that and press **Yes, continue**.
