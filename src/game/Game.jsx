@@ -105,6 +105,7 @@ function Choice({ type, text, options = [], onPlay, cancel, onCancel }) {
 
 function MoveList({ moves, ply, onSelect, onChange }) {
   const list = useRef(null)
+  const [menu, setMenu] = useState(null) // { n, x, y, from } after a right-click on move number `n`
   useEffect(() => {
     const el = list.current
     if (!el) return
@@ -134,12 +135,22 @@ function MoveList({ moves, ply, onSelect, onChange }) {
   })
   const cell = i => i === null ? <span key="none">…</span> : (
     <button key={i} data-san={moves[i].san} aria-current={ply === i + 1 || undefined} title={moves[i].gap ? undefined : 'Right-click to change this move'}
-      onClick={() => onSelect(i + 1)} onContextMenu={moves[i].gap ? undefined : e => { e.preventDefault(); onChange(i + 1) }}>{moves[i].san ?? 'Some moves were missed'}</button>
+      onClick={() => onSelect(i + 1)} onContextMenu={moves[i].gap ? undefined : e => { e.preventDefault(); setMenu({ n: i + 1, x: e.clientX, y: e.clientY, from: e.currentTarget }) }}>{moves[i].san ?? 'Some moves were missed'}</button>
   )
   return (
-    <ol id="moves" ref={list}>
-      {rows.map(({ gap, number, cells }, i) => <li key={i} className={gap && 'gap'} data-number={number}>{cells.map(cell)}</li>)}
-    </ol>
+    <>
+      <ol id="moves" ref={list}>
+        {rows.map(({ gap, number, cells }, i) => <li key={i} className={gap && 'gap'} data-number={number}>{cells.map(cell)}</li>)}
+      </ol>
+      {moves[menu?.n - 1]?.san && (
+        <button id="move-menu" key={`${menu.n} ${menu.x} ${menu.y}`} autoFocus style={{ left: `min(${menu.x}px, 100vw - 180px)`, top: `min(${menu.y}px, 100dvh - 56px)` }}
+          onMouseDown={e => e.preventDefault()} // Safari would take the focus away, and close it before the click
+          onBlur={() => setMenu(null)} onClick={() => { setMenu(null); onChange(menu.n) }}
+          onKeyDown={e => { e.stopPropagation(); if (e.key === 'Escape') menu.from.focus() }}>
+          <Icon name="edit" />Change {moves[menu.n - 1].san}
+        </button>
+      )}
+    </>
   )
 }
 

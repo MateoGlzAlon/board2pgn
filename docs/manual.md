@@ -62,7 +62,7 @@ If the real board does not match the digital one for 10 seconds, the app tells y
 | What you see | What to do |
 | --- | --- |
 | "The real board does not match…" | Put the pieces back as they should be, or use **Add move**. **Ignore** hides the warning. A video does not wait. |
-| A wrong move, in a video | Right-click that move in the list, or press it and then **Change**. Drag the right piece on the digital board. The video goes on from there and looks for the later moves again. |
+| A wrong move, in a video | Right-click that move in the list and press **Change**, or press the move and then the **Change** button below. Drag the right piece on the digital board. The video goes on from there and looks for the later moves again. |
 | A wrong move, with the camera or in a saved game | The same. The later moves stay. If some are no longer possible, the app asks you before it deletes them. |
 | A missing move | Go to the moment after it, press **Add move** and make it on the digital board. With the camera, moves can only be added at the end. |
 | "…it is not a legal move" | That piece cannot go there, so nothing changes. Try again or press **Cancel**. |

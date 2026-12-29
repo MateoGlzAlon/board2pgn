@@ -14,7 +14,7 @@
 - Corrects an earlier move by itself when what comes later shows that it was another one.
 - Lets you go back in a video, change a wrong move and go on from there.
 - Accepts only legal moves when you correct the game by hand.
-- Lets you change any move with a right-click.
+- Lets you change any move: right-click it and press **Change**.
 - Lets you rotate the digital board, and change its size and that of the video.
 - Saves the game as PGN, which any chess program can open.
 

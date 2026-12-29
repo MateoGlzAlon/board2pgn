@@ -199,6 +199,7 @@ dialog::backdrop { background: #0f1f1899; }
 #moves .gap button { width: 100%; color: var(--soft); font-style: italic; white-space: nowrap; }
 #moves button:hover { background: #e3eae3; }
 #moves [aria-current], #moves [aria-current]:hover { background: var(--amber-soft); border-color: #dcb845; }
+#move-menu { position: fixed; z-index: 2; box-shadow: 0 8px 32px #0f1f1859; }
 #no-moves { margin: 0; min-height: 44px; display: flex; align-items: center; }
 #actions { container-type: inline-size; display: grid; grid-template-columns: repeat(3, auto); gap: 8px; }
 #actions button { padding-inline: 10px; }
