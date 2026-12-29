@@ -13,7 +13,7 @@ export default function Home({ game, opening, onCamera, onResume, onCancel, onFi
     <section id="home">
       <div id="intro">
         <h2>Film the board, keep the game</h2>
-        <p>Play on your real chessboard. digichess watches it through a camera, shows the moves live and saves them as a PGN file.</p>
+        <p>Play on your real chessboard. Board2PGN watches it through a camera, shows the moves live and saves them as a PGN file.</p>
         <div className="row">
           <button id="use-camera" className="primary" disabled={!!opening} onClick={onCamera}><Icon name="camera" />{opening === 'camera' ? 'Opening the camera…' : 'Use the camera'}</button>
           <span className="file">

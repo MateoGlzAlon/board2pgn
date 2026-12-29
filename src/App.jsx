@@ -435,7 +435,7 @@ export default function App() {
   return (
     <div className="app" data-screen={screen} data-source={source ?? 'none'} data-shape={size && size[0] > size[1] ? 'wide' : 'tall'}>
       <header>
-        <h1>digichess</h1>
+        <h1>Board2PGN</h1>
         {screen !== 'home' && <button id="go-home" onClick={() => goHome()}><Icon name="back" />Home</button>}
       </header>
       <main ref={main} tabIndex={-1}>

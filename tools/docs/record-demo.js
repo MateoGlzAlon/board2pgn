@@ -78,7 +78,7 @@ try {
   const press = async sel => { await moveTo(sel); await page.waitForTimeout(250); await app.click(sel) }
   const plies = () => app.locator('#moves button').count()
 
-  await caption('digichess: film a real board, get the game as PGN', 2200)
+  await caption('Board2PGN: film a real board, get the game as PGN', 2200)
 
   const choose = async (game, replaces) => {
     await app.setInputFiles('#video-file', game.file)
@@ -209,7 +209,7 @@ try {
   const fastFrom = Date.now()
   await follow(finished)
   console.log(`Fastest took ${(Date.now() - fastFrom) / 1000} s`)
-  await caption('digichess: from your board to PGN', 1500)
+  await caption('Board2PGN: from your board to PGN', 1500)
   check(o.second, second, await app.locator('#moves button').evaluateAll(l => l.map(b => b.dataset.san)))
   if (failures.length) throw new Error(failures.join('; '))
 

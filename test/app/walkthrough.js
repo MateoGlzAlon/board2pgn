@@ -10,7 +10,7 @@ import { createServer } from 'vite'
 import { boardProjection, turnCorners } from '../../src/corners/corners.js'
 
 const CORNERS = [[120, 60], [520, 60], [600, 440], [40, 440]]
-const out = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'digichess-'))
+const out = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'board2pgn-'))
 const clip = join(out, 'clip.webm')
 // Brightness rises with time (20 per second), which proves each frame belongs to its timestamp.
 execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=black:s=640x480:r=30:d=8',
@@ -129,7 +129,7 @@ async function pressSquares(page, ...squares) {
 async function seed(page, line) {
   const chess = new Chess()
   const moves = line.split(' ').map(san => { const { from, to } = chess.move(san); return { san, from, to } })
-  await page.evaluate(moves => { localStorage.digichess = JSON.stringify({ moves, white: '', black: '', result: '*', date: '2026-12-28' }) }, moves)
+  await page.evaluate(moves => { localStorage.board2pgn = JSON.stringify({ moves, white: '', black: '', result: '*', date: '2026-12-28' }) }, moves)
   await page.reload()
   return moves.map(m => m.san)
 }
@@ -289,7 +289,7 @@ async function fitCorners() {
 async function replaceSaved() {
   const page = await open({ width: 390, height: 844 })
   const saved = await seed(page, 'd4 d5 c4')
-  const stored = () => page.evaluate(() => JSON.parse(localStorage.digichess ?? '{"moves":[]}').moves.map(m => m.san))
+  const stored = () => page.evaluate(() => JSON.parse(localStorage.board2pgn ?? '{"moves":[]}').moves.map(m => m.san))
   for (const ask of [() => page.click('#use-camera'), () => page.setInputFiles('#video-file', clip), () => page.click('#delete-saved')]) {
     await ask()
     await page.click('#confirm-cancel')
@@ -770,7 +770,7 @@ async function missedMoves() {
   await page.evaluate(() => {
     const fen = 'r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/2P2N2/PP1P1PPP/RNBQK2R b KQkq - 0 4'
     const moves = [{ san: 'e4', from: 'e2', to: 'e4' }, { san: 'e5', from: 'e7', to: 'e5' }, { gap: true, fen }, { san: 'Nf6', from: 'g8', to: 'f6' }]
-    localStorage.digichess = JSON.stringify({ moves, white: '', black: '', result: '*', date: '2026-12-28' })
+    localStorage.board2pgn = JSON.stringify({ moves, white: '', black: '', result: '*', date: '2026-12-28' })
   })
   await page.reload()
   await page.click('#resume-camera')

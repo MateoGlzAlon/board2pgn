@@ -8,7 +8,7 @@ web
 
 ## Users
 
-The author and other developers. digichess is a personal, open source project, and it has no other confirmed audience yet.
+The author and other developers. Board2PGN is a personal, open source project, and it has no other confirmed audience yet.
 
 Their main situation: at a computer, with a video of a real chess game already recorded. They want the game as a PGN file without writing the moves down.
 
@@ -16,7 +16,7 @@ Undecided: whether it will be aimed at a wider public, such as club players or p
 
 ## Product Purpose
 
-digichess turns a video of a real chessboard into a digital game. It shows the moves on a digital board and saves them as PGN.
+Board2PGN turns a video of a real chessboard into a digital game. It shows the moves on a digital board and saves them as PGN.
 
 It succeeds when a person opens a video, corrects the few wrong moves and leaves with the right PGN.
 
@@ -48,7 +48,7 @@ It runs from Docker (`make provision`) or with Node (`npm run dev`).
 
 ## Brand Commitments
 
-- The name is written `digichess`, in lower case.
+- The name is written `Board2PGN`, and `board2pgn` in addresses, files and commands.
 - The interface is only in English.
 - Free and open source under the MIT license: no accounts and no payments.
 - The video never leaves the device.

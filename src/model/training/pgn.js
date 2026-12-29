@@ -8,7 +8,7 @@ let pictures = 0
 for await (const line of createInterface({ input: process.stdin })) { push(JSON.parse(line)); pictures++ }
 if (!pictures) throw new Error('no pictures')
 const game = new Chess(), found = moves()
-game.setHeader('Event', 'digichess')
+game.setHeader('Event', 'Board2PGN')
 const clock = s => [s / 3600, s / 60 % 60, s % 60].map(v => String(Math.floor(v)).padStart(2, '0')).join(':')
 for (const { san, t } of found) {
   game.move(san)

@@ -1,4 +1,4 @@
-# Makefile for setting up and running digichess locally.
+# Makefile for setting up and running Board2PGN locally.
 # Run `make` (or `make help`) to list the available targets.
 
 COMPOSE    := docker compose

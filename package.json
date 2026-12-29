@@ -1,5 +1,5 @@
 {
-  "name": "digichess",
+  "name": "board2pgn",
   "private": true,
   "license": "MIT",
   "type": "module",

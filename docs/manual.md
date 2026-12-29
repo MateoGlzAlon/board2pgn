@@ -1,11 +1,13 @@
-# digichess manual
+# Board2PGN manual
 
-digichess watches a real chessboard through a fixed camera and records the game on a digital board and in a PGN file.
+Board2PGN watches a real chessboard through a fixed camera and records the game on a digital board and in a PGN file.
 
 ## Quick start
 
+Open [board2pgn.glzalomateo.dev](https://board2pgn.glzalomateo.dev) and go to step 2, or run the app on your computer:
+
 1. Open [Docker](https://docs.docker.com/get-docker/) and run `make provision` in the project folder.
-2. Open `http://localhost:8080` and choose **Use the camera** or **Open a video**.
+2. Open `http://localhost:8080`, or that address, and choose **Use the camera** or **Open a video**.
 3. Tap the four corners of the board, in any order. The grid fits itself. Press **Start**.
 4. Play. The moves are recorded on their own.
 5. Press **Save PGN**, then **Download PGN**.

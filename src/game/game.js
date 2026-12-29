@@ -50,7 +50,7 @@ export function turnText(chess) {
   return `${SIDES[chess.turn()]} to move${chess.isCheck() ? ', in check' : ''}`
 }
 
-const KEY = 'digichess'
+const KEY = 'board2pgn'
 
 export const newGame = () => ({ moves: [], white: '', black: '', result: '*', date: new Date().toLocaleDateString('sv') })
 
@@ -60,6 +60,18 @@ export function loadGame() {
     chessAt(saved.moves) // throws if damaged
     return saved
   } catch { return newGame() }
+}
+
+// The app was called digichess: what it saved then gets the new name.
+export function renameSaved() {
+  try {
+    for (const end of ['', '-deprovisioned']) {
+      const old = localStorage.getItem('digichess' + end)
+      if (old === null) continue
+      if (localStorage.getItem(KEY + end) === null) localStorage.setItem(KEY + end, old)
+      localStorage.removeItem('digichess' + end)
+    }
+  } catch { /* this browser does not save anything */ }
 }
 
 // Each `make deprovision` leaves another id: the first visit after it deletes the game saved before.

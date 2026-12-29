@@ -1,10 +1,10 @@
 # Its own project, so that it never replaces the installed app.
-name: digichess-ai
+name: board2pgn-ai
 
 services:
   model:
     build: { context: .., dockerfile: training/Dockerfile, target: trainer }
-    image: digichess-ai
+    image: board2pgn-ai
     volumes:
       - ${DATA:?folder with the pictures and labels}:/data
     shm_size: 1gb
@@ -15,7 +15,7 @@ services:
   # docker compose -f src/model/training/compose.yml run --rm reader /data/<video> <corners> [start] [end] > game.pgn
   reader:
     build: { context: .., dockerfile: training/Dockerfile, target: reader }
-    image: digichess-reader
+    image: board2pgn-reader
     volumes:
       - ${DATA}:/data:ro
     cpus: ${CPUS:-2}

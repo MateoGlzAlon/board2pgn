@@ -1,10 +1,12 @@
-# digichess
+# Board2PGN
 
 **Film a real chessboard and get a live digital board and a PGN file.**
 
 ![Four moves on a filmed board appear on the digital board and in the list of moves](docs/images/game.gif)
 
 *A synthetic video, analyzed at 2× speed.* [Watch the full demo](docs/demo.mp4) or [read the manual](docs/manual.md).
+
+**[Try it online](https://board2pgn.glzalomateo.dev)**, with nothing to install.
 
 ## What it does
 
@@ -24,8 +26,8 @@ The video never leaves your device: the model runs in the browser.
 You need [Docker](https://docs.docker.com/get-docker/).
 
 ```sh
-git clone https://github.com/MateoGlzAlon/digichess.git
-cd digichess
+git clone https://github.com/MateoGlzAlon/board2pgn.git
+cd board2pgn
 make provision     # build and start the app
 ```
 

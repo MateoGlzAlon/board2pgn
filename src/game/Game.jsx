@@ -158,7 +158,7 @@ function PgnForm({ game, onDetails }) {
   const field = id => ({ id, value: game[id], onChange: e => onDetails({ [id]: e.target.value }) })
   const download = () => {
     const url = URL.createObjectURL(new Blob([buildPgn(game)], { type: 'application/x-chess-pgn' }))
-    Object.assign(document.createElement('a'), { href: url, download: `digichess-${game.date}.pgn` }).click()
+    Object.assign(document.createElement('a'), { href: url, download: `board2pgn-${game.date}.pgn` }).click()
     setTimeout(() => URL.revokeObjectURL(url), 10000)
   }
   return (

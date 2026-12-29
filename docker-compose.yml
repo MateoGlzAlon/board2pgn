@@ -1,4 +1,4 @@
-name: digichess
+name: board2pgn
 
 services:
   web:
@@ -6,7 +6,7 @@ services:
       context: .
       args:
         VITE_DEPROVISIONED: ${VITE_DEPROVISIONED:-}
-    image: digichess-web
+    image: board2pgn-web
     environment:
       LAN_IP: ${LAN_IP:-}
     ports:
