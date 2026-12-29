@@ -4,8 +4,8 @@ import { makeScene, makeShot } from '../tools/synth/stills.js'
 
 test('the labels of a synthetic picture say what is on each square', () => {
   let unknown = 0
-  for (let i = 0; i < 60; i++) {
-    const cfg = makeScene(9e6 + i), shot = makeShot(cfg, 9e7 + i)
+  for (let i = 0; i < 120; i++) {
+    const cfg = makeScene(9e6 + i, i % 2 === 1), shot = makeShot(cfg, 9e7 + i)
     assert.deepEqual(makeShot(cfg, 9e7 + i), shot, 'the same seed gives the same picture')
     assert.match(shot.sq, /^[.wb?]{64}$/)
     const at = Array(64).fill('.')

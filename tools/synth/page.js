@@ -249,7 +249,7 @@ window.setup = (cfg, plan) => {
   scene.add(board)
 
   const mats = Object.fromEntries(['white', 'black'].map(k => [k[0], new THREE.MeshPhysicalMaterial({
-    color: cfg.pieces[k], roughness: cfg.pieces.roughness, clearcoat: .35, clearcoatRoughness: .3,
+    color: cfg.pieces[k], roughness: cfg.pieces.roughness, clearcoat: cfg.pieces.coat ?? .35, clearcoatRoughness: .3,
   })]))
   const size = cfg.pieces.scale ?? 1
   const meshes = plan.pieces.map(p => {
@@ -482,6 +482,11 @@ function stills({ cfg, scene, cam, renderer, lensTarget, lensScene, lensCam, mat
     m.castShadow = m.receiveShadow = true
     scene.add(m)
   }
+  if (cfg.pieces.grain) for (const [k, m] of Object.entries(mats)) { // wood
+    const base = '#' + m.color.getHexString()
+    m.map = canvasTexture(512, (c, s) => { c.fillStyle = base; c.fillRect(0, 0, s, s); grain(c, 0, 0, s, s, cfg.pieces.grain * (k === 'b' ? .3 : 1), rng(cfg.seed + 2000)) })
+    m.color.set('#fff')
+  }
   const pool = {}, hands = new THREE.Group()
   scene.add(hands)
   const take = (key, make) => {
@@ -586,6 +591,13 @@ function stills({ cfg, scene, cam, renderer, lensTarget, lensScene, lensCam, mat
     ctx.drawImage(sum, 0, 0, w, h)
     ctx.filter = 'none'
     const img = ctx.getImageData(0, 0, w, h), d = img.data
+    if (shot.sharpen) { // as phones do: light and dark edges round everything
+      ctx.filter = 'blur(1.2px)'
+      ctx.drawImage(sum, 0, 0, w, h)
+      ctx.filter = 'none'
+      const soft = ctx.getImageData(0, 0, w, h).data
+      for (let i = 0; i < d.length; i++) d[i] += shot.sharpen * (d[i] - soft[i])
+    }
     for (let i = 0; i < d.length; i += 4) {
       const light = (rand() + rand() + rand() - 1.5) * 2 * shot.noise
       for (let c = 0; c < 3; c++) d[i + c] = 255 * (d[i + c] / 255 * shot.tint[c]) ** shot.gamma + light + (rand() - .5) * shot.noise

@@ -1,5 +1,6 @@
 // Single synthetic pictures, very varied, to train a model that reads the squares.
-// Usage: node tools/synth/stills.js <tiny|train|val> <scenes> [--browsers 2]
+// Usage: node tools/synth/stills.js <tiny|train|val|more|more-try> <scenes> [--browsers 2]
+// `more` goes where the first sets do not reach: see harder(). more-try: a sample of it, one picture for each scene.
 // Writes samples/ai/synth/<set>.jsonl and its pictures, scene by scene: run it again to go on where it stopped.
 // The labels are described in samples/ai/CONTRACT.md. No scene shares its settings with the test videos.
 import { execFileSync } from 'node:child_process'
@@ -13,7 +14,7 @@ import { Color, PerspectiveCamera, Vector3 } from 'three'
 import { rng } from './rng.js'
 
 const SHOTS = 7
-const SEEDS = { tiny: 1e6, val: 2e6, train: 3e6 } // far apart, so no set repeats a scene of another
+const SEEDS = { tiny: 1e6, val: 2e6, train: 3e6, more: 4e6, 'more-try': 5e6 } // far apart, so no set repeats a scene of another
 const RADIUS = { p: .29, r: .33, n: .33, b: .32, q: .37, k: .38 }
 
 function dice(seed) {
@@ -27,11 +28,11 @@ function dice(seed) {
 }
 
 // Moves the camera until the board has the wanted size and place in the picture. null: it does not fit.
-function frame({ between, pick, chance }, lens) {
+function frame({ between, pick, chance }, lens, { low = 35, smallest = .55 } = {}) {
   const size = pick([[1280, 720], [1280, 720], [1280, 720], [1280, 960], [1280, 960], [960, 1280], [900, 1600]])
-  const aspect = size[0] / size[1], elevation = chance(.2) ? between(75, 88) : between(35, 75), azimuth = between(0, 360)
+  const aspect = size[0] / size[1], elevation = chance(.2) ? between(75, 88) : between(low, low < 35 && chance(.6) ? 45 : 75), azimuth = between(0, 360)
   const wide = Math.tan(between(30, 68) * Math.PI / 360) / Math.max(1, aspect), fov = Math.atan(wide * (aspect > 1 ? 1 : 1 / aspect)) * 360 / Math.PI
-  const fill = between(.55, .95) / (1 + lens), roll = between(-.1, .1) * (chance(.5) ? 1 : .2)
+  const fill = between(smallest, .95) / (1 + lens), roll = between(-.1, .1) * (chance(.5) ? 1 : .2)
   const want = [0, 1].map(() => between(-1, 1) * (1 - fill) * .8)
   const cam = new PerspectiveCamera(fov, aspect, .5, 100), tan = Math.tan(fov * Math.PI / 360), el = elevation * Math.PI / 180, az = azimuth * Math.PI / 180
   let distance = 16, yaw = 0, pitch = 0, box
@@ -63,7 +64,36 @@ const SKINS = ['#f0cdb8', '#e0b092', '#c99475', '#b27a58', '#8c5a40', '#6a4230',
 const CLOTHS = ['#1c1d22', '#2f3b4c', '#e6e4de', '#7b2f35', '#8a8f98', '#3d4a3a', '#b5583c', '#c9b37a', '#5b7fa8', '#d8899b']
 const LIGHTS = ['#ffcf94', '#ffe2bd', '#fff2e0', '#ffffff', '#e6efff', '#cfdfff']
 
-export function makeScene(seed) {
+const brightness = hex => { const c = new Color(hex); return .21 * c.r + .72 * c.g + .07 * c.b }
+// Two colours, each from its own wide range, the first at least `ratio` times as bright.
+function twoColours({ between }, a, b, ratio) {
+  const one = ([h, s, l]) => '#' + new Color().setHSL(between(...h), between(...s), between(...l)).getHexString()
+  for (;;) { const pair = [one(a), one(b)]; if (brightness(pair[0]) > ratio * brightness(pair[1])) return pair }
+}
+
+// What real videos have and the first sets lack: honey and red-brown pieces close to the colours of the board, pieces near
+// the edge of their square, small boards seen from low, hard shadows over empty squares, and clean sharpened pictures.
+// Every range is wide and drawn on its own: no video is copied.
+function harder(cfg, seed) {
+  const d = dice(seed + 7e6), { between, pick, chance } = d
+  let view
+  while (!(view = frame(d, cfg.hard.lens, { low: 25, smallest: .42 }))) ;
+  const { board, pieces, light } = cfg
+  if (chance(.5)) [board.light, board.dark] = twoColours(d, [[.06, .14], [.3, 1], [.5, .88]], [[0, .09], [.2, .9], [.07, .38]], 2) // wood
+  else if (chance(.4)) [board.light, board.dark] = twoColours(d, [[0, 1], [0, .25], [.75, .95]], [[.25, .65], [.1, .8], [.12, .55]], 2) // printed
+  if (chance(.65)) [pieces.white, pieces.black] = twoColours(d, [[.06, .12], [.4, 1], [.2, .75]], [[0, .06], [.3, 1], [.03, .2]], 3.5)
+  Object.assign(pieces, { size: between(.62, 1.12), tall: between(.8, 1.25), roughness: between(.12, .8), grain: chance(.5) ? between(.05, .35) : 0, coat: between(0, .5) })
+  const sun = between(20, 75) * Math.PI / 180, turn = between(0, 6.28), hard = chance(.5)
+  light.key = [16 * Math.cos(sun) * Math.cos(turn), 16 * Math.sin(sun), 16 * Math.cos(sun) * Math.sin(turn)]
+  if (hard) Object.assign(light, { softness: between(.5, 4), ambient: between(.12, .4), intensity: between(1.5, 4), exposure: between(.55, 1) })
+  const clean = chance(.7)
+  return {
+    ...cfg, ...view, fill: hard && chance(.7) ? null : cfg.fill, untidy: between(.05, .38), loose: true,
+    noise: clean ? between(0, 1.5) : cfg.noise, blur: clean ? between(0, .4) : cfg.blur, sharpen: chance(.5) ? between(.2, 1.4) : 0,
+  }
+}
+
+export function makeScene(seed, more = false) {
   const d = dice(seed), { between, pick, chance, near, rand } = d
   const lens = chance(.4) ? between(.02, .08) : 0
   let view
@@ -72,7 +102,7 @@ export function makeScene(seed) {
   const frameColour = near(pick([dark, dark, light, '#2b2422', '#e4e2d8']))
   const sun = (angle => [Math.cos(angle) * between(3, 15), between(6, 14), Math.sin(angle) * between(3, 15)])(between(0, 6.28))
   const size = between(.78, 1.12)
-  return {
+  const cfg = {
     ...view, still: true, seed,
     board: { light: near(light), dark: near(dark), frame: frameColour, grain: wood ? between(.02, .14) : between(0, .02), half, thick: chance(.35) ? between(.02, .08) : between(.15, .6),
       pixels: 2048, roughness: between(.2, .9), line: half > 4.1 && chance(.3) ? near(pick([light, dark])) : null, letters: half > 4.35 && chance(.5) ? pick([light, dark, '#f4f0e4', '#151515']) : null },
@@ -91,6 +121,7 @@ export function makeScene(seed) {
     }),
     noise: between(0, 9), blur: between(0, 1.1), tint: [between(.92, 1.08), 1, between(.9, 1.1)], untidy: chance(.3) ? between(.12, .25) : between(.03, .12), mirror: chance(.5) ? 1 : -1,
   }
+  return more ? harder(cfg, seed) : cfg
 }
 
 const place = s => [s % 8 - 3.5, (s >> 3) - 3.5]
@@ -116,6 +147,8 @@ export function makeShot(cfg, seed) {
     if (!p) return
     const [x, z] = place(sq), off = cfg.untidy, turn = (p.color === 'w' ? 0 : Math.PI) + between(-.6, .6)
     const one = { ...p, sq, x: x + between(-off, off), z: z + between(-off, off), rot: turn }
+    // Where it does not fit, nearer to the centre little by little
+    for (let k = .8; cfg.loose && k > .1 && clash(one); k -= .2) Object.assign(one, { x: x + between(-off, off) * k, z: z + between(-off, off) * k })
     pieces.push(clash(one) ? { ...one, x, z } : one)
   })
   const edge = Math.max(cfg.board.half, 4.3) + .6
@@ -156,15 +189,15 @@ export function makeShot(cfg, seed) {
     }
   }
   return {
-    sq: sq.join(''), pieces, hands, seed, gain: between(.8, 1.2), person: chance(.1) ? rand() : undefined,
-    noise: cfg.noise, blur: cfg.blur * between(.6, 1.3), tint: cfg.tint, gamma: between(.85, 1.2), quality: between(.35, .95),
+    sq: sq.join(''), pieces, hands, seed, gain: between(.8, 1.2), person: chance(cfg.loose ? .2 : .1) ? rand() : undefined,
+    noise: cfg.noise, blur: cfg.blur * between(.6, 1.3), sharpen: cfg.sharpen, tint: cfg.tint, gamma: between(.85, 1.2), quality: between(.35, .95),
   }
 }
 
 const here = dirname(fileURLToPath(import.meta.url))
 const three = dirname(dirname(fileURLToPath(import.meta.resolve('three'))))
 
-async function work(todo, set, dir) {
+async function work(todo, set, dir, shots) {
   // The whole Chromium with the graphics card: the small one that Playwright uses by default draws without it
   const browser = await chromium.launch({ channel: 'chromium', args: ['--use-angle=metal', '--enable-gpu'] })
   const context = await browser.newContext()
@@ -175,7 +208,7 @@ async function work(todo, set, dir) {
   })
   try {
     for (let id; (id = todo.shift()) !== undefined;) {
-      const seed = SEEDS[set] + id, cfg = makeScene(seed), folder = `synth/${set}/${String(Math.floor(id / 100)).padStart(3, '0')}`
+      const seed = SEEDS[set] + id, cfg = makeScene(seed, set.startsWith('more')), folder = `synth/${set}/${String(Math.floor(id / 100)).padStart(3, '0')}`
       const page = await context.newPage() // every scene leaves a WebGL context behind
       page.on('pageerror', e => console.error(seed, e.message))
       await page.goto('http://synth.local/')
@@ -186,7 +219,7 @@ async function work(todo, set, dir) {
       const scale = 640 / cfg.size[0], h = Math.round(cfg.size[1] * scale)
       mkdirSync(join(dir, folder), { recursive: true })
       let lines = ''
-      for (let t = 0; t < SHOTS; t++) {
+      for (let t = 0; t < shots; t++) {
         const { sq, ...shot } = makeShot(cfg, seed * 10 + t)
         const { jpg, cov } = await page.evaluate(s => window.shoot(s), shot)
         const hidden = cov.split('1').length - 1
@@ -203,15 +236,16 @@ async function work(todo, set, dir) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { values: opt, positionals: [set, scenes] } = parseArgs({ allowPositionals: true, options: { browsers: { type: 'string', default: '2' } } })
-  if (!SEEDS[set] || !(scenes > 0)) throw new Error('Usage: node tools/synth/stills.js <tiny|train|val> <scenes> [--browsers 2]')
+  if (!SEEDS[set] || !(scenes > 0)) throw new Error('Usage: node tools/synth/stills.js <tiny|train|val|more|more-try> <scenes> [--browsers 2]')
   // samples/ is in the root of the main repository, also when run from a worktree.
   const gitDir = execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: here, encoding: 'utf8' }).trim()
   const dir = join(dirname(gitDir), 'samples/ai'), list = join(dir, `synth/${set}.jsonl`)
   const done = new Set(existsSync(list) ? readFileSync(list, 'utf8').split('\n').filter(Boolean).map(l => +JSON.parse(l).video.split('_')[1]) : [])
+  const shots = set === 'more-try' ? 1 : SHOTS
   const todo = Array.from({ length: +scenes }, (_, i) => i).filter(i => !done.has(i)), total = todo.length, t0 = Date.now()
   console.log(`${set}: ${done.size} scenes done, ${total} to do`)
-  const timer = setInterval(() => console.log(`${total - todo.length}/${total} scenes, ${((total - todo.length) * SHOTS / (Date.now() - t0) * 1000).toFixed(1)} pictures/s`), 20000)
-  await Promise.all(Array.from({ length: +opt.browsers }, () => work(todo, set, dir)))
+  const timer = setInterval(() => console.log(`${total - todo.length}/${total} scenes, ${((total - todo.length) * shots / (Date.now() - t0) * 1000).toFixed(1)} pictures/s`), 20000)
+  await Promise.all(Array.from({ length: +opt.browsers }, () => work(todo, set, dir, shots)))
   clearInterval(timer)
   console.log(`done in ${((Date.now() - t0) / 1000).toFixed(0)} s`)
 }
