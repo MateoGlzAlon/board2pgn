@@ -125,9 +125,9 @@ export function refine(video, corners, signal) {
 // hold() stops it and leaves the video free for another analysis; release() goes on where it was.
 // getRate(): pictures per second of a file. options: more options for the detector.
 // onLimit(speed) tells that this browser cannot play the video faster than that.
-// onReply receives { events, moves? } for each analyzed frame and each fix, in order.
+// onReply receives { events, moves?, corners? } for each analyzed frame and each fix, in order. corners: only when the board slid.
 export function analyze({ video, corners, moves, from = 0, options, signal, isWaiting, getSpeed, getRate, onLimit, onReply, onProgress }) {
-  const { width, height, toFrame, grab, ready } = frameReader(video)
+  const { width, height, toFrame, toVideo, grab, ready } = frameReader(video)
   const worker = new Worker(new URL('./detector-worker.js', import.meta.url), { type: 'module' })
   signal.addEventListener('abort', () => worker.terminate())
   worker.postMessage({
@@ -164,7 +164,7 @@ export function analyze({ video, corners, moves, from = 0, options, signal, isWa
   worker.onmessage = ({ data }) => {
     if (signal.aborted) return
     if (data.type === 'push') busy = false
-    onReply(data)
+    onReply({ ...data, corners: data.corners?.map(toVideo) })
     if (signal.aborted || held) return
     if (data.type === 'push' && !video.srcObject) onProgress(data.t / 1000 / video.duration)
     pump()

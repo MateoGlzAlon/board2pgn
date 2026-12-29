@@ -25,7 +25,8 @@ Add `?corners=x,y,x,y,x,y,x,y` to the address to skip marking the corners. The o
 
 ## Where things are
 
-- `src/detector.js`: finds the moves. [docs/contract.md](docs/contract.md) describes how the app talks to it.
+- `src/reader.js`: finds the moves with the model. `src/squares.js` straightens the board and `model/search.mjs` chooses the game.
+- `src/detector.js`: the detector without a model, only used by `tools/evaluate.js`. [docs/contract.md](docs/contract.md) describes how the app talks to both.
 - `src/refine-corners.js`: fits the grid to the board.
 - `src/App.jsx`: the screens. `src/capture.js`: the camera, the video files and the analysis loop.
 - `test/fixtures`: the correct moves and corners of each test video.

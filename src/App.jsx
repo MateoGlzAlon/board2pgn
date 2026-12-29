@@ -58,7 +58,7 @@ export default function App() {
   const wait = useRef({ paused: false, notice: null, adding: false, speed: 1, slow: null, at: null }) // read by the loop without going through render
   const list = useRef(game.moves) // the same as game.moves, also between two renders
   list.current = game.moves
-  const setup = useRef(null) // corners of the analysis in progress
+  const slides = useRef([]) // { t, corners }: where the board was from each second of the analysis in progress
   const fix = useRef(null) // last correction by hand, see retry.js
   const retry = useRef(null) // { goal, base, sure, fix, tries, first, trial, event }: the problem being looked at again
   const spent = useRef(0) // seconds spent looking again at this video
@@ -252,7 +252,10 @@ export default function App() {
   function run(kind, base, from = 0) {
     stopTask()
     lastRetry.current = null
-    setup.current = base.corners
+    // A new analysis starts where the board was at that moment
+    slides.current = from ? slides.current.filter(s => s.t <= from) : []
+    if (!slides.current.length) slides.current = [{ t: 0, corners: base.corners }]
+    setCorners(slides.current.at(-1).corners)
     list.current = base.moves
     setGame(base)
     setView(null)
@@ -286,7 +289,7 @@ export default function App() {
     try {
       me.run = analyze({
         video: video.current,
-        corners: setup.current,
+        corners: slides.current.findLast(s => s.t <= from).corners,
         moves,
         from,
         options: { attempt, ...options },
@@ -312,7 +315,15 @@ export default function App() {
     return me
   }
 
-  function onReply({ type, t, events, moves, fast }) {
+  // The board slid on the table: the grid goes with it.
+  function onSlide(t, corners) {
+    slides.current.push({ t: t / 1000, corners })
+    setCorners(corners)
+    if (video.current.srcObject) setGame(g => ({ ...g, corners })) // the next analysis of this camera starts here
+  }
+
+  function onReply({ type, t, events, moves, corners, fast }) {
+    if (corners) onSlide(t, corners)
     const before = list.current.length, moved = events.some(e => ['move', 'gap'].includes(e.type))
     if (type === 'fix') {
       changeNotice(null)
@@ -410,6 +421,7 @@ export default function App() {
 
   function calibrate() {
     stopTask()
+    if (source === 'file') setCorners(game.corners) // the video starts again
     detector.current = null
     changeNotice(null)
     setView(null)

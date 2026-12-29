@@ -11,8 +11,7 @@
 - Follows the game through a fixed camera, or from a video file.
 - Shows the moves live on a digital board.
 - Analyzes a video at 1× to 8×.
-- Asks you when it is not sure which move was played.
-- Looks again, by itself, at the part of a video where one of its moves looks wrong.
+- Corrects an earlier move by itself when what comes later shows that it was another one.
 - Lets you go back in a video, change a wrong move and go on from there.
 - Accepts only legal moves when you correct the game by hand.
 - Saves the game as PGN, which any chess program can open.
@@ -50,13 +49,15 @@ Open `http://localhost:8080`. To stop the app, run `make deprovision`.
 ## How it works
 
 1. The four corners tell the app where each square is in the picture.
-2. The app looks at 8 frames per second and waits until the hand is gone and the board is still. In fast games, when hands never leave, it follows the squares it can see and asks you when two moves look alike.
-3. It compares the board with every legal move and records the one that explains the change.
-4. If two moves fit, it asks. If a few moves were missed, it leaves a gap in the list and goes on from the position on the board, but only when a single position clearly fits. If nothing fits, it warns you.
+2. The app looks at up to 8 frames per second. In each one, a small neural network says which squares are empty, white, black or covered by a hand. If the board slides on the table, the grid follows it.
+3. The app keeps the 60 legal games that best explain all the frames so far and shows the best one, so it can correct an earlier move by itself.
+4. If the board does not match that game for 10 seconds, it warns you.
 
-There is no server and no trained model: everything is plain JavaScript in the browser, with [chess.js](https://github.com/jhlywa/chess.js) for the rules.
+There is no server: the network runs in the browser, with [ONNX Runtime Web](https://onnxruntime.ai). It was trained only on synthetic pictures, and [model/](model) has everything to train it again. The rules come from [chess.js](https://github.com/jhlywa/chess.js).
 
 ## Accuracy
+
+These numbers are from the detector without a model (`src/detector.js`), which the app no longer uses.
 
 Five full test games, one real and four synthetic (made with 3D graphics):
 
@@ -75,7 +76,7 @@ The five games are also exact when the corners are marked up to 3 % of the pictu
 - No full game filmed at an angle with a real camera has been tested.
 - It can miss a move or record a wrong one. In the hardest synthetic video, with roughly marked corners, it only gets the first 18 of 38 plies (moves by one player).
 - After missed moves it cannot always find the position again: not after more than 6 plies, not in fast games, and rarely with a low camera, where pieces hide the squares behind them.
-- The game must start from the initial position, and the camera and the board must not move.
+- The game must start from the initial position, and the camera must not move. The board may slide a little.
 
 ## Development
 
@@ -91,4 +92,4 @@ npm test        # the tests (needs ffmpeg)
 
 [MIT](LICENSE) © 2026 Mateo González.
 
-The chess pieces are the "Cburnett" set by Colin M.L. Burnett, under a BSD license. The app also includes chess.js (BSD) and React (MIT). Their licenses are in [NOTICE.txt](public/NOTICE.txt).
+The chess pieces are the "Cburnett" set by Colin M.L. Burnett, under a BSD license. The app also includes chess.js (BSD), React (MIT) and ONNX Runtime Web (MIT). Their licenses are in [NOTICE.txt](public/NOTICE.txt).

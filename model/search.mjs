@@ -11,14 +11,15 @@ const FAR = 60 // a game this much worse than the best is dropped
 const HIDDEN = 0.5 // a square covered more than this says nothing
 const STEPS = 2 // moves that may appear between two pictures
 
-const start = new Chess().board().flat().map(p => p ? p.color + p.type : '')
-const kind = c => c ? c[0] === 'w' ? 1 : 2 : 0
+export const kind = c => c ? c[0] === 'w' ? 1 : 2 : 0
 const keyOf = g => g.key ??= g.code.join() + g.turn + g.rights + g.ep
 const cheap = (a, b) => a.cum - b.cum
 
-export function search() {
+// fen: the position at the start. banned: first moves that did not happen, such as { from: 'e2', to: 'e4' }
+export function search(fen = new Chess().fen(), banned = []) {
   const table = new Float64Array(192)
-  let live = [{ g: rootGame(new Chess().fen(), null, start), cum: 0, prev: null, t: 0, owed: new Float64Array(64) }], first = null, n = 0
+  const start = rootGame(fen, null, new Chess(fen).board().flat().map(p => p ? p.color + p.type : ''))
+  let live = [{ g: start, cum: 0, prev: null, t: 0, owed: new Float64Array(64) }], first = null, n = 0
 
   // p: for each square, how believable are empty, white and black; cov: how believable it is that something covers it
   function push({ t, p, cov }) {
@@ -47,6 +48,7 @@ export function search() {
         if (base > best + FAR) continue
         const cost = (squares, codes) => squares.reduce((sum, s, j) => sum + Math.min(CAP, table[s * 3 + kind(codes[j])]) - x.pay[s], base)
         for (const g of movesOf(x.g, -1, (squares, codes) => cost(squares, codes) <= best + FAR)) {
+          if (x.g === start && banned.some(b => b.from === name(g.from) && b.to === name(g.to))) continue
           const key = keyOf(g), cum = cost(g.squares, g.codes)
           if (cum < (all.get(key)?.cum ?? Infinity) && cum < (kids.get(key)?.cum ?? Infinity)) kids.set(key, { g, cum, prev: x, t })
         }
@@ -63,9 +65,12 @@ export function search() {
 
   // The moves of the best game so far, with the second when each was seen
   function moves() {
-    const path = [], chess = new Chess()
+    const path = [], chess = new Chess(fen)
     for (let x = live[0]; x.prev; x = x.prev) path.unshift(x)
-    return path.map(({ g, t }) => ({ san: chess.move({ from: name(g.from), to: name(g.to), promotion: 'q' }).san, t }))
+    return path.map(({ g, t }) => {
+      const { san, from, to } = chess.move({ from: name(g.from), to: name(g.to), promotion: 'q' })
+      return { san, from, to, t }
+    })
   }
-  return { push, moves }
+  return { push, moves, best: () => live[0].g }
 }

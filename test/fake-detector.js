@@ -1,4 +1,4 @@
-// Stand-in for src/detector.js: same API, but follows a timed script instead of looking at the picture.
+// Stand-in for src/reader.js: same API, but follows a timed script instead of looking at the picture.
 // Only used with `vite --mode fake`. After resuming a game it just plays the first legal move.
 import { chessAt } from '../src/game.js'
 
@@ -91,6 +91,7 @@ export function createDetector({ width, height, corners, attempt = 0 }) {
     play(san) { move(san, log.frames.at(-1)?.[0] ?? 0) },
     jump(fen) { jump(fen, log.frames.at(-1)?.[0] ?? 0) },
     fast: () => false,
+    corners: () => corners,
     fen: () => chess.fen(),
     pgn: () => chess.pgn(),
     history: () => entries.map(e => ({ ...e })),

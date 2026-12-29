@@ -1,5 +1,14 @@
 # Shared contract
 
+The app uses `src/reader.js`, which reads the squares with the trained model. It has the interface below, with these differences:
+- `createDetector()` and `push()` are async, and there is no `fen()` or `pgn()`.
+- `d.corners()`: where the board is now, in frame px. It is another array after the board slides.
+- A `move` event says that the list changed, also when moves were changed or taken away: read `history()`.
+- It never sends `ambiguous`, `gap` or `mismatch`, so the app never looks again. It sends `illegal` when more than 8 squares have not matched for 10 s.
+- An undone move is not found again until the board has been seen without it for 1 s.
+
+The rest is about the detector without a model.
+
 The browser app and the Node tests import the same `src/detector.js`: plain JS, no DOM.
 
 ```js
