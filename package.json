@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "test": "node --test",
+    "test": "node --test test/*.test.js",
     "dev:fake": "vite --mode fake",
     "phone": "vite build && vite preview --mode phone --host",
     "test:app": "node scripts/walkthrough.mjs"
