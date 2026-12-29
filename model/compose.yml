@@ -14,7 +14,7 @@ services:
 
   # docker compose -f model/compose.yml run --rm reader /data/<video> <corners> [start] [end] > game.pgn
   reader:
-    build: { context: ., target: reader }
+    build: { context: ., target: reader, additional_contexts: { src: ../src } }
     image: digichess-reader
     volumes:
       - ${DATA}:/data:ro

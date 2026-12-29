@@ -6,7 +6,9 @@ RUN npm install --no-audit --no-fund chess.js@1.4.0
 FROM python:3.13-slim AS reader
 RUN pip install --no-cache-dir numpy opencv-python-headless onnxruntime
 COPY --from=chess /usr/local/bin/node /usr/local/bin/node
-COPY --from=chess /chess/node_modules /model/node_modules
+COPY --from=chess /chess/node_modules /node_modules
+# The rules of the game are those of the app
+COPY --from=src rules.js /src/
 WORKDIR /model
 COPY board.py read.py pgn.mjs search.mjs squares.onnx ./
 ENTRYPOINT ["python", "read.py"]
