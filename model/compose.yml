@@ -3,7 +3,7 @@ name: digichess-ai
 
 services:
   model:
-    build: .
+    build: { context: ., target: trainer }
     image: digichess-ai
     volumes:
       - ${DATA:?folder with the pictures and labels}:/data
@@ -11,3 +11,14 @@ services:
     cpus: ${CPUS:-6}
     environment:
       OMP_NUM_THREADS: ${CPUS:-6}
+
+  # docker compose -f model/compose.yml run --rm reader /data/<video> <corners> [start] [end] > game.pgn
+  reader:
+    build: { context: ., target: reader }
+    image: digichess-reader
+    volumes:
+      - ${DATA}:/data:ro
+    cpus: ${CPUS:-2}
+    environment:
+      CPUS: ${CPUS:-2}
+      MODEL: ${MODEL:-/model/squares.onnx}
