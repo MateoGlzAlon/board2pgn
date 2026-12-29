@@ -27,6 +27,8 @@ model = onnxruntime.InferenceSession(os.environ.get('MODEL', '/model/squares.onn
 pgn = subprocess.Popen(['node', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'pgn.mjs')], stdin=subprocess.PIPE, text=True)
 video.set(cv2.CAP_PROP_POS_MSEC, start * 1000)
 due, tilt, last = start, None, -1
+START = np.repeat([2, 0, 1], [16, 32, 16])  # black, empty, white, from a8 to h1
+seen, pictures = 0, 0
 while video.grab():
     t = video.get(cv2.CAP_PROP_POS_MSEC) / 1000
     if t > end:
@@ -46,6 +48,12 @@ while video.grab():
     y = model.run(None, {'board': warp(img, points).transpose(2, 0, 1)[None].astype(np.float32) / 255, 'lean': tilt})[0][0].astype(np.float64)
     p = np.exp(y[:3] - y[:3].max(0))
     p = (p / p.sum(0)).transpose(1, 2, 0).reshape(64, 3)
+    pictures += 1
+    seen = max(seen, (p.argmax(1) == START).sum())
+    if pictures == 10 * RATE and seen < 56:
+        pgn.kill()
+        print(f'the initial position is not on the board in the first 10 seconds ({seen} of 64 squares): check the corners and the start', file=sys.stderr)
+        os._exit(1)
     pgn.stdin.write(json.dumps({'t': round(t, 2), 'p': p.round(5).tolist(), 'cov': (1 / (1 + np.exp(-y[3]))).round(4).ravel().tolist()}) + '\n')
     if int(t) // 30 > last:
         last = int(t) // 30
