@@ -95,7 +95,8 @@ export default function App() {
     const { duration } = video.current
     progress.current.value = value
     progress.current.style.setProperty('--analyzed', analyzed.current)
-    time.current.textContent = `${clock(value * duration)} / ${clock(duration)}`
+    const text = time.current.textContent = `${clock(value * duration)} / ${clock(duration)}`
+    time.current.style.minWidth = `${text.length * 0.54}em` // the digits of the font have different widths, and the line would shake
   }
 
   function goHome(message = '') {

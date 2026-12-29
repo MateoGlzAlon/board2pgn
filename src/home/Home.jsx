@@ -39,9 +39,9 @@ export default function Home({ game, opening, onCamera, onResume, onCancel, onFi
         )}
         <h3>Before you start</h3>
         <ul>
-          <li>Set up the pieces in the initial position.</li>
-          <li>Fix the camera so that it sees all 64 squares. From above is best.</li>
-          <li>Do not move the camera or the board during the game.</li>
+          <li>Set up the pieces in the initial position</li>
+          <li>Fix the camera so that it sees all 64 squares, best from above</li>
+          <li>Do not move the camera or the board during the game</li>
         </ul>
         <p className="hint">The video stays on this device. It is never uploaded.</p>
       </div>

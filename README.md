@@ -99,4 +99,4 @@ npm test        # the tests
 
 [MIT](LICENSE) © 2026 Mateo González.
 
-The chess pieces are the "Cburnett" set by Colin M.L. Burnett, under a BSD license. The app also includes chess.js (BSD), React (MIT) and ONNX Runtime Web (MIT). Their licenses are in [NOTICE.txt](public/NOTICE.txt).
+The chess pieces are the "Cburnett" set by Colin M.L. Burnett, under a BSD license. The font is [Prompt](https://github.com/cadsondemak/prompt), by Cadson Demak, under the SIL Open Font License. The app also includes chess.js (BSD), React (MIT) and ONNX Runtime Web (MIT). Their licenses are in [NOTICE.txt](public/NOTICE.txt).

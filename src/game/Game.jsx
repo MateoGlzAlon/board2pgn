@@ -118,7 +118,7 @@ function MoveList({ moves, ply, onSelect, onChange }) {
     observer.observe(el)
     return () => observer.disconnect()
   }, [moves, ply])
-  if (!moves.length) return <p id="no-moves" className="hint">The moves appear here as you play.</p>
+  if (!moves.length) return <p id="no-moves" className="hint">The moves appear here as you play</p>
   const rows = [] // { number, cells: [white, black] } or { gap }, with positions in `moves`
   let number = 1, black = false
   moves.forEach(({ gap, fen }, i) => {
@@ -163,7 +163,7 @@ function PgnForm({ game, onDetails }) {
   }
   return (
     <>
-      <p>A PGN file opens in any chess program.</p>
+      <p>A PGN file opens in any chess program</p>
       <form id="pgn-form" method="dialog" className="fields" onSubmit={download}>
         <label>White <input {...field('white')} autoComplete="off" placeholder="Name (optional)" /></label>
         <label>Black <input {...field('black')} autoComplete="off" placeholder="Name (optional)" /></label>
