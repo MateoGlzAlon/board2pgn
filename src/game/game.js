@@ -7,6 +7,19 @@ export function chessAt(moves, ply = moves.length) {
   return chess
 }
 
+// The same game with another move after the first `ply`. The later moves stay up to the first that cannot be played any more.
+export function replaceMove(moves, ply, san) {
+  const old = chessAt(moves, ply + 1), chess = chessAt(moves, ply)
+  const { from, to } = chess.move(san)
+  const kept = [...moves.slice(0, ply), { ...moves[ply], san, from, to }]
+  for (const m of moves.slice(ply + 1)) {
+    if (m.gap) { old.load(m.fen); chess.load(m.fen); kept.push(m); continue }
+    const { from, to, promotion } = old.move(m.san)
+    try { kept.push({ ...m, san: chess.move({ from, to, promotion }).san }) } catch { break } // the text can change: Nd2, Nbd2
+  }
+  return kept
+}
+
 // Full moves started, also the missed ones.
 export const moveCount = chess => chess.moveNumber() - (chess.turn() === 'w' ? 1 : 0)
 

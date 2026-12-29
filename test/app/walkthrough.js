@@ -596,6 +596,67 @@ async function doubleClick() {
   await page.context().close()
 }
 
+// A right-click on a move changes it. Without a video to look at again, the later moves stay if they can.
+async function rightClick() {
+  const page = await open({ width: 1280, height: 800 })
+  await seed(page, 'e4 e5 Nf3 Nc6 Bb5 a6')
+  await page.click('#open-saved')
+  const edit = san => page.click(`#moves [data-san=${san}]`, { button: 'right' })
+  await edit('Nc6')
+  assert.equal(await page.locator('[data-square=b8] [data-piece=bn]').count(), 1, 'the board goes back to before the move')
+  await page.click('#notice .quiet')
+  assert.equal(await page.locator('#moves [aria-current]').getAttribute('data-san'), 'Nc6')
+  await edit('Nc6')
+  await drag(page, 'g8', 'f6')
+  await waitMoves(page, ['e4', 'e5', 'Nf3', 'Nf6', 'Bb5', 'a6'])
+  assert.equal(await page.locator('#moves [aria-current]').getAttribute('data-san'), 'Nf6')
+  // Without the king's pawn the bishop cannot go out: it asks first
+  await edit('e4')
+  await drag(page, 'd2', 'd4')
+  await page.click('#confirm-cancel')
+  await waitMoves(page, ['e4', 'e5', 'Nf3', 'Nf6', 'Bb5', 'a6'])
+  assert.equal(await page.locator('#moves [aria-current]').getAttribute('data-san'), 'e4')
+  await page.click('#change') // the same without a right-click
+  await drag(page, 'd2', 'd4')
+  await page.click('#confirm-ok')
+  await waitMoves(page, ['d4', 'e5', 'Nf3', 'Nf6'])
+  await page.click('#last')
+
+  // Seen from Black's side: the squares, their names and dragging
+  const box = square => page.locator(`#game [data-square=${square}] > rect`).first().boundingBox()
+  const a1 = await box('a1'), h8 = await box('h8')
+  await page.click('#flip')
+  assert.deepEqual([await box('a1'), await box('h8')], [h8, a1])
+  assert.deepEqual(await page.locator('#game #board text').allTextContents(), ['1', '2', '3', '4', '5', '6', '7', '8h', 'g', 'f', 'e', 'd', 'c', 'b', 'a'].join('').split(''))
+  await shot(page, 'desktop-11-rotated')
+  await drag(page, 'c1', 'g5')
+  await waitMoves(page, ['d4', 'e5', 'Nf3', 'Nf6', 'Bg5'])
+
+  // With the camera the analysis goes on with the changed game
+  await page.click('#go-home')
+  await page.goto(url + '?corners=' + CORNERS.flat())
+  await page.click('#resume-camera')
+  await page.waitForFunction(() => document.querySelectorAll('#moves button').length === 6)
+  const before = await sans(page), workers = page.workersStarted
+  await edit('Nf6')
+  await drag(page, 'd7', 'd6')
+  await page.locator('#moves [data-san=d6]').waitFor()
+  assert.deepEqual((await sans(page)).slice(0, 5), before.slice(0, 5).with(3, 'd6'))
+  assert.equal(page.workersStarted, workers + 1)
+  await page.context().close()
+
+  // In a video, the moves after it are looked for again
+  const film = await open({ width: 1280, height: 800 }, '?corners=' + CORNERS.flat())
+  await film.setInputFiles('#video-file', clip)
+  await film.locator('#moves [data-san=Nc6]').waitFor()
+  await film.click('#moves [data-san=e5]', { button: 'right' })
+  await film.locator('#notice').waitFor()
+  await drag(film, 'c7', 'c5')
+  await film.locator('#moves [data-san=c5]').waitFor()
+  assert.deepEqual((await sans(film)).slice(0, 2), ['e4', 'c5'])
+  await film.context().close()
+}
+
 // Going back in the video: the later moves stay until one is changed, and the analysis goes on from there.
 async function lookBack() {
   const page = await open({ width: 1280, height: 800 }, '?corners=' + CORNERS.flat())
@@ -897,6 +958,7 @@ try {
     replaceSaved(),
     boardAndKeys(),
     lookBack(),
+    rightClick(),
     undoLate(),
     changeLast(),
     missedMoves(),

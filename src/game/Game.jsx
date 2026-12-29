@@ -6,7 +6,7 @@ import Icon from '../ui/Icon.jsx'
 import { buildPgn, chessAt, moveCount, NAMES, SIDES } from './game.js'
 import { useKeepFocus } from '../ui/useKeepFocus.js'
 
-export default function Game({ game, sizes, turn, lost, view, lookingBack, onView, onMove, onStep, onAdding, onPlay, onUndo, onDismiss, onDetails }) {
+export default function Game({ game, sizes, turn, lost, view, lookingBack, onView, onMove, onChange, onKeep, flipped, onFlip, onAdding, onPlay, onUndo, onDismiss, onDetails }) {
   const { moves } = game
   const panel = useRef(null)
   useKeepFocus(panel)
@@ -42,10 +42,10 @@ export default function Game({ game, sizes, turn, lost, view, lookingBack, onVie
     if (!live && !lookingBack) onView(moves.length)
     setAdding({})
   }
-  const change = () => { setAdding({ change: true }); onStep(-1) }
+  const change = (n, stay) => { setPromotion(null); setAdding({ change: true }); onChange(n, stay) }
   function cancel() {
     setPromotion(null)
-    if (adding?.change) onStep(1)
+    if (adding?.change) onKeep()
     setAdding(null)
   }
   const warn = (from, to) => {
@@ -58,7 +58,7 @@ export default function Game({ game, sizes, turn, lost, view, lookingBack, onVie
     <>
       <div id="game" ref={panel} tabIndex={-1}>
         <Board key={`${ply} ${escapes}`} moves={moves} ply={ply} legal={legal} turn={live || adding ? chess.turn() : undefined}
-          adding={!!adding} onIllegal={warn}
+          adding={!!adding} flipped={flipped} onIllegal={warn}
           onPick={list => list.length > 1 ? setPromotion(list) : play(list[0].san)} />
         <Grip of="board" name="digital board" sizes={sizes} />
         <div className="nav" role="group" aria-label="Replay">
@@ -67,6 +67,7 @@ export default function Game({ game, sizes, turn, lost, view, lookingBack, onVie
           <span id="position">{live ? 'Latest move' : ply === 0 ? 'Start' : atGap ? 'Missed moves' : `Move ${moveCount(chess)}, ${SIDES[chess.turn() === 'w' ? 'b' : 'w']}`}</span>
           <button id="next" aria-label="Next move" disabled={live} onClick={() => goTo(ply + 1)}><Icon name="next" /></button>
           <button id="last" aria-label="Go to the last move" disabled={live && !lookingBack} onClick={() => goTo(moves.length)}><Icon name="last" /></button>
+          <button id="flip" aria-label="Rotate the digital board" title="Rotate the digital board" aria-pressed={flipped} onClick={onFlip}><Icon name="rotate" /></button>
         </div>
       </div>
       <div id="record">
@@ -77,9 +78,9 @@ export default function Game({ game, sizes, turn, lost, view, lookingBack, onVie
             : lost && !lookingBack && <Choice type="warning" text="The real board does not match. Put the pieces back or add the missing move." cancel="Ignore" onCancel={onDismiss} />}
         </div>
         <div id="moves-title"><h2>Moves</h2>{turn && <span className="hint">{turn}</span>}</div>
-        <MoveList moves={moves} ply={ply} onSelect={n => goTo(n, onMove)} />
+        <MoveList moves={moves} ply={ply} onSelect={n => goTo(n, onMove)} onChange={change} />
         <div id="actions">
-          {lookingBack || adding?.change ? <button id="change" disabled={!ply || atGap || !!adding} title="Change this move" onClick={change}><Icon name="edit" />Change</button>
+          {lookingBack || !live || adding?.change ? <button id="change" disabled={!ply || atGap || !!adding} title="Change this move" onClick={() => change(ply, true)}><Icon name="edit" />Change</button>
             : <button id="undo" disabled={!moves.length || !live} onClick={onUndo}><Icon name="undo" />Undo</button>}
           <button id="open-add" disabled={!legal.length || !!adding} onClick={add}><Icon name="plus" />Add move</button>
           <button id="save" className="primary" disabled={!moves.length} onClick={() => setSaving(true)}><Icon name="download" />Save PGN</button>
@@ -102,7 +103,7 @@ function Choice({ type, text, options = [], onPlay, cancel, onCancel }) {
   )
 }
 
-function MoveList({ moves, ply, onSelect }) {
+function MoveList({ moves, ply, onSelect, onChange }) {
   const list = useRef(null)
   useEffect(() => {
     const el = list.current
@@ -132,7 +133,8 @@ function MoveList({ moves, ply, onSelect }) {
     black = !black
   })
   const cell = i => i === null ? <span key="none">…</span> : (
-    <button key={i} data-san={moves[i].san} aria-current={ply === i + 1 || undefined} onClick={() => onSelect(i + 1)}>{moves[i].san ?? 'Some moves were missed'}</button>
+    <button key={i} data-san={moves[i].san} aria-current={ply === i + 1 || undefined} title={moves[i].gap ? undefined : 'Right-click to change this move'}
+      onClick={() => onSelect(i + 1)} onContextMenu={moves[i].gap ? undefined : e => { e.preventDefault(); onChange(i + 1) }}>{moves[i].san ?? 'Some moves were missed'}</button>
   )
   return (
     <ol id="moves" ref={list}>

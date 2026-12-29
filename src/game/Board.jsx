@@ -13,13 +13,14 @@ const SHAPES = {
 
 // `turn` lets that side's pieces be moved by dragging them or by pressing a piece and then a square: onPick gets the
 // `legal` moves that fit (several for a promotion), and onIllegal the two squares if there is none.
-// With `adding`, the keyboard can reach the squares too.
-export default function Board({ moves, ply, turn, legal = [], adding, onPick, onIllegal }) {
+// With `adding`, the keyboard can reach the squares too. `flipped` shows it from Black's side.
+export default function Board({ moves, ply, turn, legal = [], adding, flipped, onPick, onIllegal }) {
   const last = moves[ply - 1]
   const [picked, setPicked] = useState(null)
   const [drag, setDrag] = useState(null) // { from, again, x, y } while a piece is held
   const board = chessAt(moves, ply).board()
   const pieceAt = square => board[8 - square[1]]['abcdefgh'.indexOf(square[0])]
+  const squareOn = (x, y) => flipped ? 'hgfedcba'[x] + (y + 1) : 'abcdefgh'[x] + (8 - y)
   const mine = square => !!turn && pieceAt(square)?.color === turn
   const targets = legal.filter(m => m.from === picked)
 
@@ -39,7 +40,7 @@ export default function Board({ moves, ply, turn, legal = [], adding, onPick, on
     const { x, y } = new DOMPoint(e.clientX, e.clientY).matrixTransform(e.currentTarget.getScreenCTM().inverse())
     return { x, y }
   }
-  const squareAt = ({ x, y }) => x >= 0 && y >= 0 && x < 360 && y < 360 ? 'abcdefgh'[Math.floor(x / 45)] + (8 - Math.floor(y / 45)) : null
+  const squareAt = ({ x, y }) => x >= 0 && y >= 0 && x < 360 && y < 360 ? squareOn(Math.floor(x / 45), Math.floor(y / 45)) : null
   const pointer = turn && {
     onPointerDown(e) {
       const at = point(e), square = squareAt(at)
@@ -64,8 +65,8 @@ export default function Board({ moves, ply, turn, legal = [], adding, onPick, on
     },
   }
 
-  const squares = board.flatMap((row, y) => row.map((piece, x) => {
-    const square = 'abcdefgh'[x] + (8 - y)
+  const squares = board.flatMap((row, y) => row.map((_, x) => {
+    const square = squareOn(x, y), piece = pieceAt(square)
     const kind = last?.from === square || last?.to === square ? 'last' : undefined
     const target = targets.some(m => m.to === square)
     const usable = mine(square) || target
@@ -78,7 +79,7 @@ export default function Board({ moves, ply, turn, legal = [], adding, onPick, on
         <rect className={(x + y) % 2 ? 'dark' : 'light'} width="45" height="45" />
         {kind && <rect className="tint" width="45" height="45" />}
         {square === picked && <rect className="picked" width="45" height="45" />}
-        {x === 0 && <text x="2" y="10">{8 - y}</text>}
+        {x === 0 && <text x="2" y="10">{square[1]}</text>}
         {y === 7 && <text x="39" y="43.5">{square[0]}</text>}
         {piece && <g className={`piece ${piece.color}`} data-piece={piece.color + piece.type} opacity={drag?.from === square ? 0.35 : undefined}>{SHAPES[piece.type]}</g>}
         {target && <circle className="target" cx="22.5" cy="22.5" r={piece ? 20 : 7} data-capture={!!piece || undefined} />}

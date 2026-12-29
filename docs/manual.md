@@ -53,6 +53,8 @@ To analyze a video sooner, set a speed of up to 8× next to **Pause**: use the a
 
 To make the video or the digital board bigger or smaller, drag the bar under it. If there is no room for both, the other one shrinks. Double-click a bar to go back to the usual sizes. A phone lying on its side has no bars.
 
+To see the digital board from the other side, press the round arrow under it.
+
 If the real board does not match the digital one for 10 seconds, the app tells you.
 
 ## If something goes wrong
@@ -60,13 +62,13 @@ If the real board does not match the digital one for 10 seconds, the app tells y
 | What you see | What to do |
 | --- | --- |
 | "The real board does not match…" | Put the pieces back as they should be, or use **Add move**. **Ignore** hides the warning. A video does not wait. |
-| A wrong move, in a video | Press that move in the list, or drag the line under the video. Press **Change** and drag the right piece on the digital board. The video goes on from there and looks for the later moves again. |
-| A wrong move, with the camera | **Pause** → **Undo** until that move is gone → make the right moves on the digital board → **Resume**. |
+| A wrong move, in a video | Right-click that move in the list, or press it and then **Change**. Drag the right piece on the digital board. The video goes on from there and looks for the later moves again. |
+| A wrong move, with the camera or in a saved game | The same. The later moves stay. If some are no longer possible, the app asks you before it deletes them. |
 | A missing move | Go to the moment after it, press **Add move** and make it on the digital board. With the camera, moves can only be added at the end. |
 | "…it is not a legal move" | That piece cannot go there, so nothing changes. Try again or press **Cancel**. |
 | A promotion to a rook, bishop or knight | The app assumes a queen. Correct it like any other wrong move: when you move the pawn, the app asks for the piece. |
 | The grid no longer lines up | Press **Recalibrate** (with videos and on narrow screens, only an icon with four corners), adjust the corners and press **Start**. With a video, the analysis starts over and the moves are deleted. |
-| **Undo** is disabled or missing | You are looking at one of the moves. Press the last arrow button under the board. |
+| **Undo** is missing | You are looking at one of the moves. Press the last arrow button under the board. |
 | The camera or the video does not open | Press **Cancel** and try again. |
 | `make provision` says a port is taken | Run `make provision HTTP_PORT=8081 HTTPS_PORT=8444` and open that port. |
 

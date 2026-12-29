@@ -3,7 +3,7 @@ import { CalibrationActions, CalibrationHelp } from './corners/Calibration.jsx'
 import { cornersFromUrl, orderCorners, turnCorners, validCorners } from './corners/corners.js'
 import Overlay from './corners/Overlay.jsx'
 import Board from './game/Board.jsx'
-import { chessAt, loadGame, newGame, saveGame, turnText } from './game/game.js'
+import { chessAt, loadGame, newGame, replaceMove, saveGame, turnText } from './game/game.js'
 import Game from './game/Game.jsx'
 import Home from './home/Home.jsx'
 import Dialog from './ui/Dialog.jsx'
@@ -40,6 +40,7 @@ export default function App() {
   const [error, setError] = useState('')
   const [cameras, setCameras] = useState({ cameras: [], cameraId: '' })
 
+  const [flipped, setFlipped] = useState(false) // the digital board, seen from Black's side
   const sizes = useSizes() // of the video and the digital board
 
   const main = useRef(null)
@@ -335,6 +336,12 @@ export default function App() {
     lookAt(next < 0 ? game.moves.length : next, seconds)
   }
 
+  // The board goes back to before move number `n`, to make another one. With `stay`, the picture stays too.
+  function changeMove(n, stay) {
+    lookAt(n, stay && at !== null ? at : (game.moves[n - 1].t ?? 0) / 1000)
+    setView(n - 1)
+  }
+
   function goOnFromHere() {
     const kept = game.moves.slice(0, view), later = game.moves.length - kept.length
     // Not from `at`: a hand could be making the next move then, and the detector would take it as already made.
@@ -367,7 +374,7 @@ export default function App() {
       const { from, to } = chessAt(game.moves, ply).move(san)
       const t = Math.min(at * 1000, game.moves[ply]?.t ?? Infinity) // the moment of the move it replaces
       return run(source, { ...game, moves: [...game.moves.slice(0, ply), { san, from, to, t }] }, t / 1000)
-    }
+    } else if (ply < game.moves.length) return replace(san, ply)
     setView(null)
     if (detector.current) detector.current.play(san, ply)
     else {
@@ -375,6 +382,22 @@ export default function App() {
       setMoves([...game.moves, { san, from, to }])
     }
     setLost(false)
+  }
+
+  // Another move in a saved game or with the camera, where the later ones cannot be looked for again.
+  function replace(san, ply) {
+    const moves = replaceMove(game.moves, ply, san), lost = game.moves.length - moves.length
+    const go = () => {
+      if (detector.current) run(source, { ...game, moves })
+      else setMoves(moves)
+      setView(ply + 1 < moves.length ? ply + 1 : null)
+    }
+    if (!lost) return go()
+    lookAt(ply + 1)
+    setQuestion({
+      title: `Change it to ${san}?`, action: 'Change it', onYes: go,
+      text: `The last ${lost === 1 ? 'move is' : `${lost} moves are`} not possible after ${san}, so ${lost === 1 ? 'it' : 'they'} will be deleted.`,
+    })
   }
 
   function undo() {
@@ -461,7 +484,8 @@ export default function App() {
             )}
           </div>
           {screen === 'game' && (
-            <Game game={game} sizes={sizes} turn={source ? null : turn} lost={lost} view={view} lookingBack={at !== null} onView={lookAt} onMove={ply => lookAt(ply, (game.moves[ply - 1].t ?? 0) / 1000)} onStep={n => setView(view + n)}
+            <Game game={game} sizes={sizes} turn={source ? null : turn} lost={lost} view={view} lookingBack={at !== null} onView={lookAt} onMove={ply => lookAt(ply, (game.moves[ply - 1].t ?? 0) / 1000)} onChange={changeMove} onKeep={() => lookAt(view + 1, at ?? undefined)}
+              flipped={flipped} onFlip={() => setFlipped(!flipped)}
               onAdding={value => { wait.current.adding = value && source === 'file'; setAdding(value) }} onPlay={play} onUndo={undo}
               onDismiss={() => setLost(false)} onDetails={details => setGame(g => ({ ...g, ...details }))} />
           )}
