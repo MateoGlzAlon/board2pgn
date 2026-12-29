@@ -1,0 +1,298 @@
+// Camera, video and analysis loop. No React here: the interface only receives events.
+import { MAX_SPEED } from './speed.js'
+
+const RATE = 8 // analyzed frames per second
+const STEP = 1 / RATE
+const FRAME_WIDTH = 640 // the size tools/evaluate.js measures; smaller videos are not enlarged
+const SAFE_SPEED = 2 // Safari shows almost no pictures above it: one a second
+const MAX_FROZEN = 4 // seconds of a file without a new picture before calling it damaged
+const MAX_QUEUE = 8 // frames of a file waiting for the detector, about one second
+
+const sleep = ms => new Promise(r => setTimeout(r, ms))
+
+const once = (target, ok) => new Promise((resolve, reject) => {
+  const done = e => {
+    for (const type of [ok, 'error', 'abort']) target.removeEventListener(type, done)
+    e.type === ok ? resolve() : reject(new Error(e.type))
+  }
+  for (const type of [ok, 'error', 'abort']) target.addEventListener(type, done)
+})
+
+async function seek(video, t) {
+  if (video.error) throw new Error('video') // it already failed: no event will come
+  const seeked = once(video, 'seeked')
+  video.currentTime = t
+  await seeked
+}
+
+// Time of the next displayed frame, or null if none arrives. A slow video takes longer to show it.
+const nextFrame = video => new Promise(resolve => {
+  const id = video.requestVideoFrameCallback?.((_, { mediaTime }) => { clearTimeout(timer); resolve(mediaTime) })
+  const timer = setTimeout(() => { video.cancelVideoFrameCallback?.(id); resolve(null) }, 500 / Math.min(1, video.playbackRate))
+})
+
+export function closeSource(video) {
+  video.srcObject?.getTracks().forEach(t => t.stop())
+  if (video.src) URL.revokeObjectURL(video.src)
+  video.srcObject = null
+  video.removeAttribute('src')
+  video.load()
+}
+
+export async function openCamera(video, deviceId, signal, onEnded) {
+  const stream = await navigator.mediaDevices.getUserMedia({
+    audio: false,
+    video: { ...(deviceId ? { deviceId: { exact: deviceId } } : { facingMode: { ideal: 'environment' } }), width: { ideal: 1920 }, height: { ideal: 1080 } },
+  })
+  if (signal.aborted) {
+    stream.getTracks().forEach(t => t.stop())
+    return
+  }
+  const [track] = stream.getVideoTracks()
+  track.addEventListener('ended', () => { if (video.srcObject === stream) onEnded() })
+  video.srcObject = stream
+  const ready = once(video, 'loadeddata')
+  await video.play()
+  await ready
+  const cameras = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput')
+  return {
+    cameraId: track.getSettings().deviceId,
+    cameras: cameras.map((c, i) => ({ id: c.deviceId, label: c.label || `Camera ${i + 1}` })),
+  }
+}
+
+export async function openFile(video, file) {
+  const ready = once(video, 'loadeddata')
+  video.src = URL.createObjectURL(file)
+  video.play().then(() => video.pause(), () => {}) // Safari on iPhone loads no picture without play()
+  await ready
+  if (!video.videoWidth) throw new Error('no picture') // audio only
+  video.pause()
+  if (!Number.isFinite(video.duration)) await seek(video, 1e9) // webm recordings without a duration
+  await seek(video, 0)
+}
+
+// Reads the current picture at the size the detector works with, and converts corners between both sizes.
+function frameReader(video) {
+  const w = video.videoWidth, h = video.videoHeight
+  const canvas = document.createElement('canvas')
+  const width = canvas.width = Math.min(FRAME_WIDTH, w)
+  const height = canvas.height = Math.round(h * width / w)
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  ctx.imageSmoothingQuality = 'high'
+  return {
+    width,
+    height,
+    toFrame: ([x, y]) => [x * width / w, y * height / h],
+    toVideo: ([x, y]) => [x * w / width, y * h / height],
+    grab() {
+      ctx.clearRect(0, 0, width, height)
+      ctx.drawImage(video, 0, 0, width, height)
+      return ctx.getImageData(0, 0, width, height).data.buffer
+    },
+    // Safari sometimes has no picture to draw yet right after a seek.
+    async ready() {
+      for (let i = 0; i < 50; i++) {
+        ctx.clearRect(0, 0, 1, 1)
+        ctx.drawImage(video, 0, 0, width, height)
+        if (ctx.getImageData(0, 0, 1, 1).data[3]) return
+        await sleep(20)
+      }
+    },
+  }
+}
+
+// Fits the corners to the grid in the current picture, which must show the initial position.
+// Resolves to { corners, flipped }: the same corners if there is no clear fit; flipped as in refineCorners.
+export function refine(video, corners, signal) {
+  const { width, height, toFrame, toVideo, grab } = frameReader(video)
+  const worker = new Worker(new URL('../corners/refine-worker.js', import.meta.url), { type: 'module' })
+  signal.addEventListener('abort', () => worker.terminate())
+  return new Promise((resolve, reject) => {
+    worker.onmessage = ({ data }) => {
+      worker.terminate()
+      resolve({ corners: data.confident ? data.corners.map(toVideo) : corners, flipped: data.flipped })
+    }
+    worker.onerror = e => { worker.terminate(); reject(new Error(e.message)) }
+    const rgba = grab()
+    worker.postMessage({ rgba, width, height, corners: corners.map(toFrame) }, [rgba])
+  })
+}
+
+// Returns { play, undo, look, done }. `done` settles when the video ends or `signal` aborts.
+// A file is analyzed from second `from`, where the board must already show `moves`.
+// look(seconds) stops the analysis and shows that picture of a file; look(null) goes on where it was.
+// onLimit(speed) tells that this browser cannot play the video faster than that.
+// onReply receives { events, moves?, corners? } for each analyzed frame and each fix, in order. corners: only when the board slid.
+export function analyze({ video, corners, moves, from = 0, signal, isWaiting, getSpeed, onLimit, onReply, onProgress }) {
+  const { width, height, toFrame, toVideo, grab, ready } = frameReader(video)
+  const worker = new Worker(new URL('../model/detector-worker.js', import.meta.url), { type: 'module' })
+  signal.addEventListener('abort', () => worker.terminate())
+  worker.postMessage({
+    type: 'init',
+    options: { width, height, corners: corners.map(toFrame) },
+    moves,
+  })
+
+  // One frame at a time in the worker; the rest wait here, so a doubt stops the analysis at that exact frame.
+  const queue = []
+  let busy = false
+  let looking = null
+  let shown = null
+  let over = false
+  const pump = () => {
+    if (busy || !queue.length || looking !== null || isWaiting()) return
+    busy = true
+    const frame = queue.shift()
+    worker.postMessage(frame, [frame.rgba])
+  }
+  const capture = t => {
+    queue.push({ type: 'push', rgba: grab(), t: t * 1000 })
+    pump()
+  }
+  const failed = new Promise((_, reject) => {
+    worker.onerror = e => reject(new Error(e.message || 'the detector could not start'))
+  })
+  worker.onmessage = ({ data }) => {
+    if (signal.aborted) return
+    if (data.type === 'push') busy = false
+    onReply({ ...data, corners: data.corners?.map(toVideo) })
+    if (signal.aborted) return
+    if (data.type === 'push' && !video.srcObject) onProgress(data.t / 1000 / video.duration)
+    pump()
+  }
+
+  // Live: while the detector is behind no frame is taken, so the next one is always the newest.
+  async function camera() {
+    const t0 = performance.now()
+    while (!signal.aborted) {
+      const start = performance.now()
+      if (!busy && !isWaiting() && !document.hidden && video.readyState >= 2) capture((start - t0) / 1000)
+      await sleep(Math.max(10, STEP * 1000 - (performance.now() - start)))
+    }
+  }
+
+  const drained = async () => {
+    while (!signal.aborted && (busy || queue.length)) {
+      pump()
+      await sleep(10)
+    }
+  }
+
+  // Follows video time: plays the file and, if a stretch is missed, goes back and fills it in.
+  // It starts slowly after every stop, because a fast start skips pictures, and lowers `top` if they are still missed.
+  // Always seeking would be simpler, but with sparse keyframes each seek costs ~200 ms.
+  async function file() {
+    const end = video.duration
+    if (video.error) { // analyzing again a damaged video: only loading it clears the error
+      await new Promise((ok, fail) => {
+        video.addEventListener('loadeddata', ok, { once: true })
+        video.addEventListener('error', fail, { once: true })
+        video.load()
+      })
+    }
+    let last = from
+    let frozen = 0
+    let speed = 1
+    let top = MAX_SPEED
+    let draining = false
+    const limit = () => { top = SAFE_SPEED; onLimit(top) }
+    const jump = async t => {
+      video.pause()
+      speed = 1
+      await seek(video, t)
+      await ready()
+      if (signal.aborted) return
+      capture(t)
+      last = t
+    }
+    await jump(from)
+    while (!signal.aborted && (last < end || busy || queue.length || looking !== null)) {
+      if (looking !== shown) {
+        video.pause()
+        speed = 1
+        shown = looking
+        await seek(video, shown ?? last)
+        continue
+      }
+      if (looking !== null || isWaiting() || document.hidden) {
+        video.pause()
+        await sleep(50)
+        continue
+      }
+      draining = queue.length >= MAX_QUEUE || ((draining || last >= end) && (busy || queue.length > 0))
+      if (draining) {
+        video.pause()
+        speed = 1
+        pump()
+        await sleep(10)
+        continue
+      }
+      video.playbackRate = speed = Math.min(speed, top, getSpeed())
+      if (!video.ended) video.play().catch(() => {}) // if it cannot play, it advances by seeking
+      const t = video.ended ? end : await nextFrame(video)
+      if (signal.aborted) return
+      // Safari reports no error on a damaged video: time goes on without new pictures.
+      // shortcut: a sound video with a picture frozen for longer also stops here, change it if one shows up
+      frozen = t === null && !video.paused && !document.hidden ? frozen + STEP : 0
+      if (frozen > MAX_FROZEN) {
+        await drained()
+        throw Object.assign(new Error('damaged video'), { damagedAt: Math.max(0, last - frozen) })
+      }
+      if (t === null) {
+        if (speed > SAFE_SPEED && !video.ended && !document.hidden) limit()
+        if (!video.ended && !document.hidden) await jump(Math.min(last + STEP, end))
+      } else if (t === end || t - last > STEP * (getSpeed() > 1 ? 1.8 : 1.5)) { // more pictures than usual are a bonus: many videos do not have them
+        if (speed > SAFE_SPEED && t - last > 1) limit()
+        else if (speed > 1) top = Math.max(SAFE_SPEED, Math.min(top, getSpeed()) * 0.95)
+        while (!signal.aborted && looking === null && !isWaiting() && queue.length < MAX_QUEUE && last < t) await jump(Math.min(last + STEP, t))
+      } else if (Math.floor((t - from) / STEP + 0.01) > Math.floor((last - from) / STEP + 0.01)) {
+        capture(t)
+        last = t
+        speed += 0.5
+      }
+    }
+    video.pause()
+  }
+
+  // A damaged video: finish the frames already taken, so their moves are kept, and say where it broke.
+  const damaged = async e => {
+    if (!video.error) throw e
+    const time = video.currentTime
+    await drained()
+    throw Object.assign(new Error('damaged video'), { damagedAt: time })
+  }
+
+  const awake = keepAwake(video, signal)
+  return {
+    play: (san, ply) => worker.postMessage({ type: 'play', san, ply }),
+    undo: () => worker.postMessage({ type: 'undo' }),
+    look(time) {
+      looking = time
+      if (over) video.currentTime = time ?? video.duration
+    },
+    done: Promise.race([video.srcObject ? camera() : file().catch(damaged), failed]).finally(() => { over = true; awake() }),
+  }
+}
+
+// Keeps the screen on during analysis; the browser drops the lock when switching apps, so ask again.
+function keepAwake(video, signal) {
+  let lock = null, over = false
+  const ask = async () => {
+    if (document.hidden) return
+    if (video.srcObject) video.play().catch(() => {})
+    try {
+      lock = await navigator.wakeLock?.request('screen')
+      if (over) lock?.release()
+    } catch { /* low battery or unsupported */ }
+  }
+  const release = () => {
+    over = true
+    document.removeEventListener('visibilitychange', ask)
+    lock?.release()
+  }
+  document.addEventListener('visibilitychange', ask)
+  signal.addEventListener('abort', release)
+  ask()
+  return release
+}

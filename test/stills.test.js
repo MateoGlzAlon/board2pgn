@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { makeScene, makeShot } from '../tools/synth/stills.js'
+import { makeScene, makeShot } from '../src/model/training/stills.js'
 
 test('the labels of a synthetic picture say what is on each square', () => {
   let unknown = 0

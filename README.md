@@ -4,19 +4,19 @@
 
 ![Four moves on a filmed board appear on the digital board and in the list of moves](docs/images/game.gif)
 
-*A synthetic video, analyzed at 2× speed.* [Watch the full demo](demo/demo.mp4) (87 seconds) or [read the manual](demo/MANUAL.md).
+*A synthetic video, analyzed at 2× speed.* [Watch the full demo](docs/demo.mp4) or [read the manual](docs/manual.md).
 
 ## What it does
 
 - Follows the game through a fixed camera, or from a video file.
 - Shows the moves live on a digital board.
-- Analyzes a video at 1× to 8×.
+- Analyzes a video at 0.1× to 8×.
 - Corrects an earlier move by itself when what comes later shows that it was another one.
 - Lets you go back in a video, change a wrong move and go on from there.
 - Accepts only legal moves when you correct the game by hand.
 - Saves the game as PGN, which any chess program can open.
 
-The video never leaves your device.
+The video never leaves your device: the model runs in the browser.
 
 ## Quick start
 
@@ -53,29 +53,24 @@ Open `http://localhost:8080`. To stop the app, run `make deprovision`.
 3. The app keeps the 60 legal games that best explain all the frames so far and shows the best one, so it can correct an earlier move by itself.
 4. If the board does not match that game for 10 seconds, it warns you.
 
-There is no server: the network runs in the browser, with [ONNX Runtime Web](https://onnxruntime.ai). It was trained only on synthetic pictures, and [model/](model) has everything to train it again. The rules come from [chess.js](https://github.com/jhlywa/chess.js).
+There is no server: the network runs in the browser, with [ONNX Runtime Web](https://onnxruntime.ai). It was trained only on synthetic pictures, and [src/model/](src/model/README.md) has everything to train it again. The rules come from [chess.js](https://github.com/jhlywa/chess.js).
 
 ## Accuracy
 
-These numbers are from the detector without a model (`src/detector.js`), which the app no longer uses.
+A move is made by one player. Nothing was corrected by hand.
 
-Five full test games, one real and four synthetic (made with 3D graphics):
+| Videos | Moves found | Extra moves | Exact games |
+| --- | --- | --- | --- |
+| 11 real games | 595 of 627 (95 %) | 40 | 3 of 11 |
+| 11 synthetic games | 296 of 307 (96 %) | 3 | 8 of 11 |
 
-| Camera | Games | Exact, without help |
-| --- | --- | --- |
-| Above the board | 1 real, 1 synthetic | 2 of 2 |
-| At an angle | 3 synthetic | 3 of 3 |
-
-With the **Fastest** button, eight test games were exact, 4 to 7 times faster than the video. One of them, repeated 19 times, missed its last three moves once. This was measured on one Mac with Chromium.
-
-The five games are also exact when the corners are marked up to 3 % of the picture width off. All the results: [precise corners](docs/results.md) and [rough corners](docs/results-finger.md).
+The real games also helped to choose the settings, so expect somewhat worse results with a new one. These videos were read at fixed moments. In the browser the moments vary, so the same video can give slightly different moves each time: one of the exact games got two of its last moves wrong in most tries at 8×. [Results of each test video](docs/results.md).
 
 ## Limits
 
-- It has not been tested on a real phone or with a physical camera. In Safari, only video files on a Mac have been tested.
-- No full game filmed at an angle with a real camera has been tested.
-- It can miss a move or record a wrong one. In the hardest synthetic video, with roughly marked corners, it only gets the first 18 of 38 plies (moves by one player).
-- After missed moves it cannot always find the position again: not after more than 6 plies, not in fast games, and rarely with a low camera, where pieces hide the squares behind them.
+- It can miss a move or record a wrong one. Check the list before you save the game.
+- It has not been tested on a real phone, with a physical camera, or in Safari with the current model.
+- The network sees colours, not kinds of pieces. It works out the piece from the legal moves, so one wrong move can bring others.
 - The game must start from the initial position, and the camera must not move. The board may slide a little.
 
 ## Development
@@ -83,10 +78,17 @@ The five games are also exact when the corners are marked up to 3 % of the pictu
 ```sh
 npm install
 npm run dev     # the app, with live reload
-npm test        # the tests (needs ffmpeg)
+npm test        # the tests
 ```
 
-[CONTRIBUTING.md](CONTRIBUTING.md) explains the other tools and where everything is.
+| Folder | What is in it |
+| --- | --- |
+| `src/` | The app, with a folder for each part: `home`, `corners`, `video`, `model`, `game` and `ui` |
+| `test/` | The tests, and in `test/app` a walk through the whole app |
+| `tools/` | Measures the detector, makes the synthetic videos and the pictures of these pages |
+| `docs/` | The manual, the results and the demo |
+
+[CONTRIBUTING.md](CONTRIBUTING.md) explains the commands.
 
 ## License
 

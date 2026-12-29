@@ -46,7 +46,7 @@ test: ## Run the tests
 	npm test
 
 evaluate: ## Measure the move detector on the sample videos (ARGS="--help" lists the options)
-	node tools/evaluate.js $(ARGS)
+	node tools/measure/evaluate.js $(ARGS)
 
 clean: ## Remove the build output
 	rm -rf dist

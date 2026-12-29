@@ -1,7 +1,7 @@
 // Usage: node tools/synth/render.js <name> [--plies N] [--out file.mp4]
 // Reads test/fixtures/<name>.pgn and configs.js; writes samples/<name>.mp4 and test/fixtures/<name>.json.
 // With --out it is a trial run: samples and fixtures are not touched.
-import { spawn, execFileSync } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { readFileSync, writeFileSync, renameSync } from 'node:fs'
 import { dirname, resolve, join } from 'node:path'
@@ -18,9 +18,7 @@ const cfg = configs[name]
 if (!cfg) throw new Error(`Unknown name: ${name}. Available: ${Object.keys(configs).join(', ')}`)
 if (opt.plies && !opt.out) throw new Error('--plies needs --out')
 
-// samples/ is in the root of the main repository, also when run from a worktree.
-const gitDir = execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: here, encoding: 'utf8' }).trim()
-const out = opt.out ? resolve(opt.out) : join(dirname(gitDir), 'samples', `${name}.mp4`)
+const out = opt.out ? resolve(opt.out) : resolve(here, '../../samples', `${name}.mp4`)
 const tmp = out.replace(/\.mp4$/, '.part.mp4')
 const FPS = 15
 const plan = makePlan(readFileSync(join(fixtures, `${name}.pgn`), 'utf8'), cfg, opt.plies ? Number(opt.plies) : undefined)

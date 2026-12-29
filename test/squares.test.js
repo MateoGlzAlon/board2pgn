@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { homography } from '../src/geometry.js'
-import { boardReader, follow, SIZE } from '../src/squares.js'
+import { homography } from '../src/model/geometry.js'
+import { boardReader, follow, SIZE } from '../src/model/squares.js'
 
 test('the app sees the board exactly as the model did in training', () => {
-  // warp.json: what model/board.py makes of this same picture
+  // warp.json: what training/board.py makes of this same picture
   const { width, height, corners, pixels, lean } = JSON.parse(readFileSync(new URL('fixtures/warp.json', import.meta.url)))
   const rgba = new Uint8ClampedArray(width * height * 4)
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) rgba.set([(x * 3 + y) % 200 + 20, y * 2 % 180 + 30, (x + y * 2) % 190 + 10, 255], (y * width + x) * 4)
@@ -16,7 +16,7 @@ test('the app sees the board exactly as the model did in training', () => {
   assert.ok(Math.max(...off) < 0.03, `${Math.max(...off)}`)
 })
 
-// follow.json: what follow() of model/board.py says of these same drawn boards
+// follow.json: what follow() of training/board.py says of these same drawn boards
 const drawn = JSON.parse(readFileSync(new URL('fixtures/follow.json', import.meta.url)))
 function draw({ real, cover }) {
   const { width, height } = drawn, [a, b, c, d, e, f, g, h] = homography(real), rgba = new Uint8ClampedArray(width * height * 4)

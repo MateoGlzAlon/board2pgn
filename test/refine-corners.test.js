@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { boardProjection } from '../src/corners.js'
-import { refineCorners } from '../src/refine-corners.js'
+import { boardProjection } from '../src/corners/corners.js'
+import { refineCorners } from '../src/corners/refine-corners.js'
 
 const W = 640, H = 360
 let seed = 1
