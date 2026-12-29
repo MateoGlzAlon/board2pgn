@@ -8,7 +8,7 @@ RUN pip install --no-cache-dir numpy opencv-python-headless onnxruntime
 COPY --from=chess /usr/local/bin/node /usr/local/bin/node
 COPY --from=chess /chess/node_modules /model/node_modules
 WORKDIR /model
-COPY board.py read.py pgn.mjs search.mjs ./
+COPY board.py read.py pgn.mjs search.mjs squares.onnx ./
 ENTRYPOINT ["python", "read.py"]
 
 # Trains and tries the square reader. CPU only: Docker on a Mac has no GPU.
