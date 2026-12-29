@@ -447,7 +447,7 @@ export default function App() {
                 )}
                 <div className="row">
                   {at !== null ? <button id="go-on" className="primary" title="Analyze again from here" onClick={goOnFromHere}><Icon name="play" /><span>Go on</span></button>
-                    : <button id="pause" disabled={over} onClick={() => changePaused(!paused)}><Icon name={paused ? 'play' : 'pause'} /><span>{paused ? 'Resume' : 'Pause'}</span></button>}
+                    : <button id="pause" title={paused ? 'Resume' : 'Pause'} disabled={over} onClick={() => changePaused(!paused)}><Icon name={paused ? 'play' : 'pause'} /><span>{paused ? 'Resume' : 'Pause'}</span></button>}
                   {source === 'file' && (
                     <>
                       <Speed value={speed} max={limit} onChange={changeSpeed} />

@@ -9,6 +9,7 @@ const PATHS = {
   corners: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',
   rotate: 'M20 12a8 8 0 1 1-2.5-5.8M20 3v5h-5',
   undo: 'M8 5L4 9l4 4M4 9h10a5 5 0 0 1 0 10h-4',
+  edit: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',
   plus: 'M12 5v14M5 12h14',
   download: 'M12 4v11M7 10.5l5 5 5-5M5 20h14',
   up: 'M6 15l6-6 6 6',

@@ -414,6 +414,11 @@ async function resizing(size) {
   await shot(page, `size-${name}-video`)
   await pull('stage', -900)
   assert.ok(Math.abs(await width('stage') - 120) < 2, `${name}: the smallest video`)
+  if (wide) {
+    const tops = await page.locator('#controls .row > *').evaluateAll(all => all.map(el => el.getBoundingClientRect()).map(b => Math.round(b.y + b.height / 2)))
+    assert.ok(Math.max(...tops) - Math.min(...tops) < 2, `${name}: the buttons of a narrow column stay in one line: ${tops}`)
+    assert.ok((await page.locator('#status').boundingBox()).height < 30, `${name}: the status stays in one line`)
+  }
   await pull('board', 900)
   assert.ok(await width('board') >= usual[1] - 1, `${name}: the board grows`)
   await shot(page, `size-${name}-board`)

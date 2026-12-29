@@ -79,7 +79,7 @@ export default function Game({ game, sizes, turn, lost, view, lookingBack, onVie
         <div id="moves-title"><h2>Moves</h2>{turn && <span className="hint">{turn}</span>}</div>
         <MoveList moves={moves} ply={ply} onSelect={n => goTo(n, onMove)} />
         <div id="actions">
-          {lookingBack || adding?.change ? <button id="change" disabled={!ply || atGap || !!adding} title="Change this move" onClick={change}><Icon name="undo" />Change</button>
+          {lookingBack || adding?.change ? <button id="change" disabled={!ply || atGap || !!adding} title="Change this move" onClick={change}><Icon name="edit" />Change</button>
             : <button id="undo" disabled={!moves.length || !live} onClick={onUndo}><Icon name="undo" />Undo</button>}
           <button id="open-add" disabled={!legal.length || !!adding} onClick={add}><Icon name="plus" />Add move</button>
           <button id="save" className="primary" disabled={!moves.length} onClick={() => setSaving(true)}><Icon name="download" />Save PGN</button>

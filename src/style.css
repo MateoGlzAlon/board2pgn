@@ -191,7 +191,7 @@ dialog::backdrop { background: #0f1f1899; }
 [data-source=none] #moves-title { display: flex; }
 #moves { position: relative; display: flex; gap: 12px; margin: 0; padding: 0; overflow: auto; list-style: none; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 #moves li { display: flex; align-items: center; }
-#moves li::before { content: attr(data-number) '.'; color: var(--soft); font-variant-numeric: tabular-nums; }
+#moves li::before { content: attr(data-number) '.'; margin-right: 4px; color: var(--soft); font-variant-numeric: tabular-nums; }
 #moves button { justify-content: flex-start; padding: 8px; border-color: transparent; background: none; }
 #moves span { padding: 8px; color: var(--soft); }
 #moves .gap { display: block; }
@@ -251,17 +251,18 @@ dialog::backdrop { background: #0f1f1899; }
 @media (min-width: 860px) {
   [data-screen=game] #source { display: block; }
   [data-screen=game] #stage { width: min(100%, var(--tall) * var(--ratio)); margin: 0 auto 12px; }
-  #controls { grid-template-columns: 1fr auto; align-items: center; }
-  #timeline { grid-area: 2 / 1 / 3 / 3; }
+  /* The buttons go beside the status, or under it in a narrow column. */
+  #controls { container-type: inline-size; display: flex; flex-wrap: wrap; align-items: center; }
+  #status { flex: 1 1 9em; }
+  #timeline { flex: 1 0 100%; order: 1; }
   [data-screen=game][data-shape=wide] #stage { --tall: 44dvh; }
   [data-shape=wide] #work { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1.1fr); }
   [data-shape=wide] #game { grid-area: 1 / 2 / 3; }
   [data-shape=wide] #record { grid-area: 2 / 1; }
   [data-shape=tall] #work { grid-template: minmax(0, 1fr) / auto minmax(0, 1fr) 300px; }
-  [data-shape=tall] #controls { grid-template-columns: 1fr; }
-  [data-source=file] #recalibrate, [data-shape=tall] :is(#pause, #go-on) { width: 44px; padding: 0; }
-  :is([data-source=file] #recalibrate, [data-shape=tall] :is(#pause, #go-on)) span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  [data-shape=tall] #timeline { grid-area: auto; }
+  [data-shape=tall] #source { min-width: 240px; }
+  [data-source=file] #recalibrate { width: 44px; padding: 0; }
+  [data-source=file] #recalibrate span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   [data-screen=game][data-shape=tall] #stage { --tall: calc(100dvh - var(--header) - 190px); width: min(34vw, var(--tall) * var(--ratio)); }
   [data-screen=game][data-source=none] main { max-width: 1160px; }
   [data-screen=game][data-source=none] #work { grid-template: minmax(0, 1fr) / minmax(0, 1fr) 320px; }
@@ -271,6 +272,10 @@ dialog::backdrop { background: #0f1f1899; }
 @media (min-width: 860px) and (max-width: 1199px) {
   [data-source=file] #controls button { width: 44px; padding: 0; }
   [data-source=file] #controls button span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+@container (max-width: 359px) {
+  #controls .row > button { width: 44px; padding: 0; }
+  #controls .row > button span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 @media (min-width: 1600px) {
   [data-screen=game][data-shape=wide]:not([data-source=none]) #work { grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1.4fr) 320px; }
@@ -286,6 +291,7 @@ dialog::backdrop { background: #0f1f1899; }
   [data-screen=game] #work #board { grid-area: 1 / 1 / 4; }
   .nav { grid-area: 3 / 2; margin: 0; }
   #work #record { grid-area: 2 / 2; gap: 6px; overflow: auto; }
+  #record > [role=alert]:empty { margin-bottom: -6px; }
   #moves-title { display: none; }
   #moves { display: flex; flex: none; }
   #moves li { display: flex; }
@@ -294,8 +300,8 @@ dialog::backdrop { background: #0f1f1899; }
   #record:has(#notice) :is(#moves, #no-moves, #moves-title) { display: none; }
   #notice { padding: 8px 12px; }
   #notice p { margin-bottom: 4px; line-height: 1.3; }
-  #controls { grid-template-columns: 1fr; gap: 6px; }
-  #timeline { grid-area: auto; }
+  #controls { container-type: normal; display: grid; gap: 6px; }
+  #timeline { order: 0; }
 }
 @media (max-height: 500px) and (max-width: 759px) and (orientation: landscape) {
   #work:has(#notice) .nav { display: none; }
