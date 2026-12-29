@@ -124,7 +124,7 @@ try {
     }
   }
 
-  // Goes back to the third ply, tries an illegal move, and then makes the one in the PGN.
+  // Changes the third ply: tries an illegal move, and then makes the one in the PGN.
   const hasMoves = k => app.waitForFunction(k => document.querySelectorAll('#moves button').length === k, k)
   const squareAt = async square => {
     const b = await app.locator(`[data-square=${square}]`).boundingBox()
@@ -139,22 +139,18 @@ try {
     await page.mouse.up()
   }
   await follow(async () => (await plies()) >= CORRECT_AT)
-  await caption('4. A wrong move? Drag the line to go back in the video')
+  await caption('4. A wrong move? Right-click it and press Change')
   const back = CORRECT_AT - 1
-  const line = await app.locator('#progress').evaluate((e, i) => {
-    const { t } = JSON.parse(localStorage.getItem('digichess')).moves[i]
-    return { now: +e.value, then: (t / 1000 + 0.5) / document.getElementById('video').duration }
-  }, back - 1)
-  const bar = await app.locator('#progress').boundingBox()
-  const THUMB = 16 // the middle of the thumb stops half its width before each end
-  const onLine = value => [bar.x + THUMB / 2 + value * (bar.width - THUMB), bar.y + bar.height / 2]
-  await drag(onLine(line.now), onLine(line.then))
-  await app.waitForSelector('#change:enabled')
-  const current = await app.getAttribute('#moves [aria-current]', 'data-san')
-  if (current !== expected[back - 1].san) throw new Error(`going back shows ${current}, not ${expected[back - 1].san}`)
-  await page.waitForTimeout(1000)
-  await caption('Press Change and move the piece. Illegal moves are not accepted')
-  await press('#change')
+  const wrong = `#moves button >> nth=${back - 1}`
+  await moveTo(wrong)
+  await page.waitForTimeout(800)
+  await app.click(wrong, { button: 'right' })
+  const offered = await app.locator('#move-menu').innerText()
+  if (offered !== `Change ${expected[back - 1].san}`) throw new Error(`the menu says "${offered}", not Change ${expected[back - 1].san}`)
+  await page.waitForTimeout(1200)
+  await press('#move-menu')
+  await page.waitForTimeout(800)
+  await caption('Move the right piece. Illegal moves are not accepted', 800)
   const { uci } = expected[back - 1]
   const from = await squareAt(uci.slice(0, 2))
   await drag(from, await squareAt(uci[0] + uci[3])) // straight ahead: illegal for the knight
@@ -171,9 +167,19 @@ try {
   await moveTo('#moves-title') // so that the pointer does not cover the speed
   for (const speed of ['2', '3', '4']) { await app.fill('#speed', speed); await app.press('#speed', 'Enter'); await page.waitForTimeout(350) }
   await follow(finished)
-  await caption('End of the video', 800)
 
-  await caption('6. Save the game as PGN')
+  await caption('6. Turn the board around, or change its size', 500)
+  await press('#flip')
+  await page.waitForTimeout(1500)
+  await press('#flip')
+  const grip = await app.locator('.grip[data-of=board]').boundingBox()
+  const held = [grip.x + grip.width / 2, grip.y + grip.height / 2]
+  await drag(held, [held[0], held[1] - 180])
+  await page.waitForTimeout(800)
+  await app.dblclick('.grip[data-of=board]')
+  await page.waitForTimeout(500)
+
+  await caption('7. Save the game as PGN')
   await press('#save')
   await caption('Add the names and the result if you want', 1000)
   await moveTo('#download')

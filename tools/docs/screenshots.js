@@ -46,8 +46,9 @@ try {
   await page.waitForSelector('[data-screen=game]')
   const from = now() + 1
   await page.waitForFunction(n => document.querySelectorAll('#moves button').length >= n, PLIES, { timeout: 90_000 })
-  await page.waitForTimeout(1500)
-  const to = now()
+  // Ends before the next move, which can come soon and change while the hand is still there
+  const next = await page.waitForFunction(n => document.querySelectorAll('#moves button').length > n, PLIES, { timeout: 1500 }).catch(() => null)
+  const to = now() - (next ? 0.4 : 0)
   const moves = await page.locator('#moves button').evaluateAll(l => l.map(b => b.dataset.san))
   if (moves.slice(0, PLIES).join() !== expected.join()) throw new Error(`expected ${expected}, recorded ${moves}`)
   await context.close() // finishes writing the webm

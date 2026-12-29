@@ -12,9 +12,8 @@
 - Shows the moves live on a digital board.
 - Analyzes a video at 0.1× to 8×.
 - Corrects an earlier move by itself when what comes later shows that it was another one.
-- Lets you go back in a video, change a wrong move and go on from there.
 - Accepts only legal moves when you correct the game by hand.
-- Lets you change any move: right-click it and press **Change**.
+- Lets you change any move: right-click it and press **Change**. A video goes on from there.
 - Lets you rotate the digital board, and change its size and that of the video.
 - Saves the game as PGN, which any chess program can open.
 
@@ -34,6 +33,8 @@ Open `http://localhost:8080`. To stop the app, run `make deprovision`. It also m
 
 **On a phone:** connect it to the same Wi-Fi and open the `https://…:8443` address that `make provision` prints. The browser warns you about the certificate because it is self-signed: choose to continue.
 
+**On Windows, without `make`:** run `docker compose up -d --build --wait` to start it and `docker compose down` to stop it.
+
 **Port taken?** Run `make provision HTTP_PORT=8081 HTTPS_PORT=8444`.
 
 **Without Docker:** with Node.js 22 or newer, run `npm install` and `npm run dev`, then open `http://localhost:5173`.
@@ -43,7 +44,7 @@ Open `http://localhost:8080`. To stop the app, run `make deprovision`. It also m
 1. Set up the pieces in the initial position and fix the camera so that it sees all 64 squares. From above is best.
 2. Choose **Use the camera** or **Open a video**.
 3. Tap the four corners of the board, in any order. The grid fits itself. Press **Start**.
-4. Play. Look at the list of moves from time to time and correct any mistake.
+4. Play. Look at the list of moves from time to time. To correct one, right-click it, press **Change** and drag the right piece on the digital board.
 5. Press **Save PGN**.
 
 ![The grid fitted to the board after tapping the four corners](docs/images/corners.jpg)
@@ -90,7 +91,7 @@ npm test        # the tests
 | `tools/` | Measures the detector, makes the synthetic videos and the pictures of these pages |
 | `docs/` | The manual, the results and the demo |
 
-[CONTRIBUTING.md](CONTRIBUTING.md) explains the commands.
+[CONTRIBUTING.md](CONTRIBUTING.md) explains the commands and how to propose a change.
 
 ## License
 

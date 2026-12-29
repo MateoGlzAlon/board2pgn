@@ -35,18 +35,23 @@ Add `?corners=x,y,x,y,x,y,x,y` to the address to skip marking the corners. The o
 | `src/video` | The camera, the video files, the speed and the analysis loop (`capture.js`) |
 | `src/model` | The AI model: turns pictures into moves, in a worker. Its [README](src/model/README.md) explains each file and how to train it |
 | `src/game` | The digital board, the list of moves, the saved game and the PGN |
-| `src/ui` | Dialogs, icons and keyboard focus |
+| `src/ui` | Dialogs, icons, keyboard focus and the bars that change sizes |
 
 Outside the app:
 
 - `test/fixtures`: the correct moves and corners of each test video.
+- `test/app`: the walk through the app and its fake detector.
+- `tools/measure`: measures the detector and the corner fitting.
 - `tools/synth`: makes the synthetic videos.
 - `tools/docs`: makes the demo and the README pictures.
 
 ## Before you send a change
 
+Only the owner can change `main`, so fork the repository and open a pull request.
+
 1. Run `npm test` and `npm run test:app`.
 2. If you change the detector or the corner fitting, measure it too: `node tools/measure/evaluate.js --games synth_diag1,synth_vert1`.
-3. Do not add videos that you have no permission to share.
+3. If you change what people see, update `docs/manual.md`. `node tools/docs/screenshots.js` and `node tools/docs/record-demo.js` make the pictures and the demo again.
+4. Do not add videos that you have no permission to share.
 
 The test videos are not in the repository, and the real ones cannot be shared. You can make the synthetic ones on a Mac, for example with `node tools/synth/render.js synth_diag1`.
