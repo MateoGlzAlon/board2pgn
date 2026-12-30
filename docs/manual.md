@@ -128,6 +128,8 @@ Without `make`, tell the app the address of the computer, or the code cannot be 
 3. The button with four corners fills the screen. The code stays in sight, so more people can join.
 4. To only watch, press a board. To add a board, press **Add my board**, write the names if you want and start the game as usual.
 
+With the app already open, there is no need to scan: on the Home screen, press **Join a room as a viewer** or **Join a room as a camera** and write the six letters and numbers of the room.
+
 **To share a game that has already started:** press **Share**, then **Share live**, and let the others scan the code.
 
 - Only the moves, the names, the date and the result are sent, never the video. Whoever has the code can watch and add boards, but nobody can change the board of another person.

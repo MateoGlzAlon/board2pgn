@@ -56,7 +56,7 @@ Open `http://localhost:8080`. To stop the app, run `make deprovision`. It also m
 ## Several boards at once
 
 1. Press **Open a room** on a computer or a TV that everybody sees.
-2. Each phone on the same Wi-Fi scans the code, to watch or to add its own board.
+2. Each phone on the same Wi-Fi scans the code, to watch or to add its own board. With the app already open, press **Join a room as a viewer** or **Join a room as a camera** and write the code.
 
 ![A room with two games and the code to join](docs/images/room.jpg)
 

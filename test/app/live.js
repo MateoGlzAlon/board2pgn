@@ -87,7 +87,7 @@ try {
 
   // Another phone adds its own board to the room, with the camera
   const second = await open(`${CORNERS}#join=${room}`, { width: 390, height: 844 })
-  await second.locator('#rooms[data-joined]').waitFor()
+  await second.locator('#joined').waitFor()
   await noOverflow(second)
   await shot(second, 'joined-phone')
   await second.fill('#next-white', 'Zoe')
@@ -157,6 +157,26 @@ try {
   await empty.locator('#empty-room').waitFor()
   await noOverflow(empty)
   await shot(empty, 'room-empty')
+
+  // Others join it with its code from the first screen, to watch and with their camera
+  const code = await empty.evaluate(() => location.hash.slice(6))
+  const viewer = await open()
+  await viewer.click('#join-viewer')
+  await viewer.fill('#room-text', '12')
+  await viewer.click('#enter-room')
+  await viewer.locator('#room-wrong').waitFor()
+  await viewer.fill('#room-text', code.toLowerCase())
+  await viewer.press('#room-text', 'Enter')
+  await viewer.locator('#empty-room').waitFor()
+  const camera = await open()
+  await camera.click('#join-camera')
+  await camera.fill('#room-text', code)
+  await camera.fill('#next-white', 'Kim')
+  await camera.click('#enter-room')
+  await camera.click('#place-corners')
+  await camera.click('#start')
+  await waitMoves(camera, ['e4', 'e5'])
+  await viewer.getByText('Kim – Black').waitFor()
 
   // A wrong link says so
   const wrong = await open('#game=AAAA')
