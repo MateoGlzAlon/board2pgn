@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import Board from '../game/Board.jsx'
 import { chessAt, materialText, turnText } from '../game/game.js'
 import { openingOf } from '../game/openings.js'
@@ -10,7 +10,9 @@ import { Invite } from '../share/Share.jsx'
 import Dialog from '../ui/Dialog.jsx'
 import Header from '../ui/Header.jsx'
 import Icon from '../ui/Icon.jsx'
-import { relayInfo, watch } from './live.js'
+import { useKeepFocus } from '../ui/useKeepFocus.js'
+import { watch } from './live.js'
+import { useRelay } from './useSharing.js'
 import Viewer, { playersOf, RESULTS } from './Viewer.jsx'
 
 const known = new WeakMap() // the boards that have not changed are not played again
@@ -23,7 +25,7 @@ function read(board) {
 
 function play(board) {
   try {
-    const moves = board.moves.map(m => m.gap ? { gap: true, fen: m.fen, t: m.t } : { san: m.san, t: m.t })
+    const moves = board.moves.map(m => m.gap ? { gap: true, fen: m.fen } : { san: m.san })
     const chess = chessAt([])
     for (const m of moves) {
       if (m.gap) chess.load(m.fen)
@@ -71,10 +73,11 @@ function useAwake() {
 export default function Room({ room }) {
   const [raw, setRaw] = useState(null)
   const [state, setState] = useState(null)
-  const [info, setInfo] = useState()
+  const info = useRelay()
+  const main = useRef(null)
+  useKeepFocus(main)
   const [followed, setFollowed] = useState(null) // id of the board in big
   const [inviting, setInviting] = useState(false)
-  useEffect(() => { relayInfo().then(setInfo, () => setInfo(null)) }, [])
   useEffect(() => watch({ room, onBoards: setRaw, onState: setState }), [room])
   useAwake()
   useEffect(() => { document.title = `Room ${nice(room)} · Board2PGN` }, [room])
@@ -97,15 +100,14 @@ export default function Room({ room }) {
         {one ? <button id="all-boards" onClick={() => setFollowed(null)}><Icon name="back" />All boards</button>
           : <a id="go-home" className="button" href="#"><Icon name="back" />Home</a>}
       </Header>
-      <main tabIndex={-1}>
-        {one ? <Viewer key={one.id} game={one} title={one.title} note={noteOf(one)} saveId={`${one.id}-${one.game}`} /> : (
+      <main ref={main} tabIndex={-1}>
+        {one ? <Viewer key={`${one.id} ${one.game}`} game={one} title={one.title} note={noteOf(one)} saveId={`${one.id}-${one.game}`} /> : (
           <div id="room">
             <div id="room-head">
               {boards.length > 0 && origin && <Qr text={`${origin}/#room=${room}`} label={`QR code of the room ${nice(room)}`} />}
               <div>
                 <h2>Room {nice(room)}</h2>
-                <p className="hint" role="status">{info === null ? 'This server cannot show rooms'
-                  : state !== 'live' ? 'Connecting' : !boards.length ? 'Waiting for the first board' : boards.length === 1 ? '1 board' : `${boards.length} boards`}</p>
+                <p className="hint" role="status">{state !== 'live' ? info === null ? 'This server cannot show rooms' : 'Connecting' : !boards.length ? 'Waiting for the first board' : boards.length === 1 ? '1 board' : `${boards.length} boards`}</p>
               </div>
               <div className="row">
                 <a id="add-board" className="button primary" href={`#join=${room}`}><Icon name="plus" />Add my board</a>
@@ -130,12 +132,14 @@ export default function Room({ room }) {
 
 // A game that came inside a link.
 export function Copy({ hash }) {
+  const main = useRef(null)
+  useKeepFocus(main)
   const game = useMemo(() => gameFromHash(hash), [hash])
   useEffect(() => { document.title = game ? `${playersOf(game)} · Board2PGN` : 'Board2PGN' }, [game])
   return (
     <div className="app" data-screen={game ? 'game' : 'room'} data-source="none" data-viewer>
       <Header><a id="go-home" className="button" href="#"><Icon name="back" />Home</a></Header>
-      <main tabIndex={-1}>
+      <main ref={main} tabIndex={-1}>
         {game ? <Viewer game={game} note={dayOf(game.date)} saveId={`link-${hash.slice(-16)}`} /> : (
           <div id="room">
             <h2>This link does not work</h2>

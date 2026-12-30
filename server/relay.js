@@ -18,18 +18,18 @@ const ROOM = /^[A-HJ-NP-Z2-9]{6}$/, ID = /^[a-z0-9]{8,32}$/, KEY = /^Bearer ([a-
 const RESULTS = ['*', '1-0', '0-1', '1/2-1/2']
 
 const isText = (x, max) => typeof x === 'string' && x.length <= max
-const isTime = t => Number.isFinite(t) && t >= 0
+const DATE = /^(\d{4}-(\d\d|\?\?)-(\d\d|\?\?))?$/
 const digest = key => createHash('sha256').update(key).digest() // always as long, as timingSafeEqual needs
 const eventOf = (name, data) => `event: ${name}\ndata: ${data}\n\n`
 
 // The known fields of a board, or null if one has a wrong shape. The viewers check the rules of chess.
 function readBoard(text, limit) {
   try {
-    const { version, game = '', white, black, result, date, moves, status } = JSON.parse(text)
-    const ok = Number.isSafeInteger(version) && isText(game, limit.name) && isText(white, limit.name) && isText(black, limit.name) && RESULTS.includes(result) &&
-      isText(date, 10) && isText(status, 20) && Array.isArray(moves) && moves.length <= limit.moves &&
-      moves.every(m => isTime(m.t) && (m.gap === true ? isText(m.fen, 100) : m.gap === undefined && isText(m.san, 10)))
-    return ok ? { version, game, white, black, result, date, status, moves: moves.map(({ gap, fen, san, t }) => gap ? { gap, fen, t } : { san, t }) } : null
+    const { game = '', white, black, result, date, moves, status } = JSON.parse(text)
+    const ok = isText(game, limit.name) && isText(white, limit.name) && isText(black, limit.name) && RESULTS.includes(result) &&
+      typeof date === 'string' && DATE.test(date) && isText(status, 20) && Array.isArray(moves) && moves.length <= limit.moves &&
+      moves.every(m => m.gap === true ? isText(m.fen, 100) : m.gap === undefined && isText(m.san, 10))
+    return ok ? { game, white, black, result, date, status, moves: moves.map(({ gap, fen, san }) => gap ? { gap, fen } : { san }) } : null
   } catch { return null }
 }
 

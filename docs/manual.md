@@ -14,9 +14,9 @@ Open [board2pgn.glzalomateo.dev](https://board2pgn.glzalomateo.dev) and go to st
 
 No board at hand? Press **Try an example** to see it work with a short video.
 
-To stop the app, run `make deprovision`.
+To stop the app, run `docker compose stop`. `make deprovision` also removes it, and the next time you open the app it deletes your saved games: export them first.
 
-On Windows, without `make`, use `docker compose up -d --build --wait` and `docker compose down`.
+On Windows, without `make`, use `docker compose up -d --build --wait` and `docker compose stop`.
 
 > **Not tested yet:** phones and physical cameras. Video files work in Chromium on a Mac. **Use the camera** works in Chromium with a simulated camera.
 
@@ -112,7 +112,7 @@ The browser keeps your games, until you run `make deprovision`: the app then del
 
 Press **Share** at the top of the game. **A copy** gives a link, or a QR code, with all the moves inside. Whoever opens it can go through the game and save it. The link does not change when the game goes on.
 
-The link opens the public page, [board2pgn.glzalomateo.dev](https://board2pgn.glzalomateo.dev). The moves and the names travel inside the link, after the `#`, which browsers do not send to the server.
+The link opens the public page, [board2pgn.glzalomateo.dev](https://board2pgn.glzalomateo.dev). The moves, the names, the date and the result travel inside the link, after the `#`, which browsers do not send to the server.
 
 ## Watch several boards together
 
@@ -127,7 +127,7 @@ A room shows the boards of several phones at once, live. It needs the app runnin
 
 **To share a game that has already started:** press **Share**, then **Share live**, and let the others scan the code.
 
-- Only the moves and the names are sent, never the video. Whoever has the code can watch and add boards, but nobody can change the board of another person.
+- Only the moves, the names, the date and the result are sent, never the video. Whoever has the code can watch and add boards, but nobody can change the board of another person.
 - A phone that films has to keep the page open and visible. If it stops, its board says "Not connected" and comes back by itself.
 - Back on the Home screen, your board stays in the room as "Paused". To show a saved game there, open it and press **Share**, then **Show it in the room**.
 - **Stop sharing** takes your board out of the room.

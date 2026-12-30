@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
 import Board from '../game/Board.jsx'
-import { buildPgn, chessAt, loadGame, materialText, saveGame, turnText } from '../game/game.js'
-import { keepGame } from '../game/library.js'
+import { buildPgn, chessAt, materialText, turnText } from '../game/game.js'
+import { saveCopy } from '../game/library.js'
 import MoveList from '../game/MoveList.jsx'
 import { openingOf } from '../game/openings.js'
 import Replay from '../game/Replay.jsx'
 import CopyButton from '../ui/CopyButton.jsx'
 import Grip, { useSizes } from '../ui/Grip.jsx'
 import Icon from '../ui/Icon.jsx'
+import { isBusy } from '../ui/keys.js'
 import { useMoveSound } from '../ui/sound.js'
 
 export const playersOf = ({ white, black }, fallback = 'Unnamed game') => white || black ? `${white || 'White'} – ${black || 'Black'}` : fallback
@@ -32,7 +33,7 @@ export default function Viewer({ game, title, note, saveId }) {
 
   useEffect(() => {
     const onKey = e => {
-      if (e.altKey || e.metaKey || e.ctrlKey || e.target.closest('input, select, dialog')) return
+      if (isBusy(e)) return
       if (e.key === 'ArrowLeft') goTo(ply - 1)
       if (e.key === 'ArrowRight') goTo(ply + 1)
       if (e.key === 'f') setFlipped(!flipped)
@@ -44,9 +45,7 @@ export default function Viewer({ game, title, note, saveId }) {
   function save() {
     try {
       const { white, black, result, date } = game
-      const copy = { id: saveId, moves, white, black, result, date }
-      if (loadGame().id === saveId) saveGame(copy) // it was saved before, and opened
-      else keepGame(copy)
+      saveCopy({ id: saveId, moves, white, black, result, date })
       setSaved('Saved')
     } catch { setSaved('Cannot save') }
   }

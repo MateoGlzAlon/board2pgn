@@ -3,7 +3,6 @@ import { buildPgn, chessAt, loadGame, newGame, newId, readCurrent, removeCurrent
 
 // All the games except the current one, the newest first.
 export const LIBRARY = 'board2pgn-games'
-const MOST = 200 // games read from one file
 
 // Also the damaged entries, which are never shown but not deleted either. Read right before each write: another tab may have changed it.
 function readAll() {
@@ -35,6 +34,16 @@ export function keepGames(games) {
 // With the id of the current game it is another version of it, which gets its own id: one would replace the other later.
 export const keepGame = game => keepGames([game.id && game.id === readCurrent()?.id ? { ...game, id: newId() } : game])
 
+// Saves the game of somebody else. If the copy saved before was changed here, it stays, and this is another one.
+export function saveCopy(game) {
+  const current = readCurrent(), old = [current, ...readAll()].find(one => one?.id === game.id)
+  const kept = key => !old[key] || old[key] === '*' || old[key] === game[key]
+  const grew = () => ['white', 'black', 'result', 'date'].every(kept) && old.moves.every((m, i) => m.san === game.moves[i]?.san && m.fen === game.moves[i]?.fen)
+  if (old && !(isGame(old) && grew())) keepGame({ ...game, id: newId() })
+  else if (old && old === current) saveGame(game)
+  else keepGame(game)
+}
+
 export function dropGame(id) {
   if (!id) return
   const all = readAll(), rest = all.filter(game => game?.id !== id)
@@ -63,14 +72,14 @@ export const allPgn = games => games.flatMap(game => { try { return [buildPgn(ga
 const TOKENS = /^%.*|\{[^}]*\}|;.*|\[\s*(\w+)\s*"(.*?)"\s*\]|[()]|\$\d+|[^\s(){};$]+/gm
 const RESULTS = ['1-0', '0-1', '1/2-1/2', '*']
 
-// `skipped`: games that cannot be read, are empty or come after the first MOST.
+// `skipped`: games that cannot be read, or are empty.
 export function gamesFromPgn(text) {
   const games = []
   let skipped = 0, last = null
   for (const { tags, sans, result, depth } of split(text)) {
     try {
       const more = tags.continues && last
-      if (depth || (games.length === MOST && !more)) throw new Error('A variation without an end, or too many games')
+      if (depth) throw new Error('A variation without an end')
       const moves = movesOf(tags, sans)
       const ending = [result, tags.result].find(r => r !== '*' && RESULTS.includes(r)) ?? '*'
       if (more) {

@@ -15,6 +15,7 @@ import Dialog from './ui/Dialog.jsx'
 import Grip, { useSizes } from './ui/Grip.jsx'
 import Header from './ui/Header.jsx'
 import Icon from './ui/Icon.jsx'
+import { isBusy } from './ui/keys.js'
 import { useMoveSound } from './ui/sound.js'
 import { useKeepFocus } from './ui/useKeepFocus.js'
 import { analyze, closeSource, openCamera, openFile, refine } from './video/capture.js'
@@ -88,11 +89,12 @@ export default function App() {
   useEffect(() => {
     const onStorage = () => {
       setGames(loadGames())
-      if (screen === 'home') setGame(loadGame())
+      const now = loadGame()
+      setGame(g => screen === 'home' || (!source && now.id === g.id) ? now : g) // an old copy would replace the longer one
     }
     addEventListener('storage', onStorage)
     return () => removeEventListener('storage', onStorage)
-  }, [screen])
+  }, [screen, source])
 
   useEffect(() => { scrollTo(0, 0) }, [screen])
   useKeepFocus(main)
@@ -496,7 +498,7 @@ export default function App() {
   const showing = screen === 'game' && !!(source || showSaved)
   const room = useSharing(showing ? {
     game: game.id,    white, black, result, date, status: over ? 'finished' : paused ? 'paused' : 'playing',
-    moves: moves.map(({ san, gap, fen, t = 0 }) => gap ? { gap, fen, t } : { san, t }),
+    moves,
   } : null)
   useMoveSound(moves, game.id + source)
 
@@ -507,7 +509,7 @@ export default function App() {
   useEffect(() => {
     if (screen !== 'game' || !source) return
     const onKey = e => {
-      if (e.key !== ' ' || e.target.closest('button, input, select, a, dialog, [role=button]') || over || at !== null) return
+      if (e.key !== ' ' || isBusy(e, true) || over || at !== null) return
       e.preventDefault()
       changePaused(!wait.current.paused)
     }

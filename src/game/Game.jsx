@@ -8,6 +8,7 @@ import { buildPgn, chessAt, lichessUrl, materialText, NAMES, SIDES } from './gam
 import MoveList from './MoveList.jsx'
 import { openingOf } from './openings.js'
 import Replay from './Replay.jsx'
+import { isBusy } from '../ui/keys.js'
 import { useKeepFocus } from '../ui/useKeepFocus.js'
 
 export default function Game({ game, sizes, turn, lost, view, lookingBack, onView, onMove, onChange, onKeep, flipped, onFlip, onAdding, onPlay, onUndo, onDismiss, onDetails }) {
@@ -31,7 +32,7 @@ export default function Game({ game, sizes, turn, lost, view, lookingBack, onVie
   useEffect(() => {
     const onKey = e => {
       if (e.key === 'Escape' && !e.target.closest('dialog')) { cancel(); setEscapes(n => n + 1) }
-      const typing = e.altKey || e.metaKey || e.ctrlKey || e.target.closest('input, select, textarea, dialog')
+      const typing = isBusy(e)
       if (!typing && e.key === 'f') onFlip()
       if (!typing && e.key === 'a' && !adding && legal.length) { e.preventDefault(); add() }
       if (!typing && e.key === 's' && moves.length) { e.preventDefault(); setSaving(true) }
@@ -70,7 +71,7 @@ export default function Game({ game, sizes, turn, lost, view, lookingBack, onVie
           adding={!!adding} flipped={flipped} onIllegal={warn}
           onPick={list => list.length > 1 ? setPromotion(list) : play(list[0].san)} />
         <Grip of="board" name="digital board" sizes={sizes} />
-        <Replay moves={moves} ply={ply} chess={chess} lookingBack={lookingBack} goTo={goTo} auto={!!turn} flipped={flipped} onFlip={onFlip} />
+        <Replay moves={moves} ply={ply} chess={chess} lookingBack={lookingBack} adding={!!adding} goTo={goTo} auto={!!turn} flipped={flipped} onFlip={onFlip} />
       </div>
       <div id="record">
         <div role="alert">

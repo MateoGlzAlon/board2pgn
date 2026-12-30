@@ -8,13 +8,14 @@ export function cleanRoom(text) {
   return /^[A-HJ-NP-Z2-9]{6}$/.test(code) ? code : null
 }
 
-// { address } of the live relay, null if this server has none: a static host can answer with a page.
+// { address } of the live relay, null if this server has none (a static host can answer with a page), undefined if there is no answer now.
 export async function relayInfo({ fetch = globalThis.fetch } = {}) {
   try {
     const res = await fetch('/live/info', { cache: 'no-store', signal: AbortSignal.timeout(3000) })
-    const { address } = await res.json()
+    if (res.status >= 500) return undefined
+    const { address } = await res.json().catch(() => null) ?? {}
     return res.ok && (address === null || typeof address === 'string') ? { address } : null
-  } catch { return null }
+  } catch { return undefined }
 }
 
 const EVERY = 20_000 // ms, also the longest wait after a failure
@@ -33,10 +34,14 @@ function onWake(run) {
 }
 
 // All that leaves this device.
-const publicPart = ({ version = 0, game, white, black, result, date, moves, status }) => ({
-  version, game: (game ?? '').slice(0, 80), white: (white ?? '').slice(0, 80), black: (black ?? '').slice(0, 80), result, date, status: status ?? '',
-  moves: moves.map(({ gap, fen, san, t = 0 }) => gap ? { gap: true, fen, t } : { san, t }),
+const publicPart = ({ game, white, black, result, date, moves, status }) => ({
+  game: (game ?? '').slice(0, 80), white: (white ?? '').slice(0, 80), black: (black ?? '').slice(0, 80), result, date, status: status ?? '',
+  moves: moves.map(({ gap, fen, san }) => gap ? { gap: true, fen } : { san }),
 })
+
+// Takes a board out of its room. Without a connection the relay forgets it anyway, later.
+export const takeOut = ({ room, id, key }, fetch = globalThis.fetch) =>
+  fetch(`/live/${room}/${id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${key}` }, keepalive: true }).catch(() => {})
 
 // Keeps a board up to date in a room. onState: 'live', 'offline' (it keeps trying) or 'refused' (full, not its key, or a wrong board).
 export function publish({ room, id, key, onState = () => {}, fetch = globalThis.fetch }) {
@@ -77,7 +82,7 @@ export function publish({ room, id, key, onState = () => {}, fetch = globalThis.
     else if (!wrong) sendIn(EVERY)
   }
 
-  const remove = () => fetch(url, { method: 'DELETE', headers, keepalive: true }).catch(() => {}) // the relay forgets it anyway, later
+  const remove = () => takeOut({ room, id, key }, fetch)
 
   const unwake = onWake(() => { fails = 0; send() })
 
@@ -91,10 +96,11 @@ export function publish({ room, id, key, onState = () => {}, fetch = globalThis.
       stopped = true
       clearTimeout(timer)
       unwake()
-      if (sent !== null) remove()
+      remove() // also if it was sent before this page was loaded
     },
     // Stops too, but the room keeps the board as it is.
     leave() {
+      if (stopped) return
       stopped = left = true
       clearTimeout(timer)
       unwake()

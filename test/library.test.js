@@ -1,7 +1,7 @@
 import test, { afterEach, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { chessAt, buildPgn, loadGame, newGame, saveGame } from '../src/game/game.js'
-import { allPgn, deleteGame, gamesFromPgn, keepGame, keepGames, loadGames, openGame } from '../src/game/library.js'
+import { allPgn, deleteGame, gamesFromPgn, keepGame, keepGames, loadGames, openGame, saveCopy } from '../src/game/library.js'
 
 const CURRENT = 'board2pgn', LIBRARY = 'board2pgn-games'
 const GAP = { gap: true, fen: 'r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/2P2N2/PP1P1PPP/RNBQK2R b KQkq - 0 4', t: 3000 }
@@ -239,6 +239,22 @@ test('a game from another position starts with a gap that chessAt accepts', () =
   assert.deepEqual(sans(gamesFromPgn(`[FEN "${chessAt([]).fen()}"]\n\n1. e4 *`).games[0]), ['e4'], 'the usual position is not a gap')
 })
 
+test('a copy grows with its game, but one that was changed here stays', () => {
+  const copy = line => ({ ...game('copy', line), white: 'Ann' })
+  saveCopy(copy('e4 e5'))
+  saveCopy(copy('e4 e5 Nf3'))
+  assert.deepEqual(loadGames().map(sans), [['e4', 'e5', 'Nf3']])
+  openGame('copy') // now it is the current one
+  saveCopy(copy('e4 e5 Nf3 Nc6'))
+  assert.deepEqual([sans(loadGame()), ids()], [['e4', 'e5', 'Nf3', 'Nc6'], []])
+  saveGame({ ...loadGame(), black: 'Bob' })
+  saveCopy(copy('e4 e5 Nf3 Nc6'))
+  assert.equal(loadGame().black, 'Bob')
+  assert.equal(loadGames().length, 1)
+  saveCopy(copy('d4')) // the move was taken back
+  assert.deepEqual(loadGames().map(sans), [['d4'], ['e4', 'e5', 'Nf3', 'Nc6']])
+})
+
 test('games that cannot be read are counted, and the others stay', () => {
   const good = '[Event "a"]\n\n1. e4 *\n\n'
   const bad = ['[Event "b"]\n\n1. e4 e4 *', '[Event "b"]\n\n1. e4 (1. d4 *', '[Event "b"]\n\n1. e4 -- 2. d4 *', '[FEN "nonsense"]\n\n1. e4 *', '[Event "b"]\n\n*']
@@ -248,5 +264,5 @@ test('games that cannot be read are counted, and the others stay', () => {
   }
   assert.deepEqual(gamesFromPgn('Dear Ann, this is not a game.').games, [])
   const many = gamesFromPgn(good.repeat(203))
-  assert.deepEqual([many.games.length, many.skipped], [200, 3])
+  assert.deepEqual([many.games.length, many.skipped], [203, 0], 'a whole library comes back')
 })

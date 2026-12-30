@@ -9,7 +9,7 @@ import liveRelay from '../server/vite-plugin.js'
 import { cleanRoom, newRoom, publish, relayInfo, watch } from '../src/live/live.js'
 
 const ROOM = 'ABC234', A = 'boardaaa', B = 'boardbbb', KEY = 'k'.repeat(16), OTHER = 'o'.repeat(16)
-const board = (sans = ['e4'], more) => ({ version: 1, game: 'g1', white: 'Ann', black: 'Bob', result: '*', date: '2026-12-30', status: 'playing', moves: sans.map((san, i) => ({ san, t: i * 1000 })), ...more })
+const board = (sans = ['e4'], more) => ({ game: 'g1', white: 'Ann', black: 'Bob', result: '*', date: '2026-12-30', status: 'playing', moves: sans.map(san => ({ san })), ...more })
 
 async function start(t, options) {
   const relay = createRelay(options)
@@ -48,7 +48,7 @@ const until = async check => { while (!check()) await new Promise(done => setTim
 
 test('a late viewer gets every board, then the changes, also in old moves', async t => {
   const { url, put } = await start(t)
-  assert.equal(await put(A, board(['e4', 'e5'], { corners: [1], moves: [{ san: 'e4', from: 'e2', t: 0 }, { gap: true, fen: 'x', t: 1 }] })), 204)
+  assert.equal(await put(A, board(['e4', 'e5'], { corners: [1], moves: [{ san: 'e4', from: 'e2', t: 0 }, { gap: true, fen: 'x', t: 1 }], version: 3 })), 204)
   assert.equal(await put(B), 204)
   const viewer = await follow(t, url)
   assert.equal(viewer.res.headers['cache-control'], 'no-store')
@@ -56,7 +56,7 @@ test('a late viewer gets every board, then the changes, also in old moves', asyn
   assert.equal(viewer.res.headers['access-control-allow-origin'], undefined)
   const [name, all] = await viewer.next()
   assert.equal(name, 'boards')
-  assert.deepEqual(all[0], { ...board(), id: A, online: true, moves: [{ san: 'e4', t: 0 }, { gap: true, fen: 'x', t: 1 }] }) // no unknown fields
+  assert.deepEqual(all[0], { ...board(), id: A, online: true, moves: [{ san: 'e4' }, { gap: true, fen: 'x' }] }) // no unknown fields
   assert.equal(all[1].id, B)
   await put(A, board(['d4', 'd5']))
   await put(A, board(['d4', 'd5'])) // the same again says nothing
@@ -84,8 +84,8 @@ test('a board belongs to the first key', async t => {
 test('wrong addresses and shapes are refused', async t => {
   const { put, call } = await start(t)
   const wrong = [
-    'null', '{', '[]', board([], { white: 'x'.repeat(81) }), board([], { result: '2-0' }), board([], { game: 7 }), board([], { version: 'x' }), board([], { moves: {} }),
-    board([], { moves: [null] }), board([], { moves: [{ san: 'x'.repeat(11), t: 0 }] }), board([], { moves: [{ san: 'e4', t: -1 }] }), board([], { moves: [{ gap: true, t: 0 }] }),
+    'null', '{', '[]', board([], { white: 'x'.repeat(81) }), board([], { result: '2-0' }), board([], { game: 7 }), board([], { date: '"]\n[A "b' }), board([], { date: 'yesterday' }), board([], { moves: {} }),
+    board([], { moves: [null] }), board([], { moves: [{ san: 'x'.repeat(11) }] }), board([], { moves: [{}] }), board([], { moves: [{ gap: true }] }),
     board(Array(1001).fill('e4')),
   ]
   for (const body of wrong) assert.equal(await put(A, body), 400, JSON.stringify(body).slice(0, 80))
@@ -118,7 +118,7 @@ test('boards, rooms, viewers and memory have a limit', async t => {
   waiting.req.destroy() // an empty room makes place for another
   let status
   await until(() => { call('PUT', `CLUB33/${A}`, KEY, board()).then(s => { status = s }); return status === 204 })
-  assert.equal(await put(A, board(Array(20).fill('e4'))), 503)
+  assert.equal(await put(A, board(Array(60).fill('e4'))), 503)
   viewer.req.destroy()
 })
 
@@ -156,10 +156,10 @@ test('a viewer that does not read is dropped, the others go on', async t => {
   slow.on('close', () => { closed = true })
   let last
   for (let i = 0; i < 400; i++) {
-    await put(A, board(Array(1000).fill('Nbd7'), { version: i }))
-    last = (await good.next())[1].version
+    await put(A, board(Array(1000).fill('Nbd7'), { game: String(i) }))
+    last = (await good.next())[1].game
   }
-  assert.equal(last, 399)
+  assert.equal(last, '399')
   slow.resume() // reads what the system kept, then finds the end
   await until(() => closed)
 })
@@ -198,7 +198,8 @@ test('a host without a relay has no info', async () => {
   assert.equal(await says('Not found', 404), null)
   assert.equal(await says('null', 200), null)
   assert.equal(await says('{}', 200), null)
-  assert.equal(await relayInfo({ fetch: async () => { throw new Error('offline') } }), null)
+  assert.equal(await relayInfo({ fetch: async () => { throw new Error('offline') } }), undefined)
+  assert.equal(await says('Bad gateway', 502), undefined, 'the relay is starting')
   assert.deepEqual(await says('{"address":null}', 200), { address: null })
 })
 
@@ -233,7 +234,7 @@ test('the publisher sends only the last state, one request at a time, and repeat
   assert.equal(calls.length, 1)
   assert.equal(calls[0].url, `/live/${ROOM}/${A}`)
   assert.equal(calls[0].headers.Authorization, `Bearer ${KEY}`)
-  assert.deepEqual(calls[0].body, board([], { moves: [{ san: 'd4', t: 5 }] })) // nothing private
+  assert.deepEqual(calls[0].body, board([], { moves: [{ san: 'd4' }] })) // nothing private
   for (const san of ['a3', 'b3', 'c3']) { mine.update(board([san])); tick(1000) }
   assert.equal(calls.length, 1)
   await calls[0].answer(204)
@@ -267,6 +268,20 @@ test('leaving keeps the board in the room, and stopping takes it out', async t =
     assert.deepEqual(calls.map(c => c.method), way === 'stop' ? ['PUT', 'DELETE'] : ['PUT'])
     mock.timers.reset()
   }
+})
+
+test('a board sent before the page was loaded again, or being sent now, is taken out too', async t => {
+  const { calls, board: mine, tick } = fakeServer(t)
+  mine.update(board())
+  tick(100)
+  mine.stop()
+  mine.leave() // the component goes away right after
+  await calls[0].answer(204)
+  assert.deepEqual(calls.map(c => c.method), ['PUT', 'DELETE', 'DELETE'])
+  mock.timers.reset()
+  const other = fakeServer(t)
+  other.board.stop()
+  assert.deepEqual(other.calls.map(c => c.method), ['DELETE'])
 })
 
 test('the publisher waits longer after each failure, and stops at another key', async t => {

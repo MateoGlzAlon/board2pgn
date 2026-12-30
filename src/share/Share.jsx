@@ -48,7 +48,7 @@ export default function Share({ game, sharing, onDetails }) {
       ) : (
         <section>
           <h3>Live</h3>
-          <p>{sharing.room ? `You are in room ${nice(sharing.room)}, which does not see this game yet.` : 'Others scan a code and follow the moves on their phones.'} Only the moves and the names are sent, never the video.</p>
+          <p>{sharing.room ? `You are in room ${nice(sharing.room)}, which does not see this game yet.` : 'Others scan a code and follow the moves on their phones.'} Only the moves, the names, the date and the result are sent, never the video.</p>
           <button type="button" id="share-live" className="primary" onClick={sharing.start}><Icon name="live" />{sharing.room ? 'Show it in the room' : 'Share live'}</button>
         </section>
       ))}

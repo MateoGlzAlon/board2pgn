@@ -1,24 +1,25 @@
 import { useEffect, useState } from 'react'
 import Icon from '../ui/Icon.jsx'
+import { isBusy } from '../ui/keys.js'
 import { moveCount, SIDES } from './game.js'
 
 const PACE = 1200 // ms for each move while the game plays by itself
 
 // The buttons under the board that go through the game. With `auto`, one of them plays it from here.
-export default function Replay({ moves, ply, chess, lookingBack, goTo, auto, flipped, onFlip }) {
+export default function Replay({ moves, ply, chess, lookingBack, adding, goTo, auto, flipped, onFlip }) {
   const live = ply === moves.length
   const [playing, setPlaying] = useState(false)
   useEffect(() => {
     if (!playing) return
-    if (live) return setPlaying(false)
+    if (live || adding) return setPlaying(false)
     const timer = setTimeout(() => goTo(ply + 1), PACE)
     return () => clearTimeout(timer)
-  }, [playing, ply, live])
+  }, [playing, ply, live, adding])
   const toggle = () => { if (!playing && live) goTo(0); setPlaying(!playing) }
   useEffect(() => {
     if (!auto || !moves.length) return
     const onKey = e => {
-      if (e.key !== ' ' || e.target.closest('button, input, select, a, dialog, [role=button]')) return
+      if (e.key !== ' ' || adding || isBusy(e, true)) return
       e.preventDefault()
       toggle()
     }

@@ -52,7 +52,7 @@ It runs from Docker (`make provision`) or with Node (`npm run dev`).
 - The name is written `Board2PGN`, and `board2pgn` in addresses, files and commands.
 - The interface is only in English.
 - Free and open source under the MIT license: no accounts and no payments.
-- The video never leaves the device. Sharing is always a choice, and sends only the moves and the names.
+- The video never leaves the device. Sharing is always a choice, and sends only the moves, the names, the date and the result.
 
 ## Evidence on Hand
 

@@ -12,7 +12,7 @@ export default function Rooms({ room, onLeave }) {
     return (
       <section id="rooms" data-joined>
         <h3>Your next game will be shown in room {nice(room)}</h3>
-        <p>Use the camera or open a video. The room sees the moves and the names, never the video.</p>
+        <p>Use the camera or open a video. The room sees the moves, the names, the date and the result, never the video.</p>
         <div className="row">
           <button id="see-room" onClick={() => enter(room)}><Icon name="boards" />See the room</button>
           <button id="leave-room" className="quiet" onClick={onLeave}>Leave the room</button>

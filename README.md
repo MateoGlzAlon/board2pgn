@@ -21,7 +21,7 @@
 - Shares a game: a QR code or a link with all its moves inside.
 - Shows several boards together, live: each phone scans the code of a room to watch, or to add its own board. This needs the app running on a computer of yours; the online version has no rooms.
 
-The video never leaves your device: the model runs in the browser. When you share a game live, only its moves and the names are sent.
+The video never leaves your device: the model runs in the browser. When you share a game live, only its moves, the names, the date and the result are sent.
 
 ## Quick start
 
