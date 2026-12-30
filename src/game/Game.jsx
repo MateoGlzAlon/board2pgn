@@ -4,7 +4,7 @@ import CopyButton from '../ui/CopyButton.jsx'
 import Dialog from '../ui/Dialog.jsx'
 import Grip from '../ui/Grip.jsx'
 import Icon from '../ui/Icon.jsx'
-import { buildPgn, chessAt, lichessUrl, materialText, NAMES, SIDES } from './game.js'
+import { analysisUrl, buildPgn, chessAt, materialText, NAMES, SIDES } from './game.js'
 import MoveList from './MoveList.jsx'
 import { openingOf } from './openings.js'
 import Replay from './Replay.jsx'
@@ -108,7 +108,7 @@ function Choice({ type, text, options = [], onPlay, cancel, onCancel }) {
 
 function PgnForm({ game, onDetails }) {
   const field = id => ({ id, value: game[id], onChange: e => onDetails({ [id]: e.target.value }) })
-  const lichess = lichessUrl(game.moves)
+  const analysis = analysisUrl(game.moves)
   const download = () => {
     const url = URL.createObjectURL(new Blob([buildPgn(game)], { type: 'application/x-chess-pgn' }))
     Object.assign(document.createElement('a'), { href: url, download: `board2pgn-${game.date.replaceAll('?', 'x') || 'game'}.pgn` }).click()
@@ -130,7 +130,7 @@ function PgnForm({ game, onDetails }) {
         </label>
         <div className="row end">
           <CopyButton id="copy-pgn" text={() => buildPgn(game)}>Copy</CopyButton>
-          {lichess && <a id="lichess" className="button" href={lichess} target="_blank" rel="noreferrer" title="Opens lichess.org with these moves">Analyze on Lichess</a>}
+          {analysis && <a id="analysis" className="button" href={analysis} target="_blank" rel="noreferrer" title="Opens chess.com with these moves">Analyze on Chess.com</a>}
           <button id="download" className="primary"><Icon name="download" />Download PGN</button>
         </div>
       </form>

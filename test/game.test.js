@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Chess } from 'chess.js'
-import { buildPgn, chessAt, forgetOldGame, lichessUrl, loadGame, materialText, newGame, renameSaved, replaceMove, resultOf } from '../src/game/game.js'
+import { analysisUrl, buildPgn, chessAt, forgetOldGame, loadGame, materialText, newGame, renameSaved, replaceMove, resultOf } from '../src/game/game.js'
 
 test('the PGN reads back, with odd names and a result', () => {
   const moves = ['f3', 'e5', 'g4', 'Qh4#'].map(san => ({ san }))
@@ -20,8 +20,8 @@ test('the material and the address of the analysis', () => {
   assert.equal(materialText(chessAt(play('e4 d5'))), '')
   assert.equal(materialText(chessAt(play('e4 d5 exd5'))), 'White +1')
   assert.equal(materialText(chessAt(play('e4 e5 Qh5 Nf6 a3 Nxh5'))), 'Black +9')
-  assert.equal(lichessUrl(play('e4 d5 Bb5+ c6')), 'https://lichess.org/analysis/pgn/e4_d5_Bb5_c6')
-  assert.equal(lichessUrl(withGap), null)
+  assert.equal(analysisUrl(play('e4 d5 Bb5+ c6')), 'https://www.chess.com/analysis?pgn=e4%20d5%20Bb5%2B%20c6')
+  assert.equal(analysisUrl(withGap), null)
 })
 
 const GAP = { gap: true, fen: 'r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/2P2N2/PP1P1PPP/RNBQK2R b KQkq - 0 4', t: 3000 }

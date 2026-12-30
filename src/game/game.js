@@ -66,9 +66,9 @@ export function materialText(chess) {
   return sum ? `${SIDES[sum > 0 ? 'w' : 'b']} +${Math.abs(sum)}` : ''
 }
 
-// The analysis page of Lichess, which reads the moves from its address. A game with a gap cannot be written there.
-export const lichessUrl = moves => moves.some(m => m.gap) ? null
-  : 'https://lichess.org/analysis/pgn/' + moves.map(m => encodeURIComponent(m.san.replace(/[+#]/g, ''))).join('_')
+// The analysis page of Chess.com, which reads the moves from its address. A game with a gap cannot be written there.
+export const analysisUrl = moves => moves.some(m => m.gap) ? null
+  : 'https://www.chess.com/analysis?pgn=' + encodeURIComponent(moves.map(m => m.san).join(' '))
 
 const KEY = 'board2pgn'
 
