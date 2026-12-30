@@ -53,6 +53,15 @@ Open `http://localhost:8080`. To stop the app, run `make deprovision`. It also m
 
 ![The grid fitted to the board after tapping the four corners](docs/images/corners.jpg)
 
+## Several boards at once
+
+1. Press **Open a room** on a computer or a TV that everybody sees.
+2. Each phone on the same Wi-Fi scans the code, to watch or to add its own board.
+
+![A room with two games and the code to join](docs/images/room.jpg)
+
+The [manual](docs/manual.md#watch-several-boards-together) explains it step by step.
+
 ## How it works
 
 1. The four corners tell the app where each square is in the picture.
