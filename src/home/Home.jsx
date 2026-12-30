@@ -58,8 +58,8 @@ export default function Home({ game, opening, room, games, onCamera, onResume, o
         <Board moves={EXAMPLE} ply={EXAMPLE.length} />
       </div>
       <div id="more">
-        <Games games={games} openingOf={openingOf} onOpen={onOpenGame} onDelete={onDeleteGame} onImport={onImport} onExport={onExport} />
         {!room.room && room.info && <Rooms />}
+        <Games games={games} openingOf={openingOf} onOpen={onOpenGame} onDelete={onDeleteGame} onImport={onImport} onExport={onExport} />
       </div>
     </section>
   )

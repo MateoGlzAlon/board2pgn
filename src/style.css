@@ -119,6 +119,7 @@ dialog::backdrop { background: #0f1f1899; }
 .app[data-dropping]::after { content: 'Drop a video, or a PGN file'; position: fixed; z-index: 3; inset: 12px; display: grid; place-items: center; border: 2px dashed var(--on); border-radius: 12px; background: var(--paper); opacity: .95; font-size: 1.25rem; font-weight: 500; pointer-events: none; }
 #more { display: grid; gap: 40px; min-width: 0; }
 #rooms h3 { margin-top: 0; }
+#more #rooms h3 { font-size: 1.25rem; }
 #rooms[data-joined] { margin-top: 24px; padding: 16px; border-radius: 12px; background: var(--wash); }
 #room-text { width: 7.5em; text-transform: uppercase; }
 #room-text::placeholder { text-transform: none; }
@@ -438,3 +439,9 @@ dialog::backdrop { background: #0f1f1899; }
 #keys dl div { display: grid; grid-template-columns: 5em 1fr; align-items: center; }
 #keys dd { margin: 0; }
 kbd { display: inline-block; min-width: 28px; padding: 0 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--wash); font: inherit; font-size: .85rem; text-align: center; }
+
+/* The buttons at the top need all the width of a small phone. */
+@media (max-width: 379px) {
+  .app:not([data-screen=home]) h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  header .row { margin-left: auto; }
+}
