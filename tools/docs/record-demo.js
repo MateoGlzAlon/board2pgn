@@ -13,7 +13,7 @@ import { markByFinger, randomFrom } from '../measure/finger.js'
 const ROOT = path.resolve(import.meta.dirname, '../..')
 const { values: o } = parseArgs({ options: {
   game: { type: 'string', default: 'synth_diag1' },
-  second: { type: 'string', default: 'synth_vert1' }, // shown at the end, with the Fastest button
+  second: { type: 'string', default: 'synth_vert1' }, // shown at the end, with the Fastest button and shared live
   app: { type: 'string', default: ROOT },
   fixtures: { type: 'string', default: path.join(ROOT, 'test/fixtures') },
   out: { type: 'string', default: path.join(ROOT, 'docs/demo.mp4') },
@@ -31,7 +31,7 @@ const VIEW = { width: 1600, height: 900 }
 const STRIP = 108 // height kept under the app for the captions
 const CORRECT_AT = 4 // plies before going back to change the third one
 const FINGER_ERROR = 0.03 // the corners are marked this far off at most, as a part of the video width, to show the automatic fit
-const MAX_SECONDS = 120
+const MAX_SECONDS = 150
 const tmp = mkdtempSync(path.join(tmpdir(), 'demo-'))
 
 const server = await createServer({ root: path.resolve(o.app), cacheDir: path.join(tmp, 'vite'), server: { port: 0 }, logLevel: 'error' })
@@ -52,8 +52,12 @@ try {
     #caption { display: grid; place-content: center; height: ${STRIP}px; text-align: center; white-space: pre-line }
     #synthetic { position: fixed; left: 50%; top: 9px; transform: translateX(-50%); padding: 4px 18px; border-radius: 8px; background: #f3c33c; color: #17251f; font-weight: 700; pointer-events: none }
     #pointer { position: fixed; left: -40px; width: 22px; height: 22px; margin: -13px; border-radius: 50%; background: #f3c33ccc; border: 2px solid #17251f; pointer-events: none }
-    [hidden] { display: none }
-    </style><iframe name="app" src="/"></iframe><div id="caption"></div><div id="synthetic" hidden>Synthetic video</div><div id="pointer"></div>` }))
+    #phone { position: fixed; right: 20px; top: 14px; box-sizing: border-box; width: 380px; height: calc(100vh - ${STRIP + 28}px); border: 10px solid #000; border-radius: 36px }
+    .with-phone iframe[name=app] { width: calc(100% - 420px) } .with-phone #synthetic { left: calc(50% - 210px) }
+    [hidden] { display: none !important }
+    </style><iframe name="app" src="/"></iframe><iframe name="phone" id="phone" hidden></iframe><div id="caption"></div><div id="synthetic" hidden>Synthetic video</div><div id="pointer"></div>` }))
+  // The code shown cannot be used: that address belongs to nobody
+  await context.route('**/live/info', route => route.fulfill({ json: { address: 'https://192.0.2.1:8443' } }))
   await page.goto(url + 'demo-frame')
   const app = page.frame('app')
   await app.waitForSelector('#home')
@@ -194,8 +198,11 @@ try {
   check(o.game, first, movesFromPgn(pgn).map(m => m.san))
 
   expected = second.expected
-  running = 'Another angle, with the camera above the board'
   await press('#go-home')
+  await caption('Your games stay on the first screen')
+  await moveTo('#open-saved')
+  await page.waitForTimeout(1500)
+  running = 'Another angle, with the camera above the board'
   await caption(running)
   await choose(second)
   await markCorners(second, 50)
@@ -206,10 +213,72 @@ try {
   if ((await app.getAttribute('#fastest', 'aria-pressed')) !== 'true') await press('#fastest')
   await moveTo('#moves-title')
   const fastFrom = Date.now()
+  await follow(async () => (await plies()) >= 2)
+
+  await caption('8. Share it live: others scan the code')
+  await press('#open-share')
+  await app.fill('#white', 'Alan')
+  await app.fill('#black', 'Edsger')
+  await press('#share-live')
+  await app.waitForSelector('#share-state[data-state=live]')
+  const room = (await app.innerText('#room-code strong')).replace(' ', '')
+  await moveTo('#room-code')
+  await page.waitForTimeout(1800)
+  await page.evaluate(src => {
+    document.body.classList.add('with-phone')
+    Object.assign(document.getElementById('phone'), { src, hidden: false })
+  }, `/#room=${room}`)
+  const card = page.frameLocator('#phone').locator('.card')
+  await card.waitFor()
+  await page.waitForTimeout(1200)
+  await app.click('dialog .close')
+  const box = await card.boundingBox(), middle = [box.x + box.width / 2, box.y + box.height / 2]
+  await page.mouse.move(...middle)
+  await page.evaluate(([left, top]) => Object.assign(document.getElementById('pointer').style, { left: left + 'px', top: top + 'px' }), middle) // it only follows the app
+  await page.waitForTimeout(500)
+  await card.click()
+  await caption('Their phones follow every move. The video is never sent')
+  await page.waitForTimeout(800)
+  await moveTo('#moves-title')
+  await follow(async () => (await plies()) >= 16 || finished())
+  await caption(running)
   await follow(finished)
   console.log(`Fastest took ${(Date.now() - fastFrom) / 1000} s`)
-  await caption('Board2PGN: from your board to PGN', 1500)
+  const phoneMoves = page.frameLocator('#phone').locator('#moves button')
+  await follow(async () => (await phoneMoves.count()) === second.expected.length)
+  await page.waitForTimeout(1200)
   check(o.second, second, await app.locator('#moves button').evaluateAll(l => l.map(b => b.dataset.san)))
+
+  // Another device adds its board to the room: the first game, which goes on by hand
+  const other = await (await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'en-US' })).newPage()
+  other.on('pageerror', e => failures.push(e.message))
+  const START = 14
+  await other.goto(`${url}#join=${room}`)
+  await other.setInputFiles('#pgn-file', { name: 'game.pgn', mimeType: 'application/x-chess-pgn',
+    buffer: Buffer.from(`[White "Ada"]\n[Black "Grace"]\n\n${first.expected.slice(0, START).map(m => m.san).join(' ')} *\n`) })
+  await other.getByRole('button', { name: /^Open Ada/ }).click()
+  await other.click('#open-share')
+  await other.click('#share-live')
+  await other.waitForSelector('#share-state[data-state=live]')
+  await other.click('dialog .close')
+  await page.evaluate(() => {
+    document.body.classList.remove('with-phone')
+    for (const id of ['phone', 'synthetic']) document.getElementById(id).hidden = true
+  })
+  await app.evaluate(room => { location.hash = `room=${room}` }, room)
+  await caption('9. A room shows several boards at once, each from its own phone')
+  await app.waitForFunction(() => document.querySelectorAll('.card').length === 2)
+  await moveTo('#room-head h2')
+  await page.waitForTimeout(1500)
+  for (const { san, uci } of first.expected.slice(START, START + 4)) {
+    for (const square of [uci.slice(0, 2), uci.slice(2, 4)]) {
+      const b = await other.locator(`#game [data-square=${square}]`).boundingBox()
+      await other.mouse.click(b.x + b.width / 2, b.y + b.height / 2)
+    }
+    await app.getByText(` · ${san}`).waitFor({ timeout: 10_000 })
+    await page.waitForTimeout(900)
+  }
+  await caption('Board2PGN: from your board to PGN', 2000)
   if (failures.length) throw new Error(failures.join('; '))
 
   await context.close() // finishes writing the webm
