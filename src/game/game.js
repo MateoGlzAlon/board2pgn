@@ -1,4 +1,5 @@
 import { Chess } from 'chess.js'
+import { dropGame, isPlayable, keepGames, LIBRARY } from './library.js'
 
 // An entry of `moves` is a move { san, from, to, t } or a gap { gap: true, fen, t }: moves were missed and the game goes on from `fen`.
 export function chessAt(moves, ply = moves.length) {
@@ -24,20 +25,27 @@ export function replaceMove(moves, ply, san) {
 export const moveCount = chess => chess.moveNumber() - (chess.turn() === 'w' ? 1 : 0)
 
 // A PGN game cannot skip moves, so each gap starts another game from its position. Only the last one has the result.
+// The tag Continues lets gamesFromPgn join them again; other programs ignore it.
 export function buildPgn({ moves, white, black, result, date }) {
   const ends = moves.flatMap((m, i) => m.gap && i && !moves[i - 1].gap ? [i] : [])
-  return [...ends.map(end => pgnOf(chessAt(moves, end), { white, black, result: '*', date })), pgnOf(chessAt(moves), { white, black, result, date })].join('\n')
+  return [...ends, moves.length].map((end, i) => pgnOf(chessAt(moves, end), { white, black, result: end < moves.length ? '*' : result, date }, i > 0)).join('\n')
 }
 
-function pgnOf(chess, { white, black, result, date }) {
+function pgnOf(chess, { white, black, result, date }, continues) {
   const clean = name => name?.replace(/["\\\r\n]/g, ' ').trim() || '?'
-  if (result === '*' && chess.isCheckmate()) result = chess.turn() === 'w' ? '0-1' : '1-0'
-  if (result === '*' && (chess.isStalemate() || chess.isInsufficientMaterial())) result = '1/2-1/2'
-  chess.setHeader('Date', date.replaceAll('-', '.'))
+  chess.setHeader('Date', date?.replaceAll('-', '.') || null) // null: ????.??.??
   chess.setHeader('White', clean(white))
   chess.setHeader('Black', clean(black))
-  chess.setHeader('Result', result)
+  chess.setHeader('Result', resultOf(chess, result))
+  if (continues) chess.setHeader('Continues', '1')
   return chess.pgn({ maxWidth: 80 }) + '\n'
+}
+
+// The position decides when the players have not set a result.
+export function resultOf(chess, result) {
+  if (result !== '*') return result
+  if (chess.isCheckmate()) return chess.turn() === 'w' ? '0-1' : '1-0'
+  return chess.isStalemate() || chess.isInsufficientMaterial() ? '1/2-1/2' : '*'
 }
 
 export const NAMES = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' }
@@ -52,7 +60,10 @@ export function turnText(chess) {
 
 const KEY = 'board2pgn'
 
-export const newGame = () => ({ moves: [], white: '', black: '', result: '*', date: new Date().toLocaleDateString('sv') })
+// Not crypto.randomUUID, which is missing on http pages.
+export const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), n => n.toString(16).padStart(2, '0')).join('')
+
+export const newGame = () => ({ id: newId(), moves: [], white: '', black: '', result: '*', date: new Date().toLocaleDateString('sv') })
 
 export function loadGame() {
   try {
@@ -74,16 +85,37 @@ export function renameSaved() {
   } catch { /* this browser does not save anything */ }
 }
 
-// Each `make deprovision` leaves another id: the first visit after it deletes the game saved before.
+// Each `make deprovision` leaves another id: the first visit after it deletes the games saved before.
 export function forgetOldGame(id) {
   try {
     if (!id || localStorage.getItem(KEY + '-deprovisioned') === id) return
     localStorage.removeItem(KEY)
+    localStorage.removeItem(LIBRARY)
     localStorage.setItem(KEY + '-deprovisioned', id)
   } catch { /* this browser does not save anything */ }
 }
 
+// Makes it the current game. Another one that was there goes to the library first, so an error never loses any of them.
+// A game with no moves only removes itself: with two tabs open, the saved game can be the one of the other tab.
 export function saveGame(game) {
-  if (game.moves.length) localStorage.setItem(KEY, JSON.stringify(game))
-  else localStorage.removeItem(KEY)
+  const old = readCurrent()
+  if (!game.moves.length) {
+    if (old && old.id === game.id) localStorage.removeItem(KEY)
+    return
+  }
+  if (old && old.id === game.id) return localStorage.setItem(KEY, JSON.stringify(game))
+  const library = localStorage.getItem(LIBRARY)
+  if (old && isPlayable(old)) keepGames([old])
+  try { localStorage.setItem(KEY, JSON.stringify(game)) } catch (e) {
+    if (library === null) localStorage.removeItem(LIBRARY)
+    else localStorage.setItem(LIBRARY, library)
+    throw e
+  }
+  dropGame(game.id)
 }
+
+export function readCurrent() {
+  try { return JSON.parse(localStorage.getItem(KEY)) } catch { return null }
+}
+
+export const removeCurrent = () => localStorage.removeItem(KEY)

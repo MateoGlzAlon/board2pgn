@@ -1,0 +1,92 @@
+import { memo, startTransition, useDeferredValue, useMemo, useState } from 'react'
+import Board from '../game/Board.jsx'
+import { chessAt, moveCount, resultOf } from '../game/game.js'
+import Icon from '../ui/Icon.jsx'
+import './games.css'
+
+const FEW = 6 // games shown at first
+const RESULTS = { '1-0': '1-0', '0-1': '0-1', '1/2-1/2': '½-½' }
+const Still = memo(Board) // drawn once, not each time the page changes
+
+// Imported games can have an unknown date, or only its year.
+export function dayOf(date = '') {
+  const day = new Date(date + 'T12:00')
+  return isNaN(day) ? date.slice(0, 4) : day.toLocaleDateString('en', { day: 'numeric', month: 'long', year: 'numeric' })
+}
+
+const nameOf = ({ white, black }) => white || black ? `${white || 'White'} – ${black || 'Black'}` : 'Unnamed game'
+
+// What a row says, or null if the moves are not possible.
+function read({ moves, result = '*' }, openingOf) {
+  try {
+    const chess = chessAt(moves), count = moveCount(chess), last = moves.at(-1)
+    return {
+      still: [{ gap: true, fen: chess.fen(), from: last.from, to: last.to }], // so that the board does not play the game again
+      count: `${count} ${count === 1 ? 'move' : 'moves'}`,
+      result: RESULTS[resultOf(chess, result)],
+      opening: openingOf?.(moves),
+    }
+  } catch { return null }
+}
+
+function textOf(game, openingOf) {
+  let opening
+  try { opening = openingOf?.(game.moves) } catch { /* a damaged game */ }
+  return [nameOf(game), game.date, dayOf(game.date), opening].join(' ').toLowerCase()
+}
+
+// The saved games, the newest first. onOpen and onDelete get the game, onImport the file.
+export default function Games({ games, openingOf, onOpen, onDelete, onImport, onExport }) {
+  const [all, setAll] = useState(false)
+  const [text, setText] = useState('')
+  const query = useDeferredValue(text.trim().toLowerCase())
+  const searchable = games.length > FEW
+  const texts = useMemo(() => searchable && query ? games.map(game => textOf(game, openingOf)) : null, [games, searchable && !!query])
+  const found = texts ? games.filter((_, i) => query.split(/\s+/).every(word => texts[i].includes(word))) : games
+  const shown = all ? found : found.slice(0, FEW)
+  return (
+    <section id="games" aria-labelledby="games-title">
+      <div className="games-head">
+        <h3 id="games-title">Your games</h3>
+        <div className="row">
+          <span className="file">
+            <input type="file" id="pgn-file" accept=".pgn,application/x-chess-pgn" onChange={e => {
+              const [file] = e.target.files
+              if (file) onImport(file)
+              e.target.value = ''
+            }} />
+            <label htmlFor="pgn-file"><Icon name="plus" />Import PGN</label>
+          </span>
+          {games.length > 0 && <button id="export-games" onClick={onExport}><Icon name="download" />Export all</button>}
+        </div>
+      </div>
+      {!games.length && <p className="games-note hint">When you start a new game, the one before is kept here. You can also import games from a PGN file.</p>}
+      {searchable && <input type="search" id="search-games" aria-label="Search your games" placeholder="Name, date or opening" autoComplete="off" value={text} onChange={e => setText(e.target.value)} />}
+      {searchable && <p className="games-note hint" role="status">{texts && (found.length ? `${found.length} of ${games.length} games` : 'No game matches')}</p>}
+      <ul className="games-list" role="list">
+        {shown.map(game => <Row key={game.id} game={game} openingOf={openingOf} onOpen={onOpen} onDelete={onDelete} />)}
+      </ul>
+      {found.length > shown.length && <button id="all-games" onClick={() => startTransition(() => setAll(true))}>Show all {found.length}</button>}
+    </section>
+  )
+}
+
+function Row({ game, openingOf, onOpen, onDelete }) {
+  const info = useMemo(() => read(game, openingOf), [JSON.stringify(game)]) // the list is read again after each change, with new objects
+  const name = nameOf(game), day = dayOf(game.date)
+  const about = [name, day, info?.count].filter(Boolean).join(', ')
+  return (
+    <li className="games-row">
+      <div className="games-board" aria-hidden="true">{info && <Still id={null} moves={info.still} ply={1} />}</div>
+      <div className="games-text">
+        <p className="games-name">{name}</p>
+        <p className="hint">{info ? [day, info.count, info.result].filter(Boolean).join(' · ') : 'This game is damaged and cannot be opened'}</p>
+        {info?.opening && <p className="hint">{info.opening}</p>}
+      </div>
+      <div className="games-actions row">
+        {info && <button aria-label={`Open ${about}`} onClick={() => onOpen(game)}>Open</button>}
+        <button className="danger" aria-label={`Delete ${about}`} onClick={() => onDelete(game)}>Delete</button>
+      </div>
+    </li>
+  )
+}

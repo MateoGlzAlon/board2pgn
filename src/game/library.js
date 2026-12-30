@@ -1,0 +1,136 @@
+import { Chess, DEFAULT_POSITION } from 'chess.js'
+import { buildPgn, chessAt, loadGame, newGame, newId, readCurrent, removeCurrent, saveGame } from './game.js'
+
+// All the games except the current one, the newest first.
+export const LIBRARY = 'board2pgn-games'
+const MOST = 200 // games read from one file
+
+// Also the damaged entries, which are never shown but not deleted either. Read right before each write: another tab may have changed it.
+function readAll() {
+  try {
+    const games = JSON.parse(localStorage.getItem(LIBRARY))
+    return Array.isArray(games) ? games : []
+  } catch { return [] }
+}
+
+const write = games => localStorage.setItem(LIBRARY, JSON.stringify(games))
+
+const isGame = game => Array.isArray(game?.moves) && game.moves.length > 0 && game.moves.every(m => typeof (m?.gap ? m.fen : m?.san) === 'string')
+  && ['white', 'black', 'result', 'date'].every(k => typeof (game[k] ?? '') === 'string')
+
+export function isPlayable(game) {
+  try { return isGame(game) && !!chessAt(game.moves) } catch { return false }
+}
+
+// Does not play the moves, which takes 2 ms per game: whoever does must be ready for an impossible one.
+export const loadGames = () => readAll().filter(game => game?.id && isGame(game))
+
+// All of them or, if the storage is full, none.
+export function keepGames(games) {
+  const kept = games.filter(game => game.moves.length)
+    .map(({ corners, size, fresh, ...game }) => ({ ...game, id: game.id ?? newId() })) // the corners only matter for the current game
+  if (kept.length) write([...kept, ...readAll().filter(old => !kept.some(game => game.id === old?.id))])
+}
+
+// With the id of the current game it is another version of it, which gets its own id: one would replace the other later.
+export const keepGame = game => keepGames([game.id && game.id === readCurrent()?.id ? { ...game, id: newId() } : game])
+
+export function dropGame(id) {
+  if (!id) return
+  const all = readAll(), rest = all.filter(game => game?.id !== id)
+  if (rest.length < all.length) write(rest)
+}
+
+// Also when it is the current one.
+export function deleteGame(id) {
+  dropGame(id)
+  const current = readCurrent()
+  if (current && current.id === id) removeCurrent()
+}
+
+// Makes it the current game, and the one that was there goes to the library. Undefined if it is not there any more.
+export function openGame(id) {
+  const game = [loadGame(), ...readAll()].find(game => game?.id === id && isPlayable(game))
+  if (game) saveGame(game)
+  return game
+}
+
+// Without the games that cannot be played, instead of failing for all of them.
+export const allPgn = games => games.flatMap(game => { try { return [buildPgn(game)] } catch { return [] } }).join('\n')
+
+// ---- reading PGN files. Not with loadPgn of chess.js, which rejects many files of other programs for their comments.
+
+const TOKENS = /^%.*|\{[^}]*\}|;.*|\[\s*(\w+)\s*"(.*?)"\s*\]|[()]|\$\d+|[^\s(){};$]+/gm
+const RESULTS = ['1-0', '0-1', '1/2-1/2', '*']
+
+// `skipped`: games that cannot be read, are empty or come after the first MOST.
+export function gamesFromPgn(text) {
+  const games = []
+  let skipped = 0, last = null
+  for (const { tags, sans, result, depth } of split(text)) {
+    try {
+      const more = tags.continues && last
+      if (depth || (games.length === MOST && !more)) throw new Error('A variation without an end, or too many games')
+      const moves = movesOf(tags, sans)
+      const ending = [result, tags.result].find(r => r !== '*' && RESULTS.includes(r)) ?? '*'
+      if (more) {
+        last.moves.push(...moves)
+        last.result = ending
+        continue
+      }
+      if (!moves.length) throw new Error('No moves')
+      last = { ...newGame(), moves, white: nameOf(tags.white), black: nameOf(tags.black), result: ending, date: dateOf(tags.date) }
+      games.push(last)
+    } catch {
+      skipped++
+      last = null
+    }
+  }
+  return { games, skipped }
+}
+
+// The games of the text as { tags, sans, result, depth }, without comments or variations.
+function split(text) {
+  const games = []
+  let game = null // null: the next tag or move starts one
+  const start = () => { games.push(game = { tags: {}, sans: [], result: null, depth: 0 }) }
+  for (const [token, tag, value] of text.matchAll(TOKENS)) {
+    if (tag) {
+      if (!game || game.sans.length || game.depth) start()
+      game.tags[tag.toLowerCase()] = value.replace(/\\(["\\])/g, '$1').trim()
+      continue
+    }
+    if (/^[%{;$]/.test(token)) continue
+    if (token === '(' || token === ')') {
+      if (game) game.depth += token === '(' ? 1 : -1
+      continue
+    }
+    if (game?.depth) continue
+    if (RESULTS.includes(token)) {
+      if (!game) continue
+      game.result = token
+      game = null
+      continue
+    }
+    const san = token.replace(/^\d+\.+|^\.+|^\d+$|[!?]+$|^e\.p\.$/g, '')
+    if (!san) continue
+    if (!game) start()
+    game.sans.push(san)
+  }
+  return games
+}
+
+function movesOf({ fen, continues }, sans) {
+  const chess = new Chess(fen || DEFAULT_POSITION)
+  const gap = chess.fen() !== DEFAULT_POSITION || continues ? [{ gap: true, fen: chess.fen(), t: 0 }] : []
+  return [...gap, ...sans.map(text => {
+    if (text === '--') throw new Error('A null move') // chess.js accepts it, but it is not a move
+    const { san, from, to } = chess.move(text)
+    return { san, from, to }
+  })]
+}
+
+const nameOf = tag => !tag || tag === '?' ? '' : tag
+
+// Part of an old date can be unknown: 1972-??-??
+const dateOf = (tag = '') => /^\d{4}\.(\d\d|\?\?)\.(\d\d|\?\?)$/.test(tag) ? tag.replaceAll('.', '-') : ''

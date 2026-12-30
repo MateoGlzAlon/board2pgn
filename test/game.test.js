@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Chess } from 'chess.js'
-import { buildPgn, chessAt, forgetOldGame, loadGame, renameSaved, replaceMove } from '../src/game/game.js'
+import { buildPgn, chessAt, forgetOldGame, loadGame, newGame, renameSaved, replaceMove, resultOf } from '../src/game/game.js'
 
 test('the PGN reads back, with odd names and a result', () => {
   const moves = ['f3', 'e5', 'g4', 'Qh4#'].map(san => ({ san }))
@@ -45,12 +45,17 @@ test('a saved game can have gaps, but not a damaged position', () => {
   for (const fen of ['nonsense', GAP.fen.replace('RNBQK2R', 'RNBQ3R'), undefined]) assert.deepEqual(load([{ ...GAP, fen }]), [])
 })
 
-test('the first visit after each make deprovision deletes the saved game, once', () => {
+test('the first visit after each make deprovision deletes the saved games, once', () => {
   const kept = new Map()
   globalThis.localStorage = { getItem: k => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v), removeItem: k => kept.delete(k) }
   try {
     const left = id => { kept.set('board2pgn', 'a game'); forgetOldGame(id); return kept.has('board2pgn') }
     assert.deepEqual([left(''), left(undefined), left('1'), left('1'), left('2'), left('2')], [true, true, false, true, false, true])
+    kept.set('board2pgn-games', 'older games')
+    forgetOldGame('2')
+    assert.ok(kept.has('board2pgn-games'))
+    forgetOldGame('3')
+    assert.ok(!kept.has('board2pgn-games'), 'also the ones of the library')
   } finally { delete globalThis.localStorage }
 })
 
@@ -78,4 +83,15 @@ test('a game saved with the old name of the app is kept, also after make deprovi
     renameSaved()
     assert.deepEqual([...kept.values()], ['a game', '1'], 'a newer game is not replaced')
   } finally { delete globalThis.localStorage }
+})
+
+test('the position decides a result that is not set', () => {
+  const mate = chessAt(['f3', 'e5', 'g4', 'Qh4#'].map(san => ({ san })))
+  assert.deepEqual([resultOf(mate, '*'), resultOf(mate, '1/2-1/2'), resultOf(new Chess(), '*')], ['0-1', '1/2-1/2', '*'])
+})
+
+test('each new game has its own id, and an unknown date is written as such', () => {
+  assert.match(newGame().id, /^[a-z0-9]{8,32}$/)
+  assert.notEqual(newGame().id, newGame().id)
+  for (const date of ['', undefined]) assert.match(buildPgn({ moves: [{ san: 'e4' }], result: '*', date }), /\[Date "\?{4}\.\?\?\.\?\?"\]/)
 })
