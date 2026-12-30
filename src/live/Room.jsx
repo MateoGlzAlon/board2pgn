@@ -3,8 +3,9 @@ import Board from '../game/Board.jsx'
 import { chessAt, materialText, turnText } from '../game/game.js'
 import { openingOf } from '../game/openings.js'
 import { dayOf } from '../home/Games.jsx'
-import { nice } from '../share/address.js'
+import { nice, roomOrigin } from '../share/address.js'
 import { gameFromHash } from '../share/link.js'
+import Qr from '../share/Qr.jsx'
 import { Invite } from '../share/Share.jsx'
 import Dialog from '../ui/Dialog.jsx'
 import Header from '../ui/Header.jsx'
@@ -88,6 +89,7 @@ export default function Room({ room }) {
     return () => removeEventListener('keydown', onKey)
   }, [!one])
 
+  const origin = roomOrigin(info?.address)
   const big = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {})
   return (
     <div className="app" data-screen={one ? 'game' : 'room'} data-source="none" data-viewer>
@@ -99,6 +101,7 @@ export default function Room({ room }) {
         {one ? <Viewer key={one.id} game={one} title={one.title} note={noteOf(one)} saveId={`${one.id}-${one.game}`} /> : (
           <div id="room">
             <div id="room-head">
+              {boards.length > 0 && origin && <Qr text={`${origin}/#room=${room}`} label={`QR code of the room ${nice(room)}`} />}
               <div>
                 <h2>Room {nice(room)}</h2>
                 <p className="hint" role="status">{info === null ? 'This server cannot show rooms'

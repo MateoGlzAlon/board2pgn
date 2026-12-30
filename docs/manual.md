@@ -122,7 +122,8 @@ A room shows the boards of several phones at once, live. It needs the app runnin
 
 1. On the Home screen of that computer, press **Open a room**.
 2. Each person scans the QR code with the phone. The first time, the browser warns about the certificate: choose to continue.
-3. To only watch, press a board. To add a board, press **Add my board** and start the game as usual.
+3. The button with four corners fills the screen. The code stays in sight, so more people can join.
+4. To only watch, press a board. To add a board, press **Add my board** and start the game as usual.
 
 **To share a game that has already started:** press **Share**, then **Share live**, and let the others scan the code.
 

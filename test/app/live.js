@@ -96,6 +96,12 @@ try {
   await cards(wall, 2)
   await noOverflow(wall)
   await shot(wall, 'room-two-boards')
+  await wall.click('#big')
+  await wall.locator('#room-head .qr').waitFor()
+  assert.equal(await wall.locator('header').isVisible(), false)
+  await shot(wall, 'room-wall')
+  await wall.click('#big')
+  await wall.locator('header').waitFor()
 
   // Home, and then an earlier game: the room is told, and sees the other game only when asked
   await second.click('#go-home')

@@ -402,6 +402,12 @@ dialog::backdrop { background: #0f1f1899; }
 #room-code strong { font-size: 1.5rem; font-weight: 500; letter-spacing: .04em; }
 #room-code .hint { margin-right: 4px; }
 #room-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; margin-bottom: 20px; }
+/* On a wall there is nothing to press: the code to join stays in sight instead */
+#room-head > .qr { display: none; }
+:fullscreen #room-head { justify-content: start; }
+:fullscreen #room-head > .qr { display: block; width: 128px; }
+:fullscreen [data-screen=room] :is(header, #add-board, #show-invite) { display: none; }
+:fullscreen #room-head .row { margin-left: auto; }
 #room-head h2 { margin: 0; font-size: 1.5rem; }
 #room-head p { margin: 0; }
 [data-screen=room] main { max-width: 1760px; }
