@@ -32,7 +32,7 @@ check: ## Verify prerequisites (Node.js 22+, npm, ffmpeg, Docker Compose) are in
 	@docker compose version >/dev/null 2>&1 || { echo "missing: docker compose plugin"; exit 1; }
 	@echo "All prerequisites found."
 
-setup: check install build ## Check prerequisites, install dependencies and build the Docker image
+setup: check install build ## Check prerequisites, install dependencies and build the Docker images
 
 install: ## Install the exact npm dependencies from package-lock.json
 	npm ci
@@ -53,7 +53,7 @@ clean: ## Remove the build output
 
 ## --- Docker (docker-compose.yml) --------------------------------------------
 
-build: ## Build the Docker image
+build: ## Build the Docker images
 	$(COMPOSE) build
 
 provision: ## Build and start the app in Docker (detached) and wait until it is healthy
@@ -61,7 +61,7 @@ provision: ## Build and start the app in Docker (detached) and wait until it is 
 	@echo "This computer: http://localhost:$(HTTP_PORT)"
 	@echo "Phone on the same network: https://$(or $(LAN_IP),<address of this computer>):$(HTTPS_PORT) (accept the certificate warning)"
 
-deprovision: ## Stop the app, remove its container and network, and forget the saved game
+deprovision: ## Stop the app, remove its containers and network, and forget the saved game
 	$(COMPOSE) down --remove-orphans -v
 	@date +%s > .deprovisioned # the game is in the browser: the app deletes it when it is opened after the next provision
 
