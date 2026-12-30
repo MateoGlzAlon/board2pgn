@@ -20,8 +20,12 @@ test('the material and the address of the analysis', () => {
   assert.equal(materialText(chessAt(play('e4 d5'))), '')
   assert.equal(materialText(chessAt(play('e4 d5 exd5'))), 'White +1')
   assert.equal(materialText(chessAt(play('e4 e5 Qh5 Nf6 a3 Nxh5'))), 'Black +9')
-  assert.equal(analysisUrl(play('e4 d5 Bb5+ c6')), 'https://www.chess.com/analysis?pgn=e4%20d5%20Bb5%2B%20c6')
-  assert.equal(analysisUrl(withGap), null)
+  const pgn = new URL(analysisUrl({ ...newGame(), moves: play('e4 d5 Bb5+ c6'), white: 'José & Co', whiteElo: '1650' })).searchParams.get('pgn')
+  assert.match(pgn, /\[White "José & Co"\]/)
+  assert.match(pgn, /\[WhiteElo "1650"\]/)
+  assert.doesNotMatch(pgn, /BlackElo/)
+  assert.match(pgn, /1\. e4 d5 2\. Bb5\+ c6 \*/)
+  assert.equal(analysisUrl({ moves: withGap }), null)
 })
 
 const GAP = { gap: true, fen: 'r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/2P2N2/PP1P1PPP/RNBQK2R b KQkq - 0 4', t: 3000 }

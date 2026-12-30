@@ -94,8 +94,8 @@ To see an earlier moment of a video without changing anything, press a move or d
 
 1. Use the left and right arrow keys or the arrow buttons under the board, or press a move in the list.
 2. In a saved game, press **Play the game** (the triangle under the board) to watch it move by move.
-3. Press **Save PGN** and add the names and the result if you want.
-4. Press **Download PGN**, or **Copy** to paste it somewhere else. Any chess program can open it. **Analyze on Chess.com** opens chess.com with the moves, to see the mistakes with an engine.
+3. Press **Save PGN** and add the names, the Elo and the result if you want.
+4. Press **Download PGN**, or **Copy** to paste it somewhere else. Any chess program can open it. **Analyze on Chess.com** opens chess.com with the moves, the names, the Elo, the date and the result, to see the mistakes with an engine. If chess.com does not show the names, press the button again.
 
 The browser keeps your games, until you run `make deprovision`: the app then deletes them the next time you open it. On the Home screen, the last game has three buttons:
 

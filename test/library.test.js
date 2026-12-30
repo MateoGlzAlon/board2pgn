@@ -180,7 +180,7 @@ test('a browser that saves nothing gives an error only when saving', () => {
 // ---- PGN
 
 test('our own export reads back as the same game, with its gaps', () => {
-  const e4 = { san: 'e4' }, start = { ...GAP, fen: chessAt([]).fen() }, names = { white: 'Ann', black: '', result: '1-0', date: '2026-12-28' }
+  const e4 = { san: 'e4' }, start = { ...GAP, fen: chessAt([]).fen() }, names = { white: 'Ann', black: '', whiteElo: '1650', blackElo: '', result: '1-0', date: '2026-12-28' }
   for (const moves of [[e4], [e4, { san: 'e5' }, GAP, { san: 'Nf6' }, { san: 'd3' }], [GAP, { san: 'Nf6' }], [e4, GAP], [GAP], [e4, GAP, { san: 'Nf6' }, start, e4]]) {
     const { games, skipped } = gamesFromPgn(buildPgn({ ...names, moves }))
     assert.deepEqual([games.length, skipped], [1, 0])
@@ -227,6 +227,12 @@ test('files of other programs: comments, variations, marks and odd text', () => 
   assert.deepEqual(games.map(g => g.result), ['1-0', '0-1', '*', '1/2-1/2'])
   assert.deepEqual([games[0].white, games[0].black, games[0].date, games[1].date], ['O\'Neil, "Bob"', '', '1972-07-??', ''])
   assert.match(buildPgn(games[0]), /\[Date "1972\.07\.\?\?"\]/)
+})
+
+test('the Elo of a PGN is read and written again', () => {
+  const [game] = gamesFromPgn('[White "Ann"]\n[WhiteElo "1650"]\n[BlackElo "?"]\n\n1. e4 *').games
+  assert.deepEqual([game.whiteElo, game.blackElo], ['1650', ''])
+  assert.deepEqual(gamesFromPgn(buildPgn(game)).games.map(g => [g.whiteElo, g.blackElo]), [['1650', '']])
 })
 
 test('a game from another position starts with a gap that chessAt accepts', () => {

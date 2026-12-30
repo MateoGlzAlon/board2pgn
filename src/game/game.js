@@ -26,17 +26,19 @@ export const moveCount = chess => chess.moveNumber() - (chess.turn() === 'w' ? 1
 
 // A PGN game cannot skip moves, so each gap starts another game from its position. Only the last one has the result.
 // The tag Continues lets gamesFromPgn join them again; other programs ignore it.
-export function buildPgn({ moves, white, black, result, date }) {
+export function buildPgn({ moves, result, ...details }) {
   const ends = moves.flatMap((m, i) => m.gap && i && !moves[i - 1].gap ? [i] : [])
-  return [...ends, moves.length].map((end, i) => pgnOf(chessAt(moves, end), { white, black, result: end < moves.length ? '*' : result, date }, i > 0)).join('\n')
+  return [...ends, moves.length].map((end, i) => pgnOf(chessAt(moves, end), { ...details, result: end < moves.length ? '*' : result }, i > 0)).join('\n')
 }
 
-function pgnOf(chess, { white, black, result, date }, continues) {
+function pgnOf(chess, { white, black, whiteElo, blackElo, result, date }, continues) {
   const clean = name => name?.replace(/["\\\r\n]/g, ' ').trim() || '?'
   chess.setHeader('Date', date?.replaceAll('-', '.') || null) // null: ????.??.??
   chess.setHeader('White', clean(white))
   chess.setHeader('Black', clean(black))
   chess.setHeader('Result', resultOf(chess, result))
+  chess.setHeader('WhiteElo', whiteElo || null) // null: no tag
+  chess.setHeader('BlackElo', blackElo || null)
   if (continues) chess.setHeader('Continues', '1')
   return chess.pgn({ maxWidth: 80 }) + '\n'
 }
@@ -66,16 +68,15 @@ export function materialText(chess) {
   return sum ? `${SIDES[sum > 0 ? 'w' : 'b']} +${Math.abs(sum)}` : ''
 }
 
-// The analysis page of Chess.com, which reads the moves from its address. A game with a gap cannot be written there.
-export const analysisUrl = moves => moves.some(m => m.gap) ? null
-  : 'https://www.chess.com/analysis?pgn=' + encodeURIComponent(moves.map(m => m.san).join(' '))
+// The analysis page of Chess.com, which reads the PGN from its address. It takes one game, so not one with a gap.
+export const analysisUrl = game => game.moves.some(m => m.gap) ? null : 'https://www.chess.com/analysis?pgn=' + encodeURIComponent(buildPgn(game))
 
 const KEY = 'board2pgn'
 
 // Not crypto.randomUUID, which is missing on http pages.
 export const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), n => n.toString(16).padStart(2, '0')).join('')
 
-export const newGame = () => ({ id: newId(), moves: [], white: '', black: '', result: '*', date: new Date().toLocaleDateString('sv') })
+export const newGame = () => ({ id: newId(), moves: [], white: '', black: '', whiteElo: '', blackElo: '', result: '*', date: new Date().toLocaleDateString('sv') })
 
 export function loadGame() {
   try {

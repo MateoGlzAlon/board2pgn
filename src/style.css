@@ -93,6 +93,7 @@ dialog::backdrop { background: #0f1f1899; }
 .fields { display: grid; gap: 12px; }
 .fields label { display: grid; grid-template-columns: 4.5em 1fr; align-items: center; font-weight: 500; }
 .fields :is(input, select) { width: 100%; min-width: 0; font-weight: 400; }
+.player { display: grid; grid-template-columns: 1fr 4.5em; gap: 8px; }
 
 /* ---- home */
 [data-screen=home] #work, .app[data-source=none] #work #source { display: none; }

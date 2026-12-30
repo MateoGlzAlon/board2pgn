@@ -248,9 +248,9 @@ export default function App() {
 
   function start(kind, points, goOn) {
     const { videoWidth, videoHeight } = video.current
-    const { white, black, result } = game
+    const { white, black, whiteElo, blackElo, result } = game
     const base = !goOn ? { ...newGame(), ...room.room && names, fresh: true }
-      : kind === 'camera' ? game : { ...newGame(), id: game.id, white, black, result, fresh: true } // a video starts again
+      : kind === 'camera' ? game : { ...newGame(), id: game.id, white, black, whiteElo, blackElo, result, fresh: true } // a video starts again
     setResume(true)
     changePaused(false)
     run(kind, { ...base, example: example.current || undefined, corners: points, size: [videoWidth, videoHeight] })

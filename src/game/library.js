@@ -14,8 +14,10 @@ function readAll() {
 
 const write = games => localStorage.setItem(LIBRARY, JSON.stringify(games))
 
+const DETAILS = ['white', 'black', 'whiteElo', 'blackElo', 'result', 'date']
+
 const isGame = game => Array.isArray(game?.moves) && game.moves.length > 0 && game.moves.every(m => typeof (m?.gap ? m.fen : m?.san) === 'string')
-  && ['white', 'black', 'result', 'date'].every(k => typeof (game[k] ?? '') === 'string')
+  && DETAILS.every(k => typeof (game[k] ?? '') === 'string')
 
 export function isPlayable(game) {
   try { return isGame(game) && !!chessAt(game.moves) } catch { return false }
@@ -38,7 +40,7 @@ export const keepGame = game => keepGames([game.id && game.id === readCurrent()?
 export function saveCopy(game) {
   const current = readCurrent(), old = [current, ...readAll()].find(one => one?.id === game.id)
   const kept = key => !old[key] || old[key] === '*' || old[key] === game[key]
-  const grew = () => ['white', 'black', 'result', 'date'].every(kept) && old.moves.every((m, i) => m.san === game.moves[i]?.san && m.fen === game.moves[i]?.fen)
+  const grew = () => DETAILS.every(kept) && old.moves.every((m, i) => m.san === game.moves[i]?.san && m.fen === game.moves[i]?.fen)
   if (old && !(isGame(old) && grew())) keepGame({ ...game, id: newId() })
   else if (old && old === current) saveGame(game)
   else keepGame(game)
@@ -88,7 +90,7 @@ export function gamesFromPgn(text) {
         continue
       }
       if (!moves.length) throw new Error('No moves')
-      last = { ...newGame(), moves, white: nameOf(tags.white), black: nameOf(tags.black), result: ending, date: dateOf(tags.date) }
+      last = { ...newGame(), moves, white: nameOf(tags.white), black: nameOf(tags.black), whiteElo: eloOf(tags.whiteelo), blackElo: eloOf(tags.blackelo), result: ending, date: dateOf(tags.date) }
       games.push(last)
     } catch {
       skipped++
@@ -139,6 +141,7 @@ function movesOf({ fen, continues }, sans) {
   })]
 }
 
+const eloOf = tag => /^[1-9]\d{0,3}$/.test(tag) ? tag : ''
 const nameOf = tag => !tag || tag === '?' ? '' : tag
 
 // Part of an old date can be unknown: 1972-??-??
