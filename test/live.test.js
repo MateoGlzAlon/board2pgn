@@ -265,7 +265,7 @@ test('leaving keeps the board in the room, and stopping takes it out', async t =
     mine[way]()
     tick(60_000)
     assert.deepEqual(calls.map(c => c.method), way === 'stop' ? ['PUT', 'DELETE'] : ['PUT'])
-    t.mock.timers.reset()
+    mock.timers.reset()
   }
 })
 
