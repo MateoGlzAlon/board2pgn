@@ -12,7 +12,7 @@ Open [board2pgn.glzalomateo.dev](https://board2pgn.glzalomateo.dev) and go to st
 4. Play. The moves are recorded on their own.
 5. Press **Save PGN**, then **Download PGN**.
 
-No board at hand? Press **Try an example** to see it work with a short video.
+No board at hand? Press **Try an example** to see it work with a short video. That game is not saved.
 
 To stop the app, run `docker compose stop`. `make deprovision` also removes it, and the next time you open the app it deletes your saved games: export them first.
 
@@ -85,6 +85,7 @@ What happens to the later moves:
 | The grid no longer lines up | Press **Recalibrate** (with videos and on narrow screens, only an icon with four corners), adjust the corners and press **Start**. With a video, the analysis starts over and the moves are deleted. |
 | **Undo** is missing | You are looking at one of the moves. Press the last arrow button under the board. |
 | The camera or the video does not open | Press **Cancel** and try again. |
+| A phone cannot open the code of a room | Connect it to the same Wi-Fi as the computer. If the computer has changed Wi-Fi, run `make provision` again: the code has the address from when the app started. Some guest networks do not let devices see each other; use another one, such as the hotspot of a phone. |
 | `make provision` says a port is taken | Run `make provision HTTP_PORT=8081 HTTPS_PORT=8444` and open that port. |
 
 To see an earlier moment of a video without changing anything, press a move or drag the line under the video; the last arrow button goes back to where the analysis was.
@@ -118,12 +119,14 @@ The link opens the public page, [board2pgn.glzalomateo.dev](https://board2pgn.gl
 
 A room shows the boards of several phones at once, live. It needs the app running on a computer (`make provision` or `npm run phone`) and all the devices on the same Wi-Fi. The online page has no rooms.
 
+Without `make`, tell the app the address of the computer, or the code cannot be made. In PowerShell: `$env:LAN_IP="192.168.1.20"; docker compose up -d --build --wait`, with your own address.
+
 **To show the games on a big screen:**
 
 1. On the Home screen of that computer, press **Open a room**.
 2. Each person scans the QR code with the phone. The first time, the browser warns about the certificate: choose to continue.
 3. The button with four corners fills the screen. The code stays in sight, so more people can join.
-4. To only watch, press a board. To add a board, press **Add my board** and start the game as usual.
+4. To only watch, press a board. To add a board, press **Add my board**, write the names if you want and start the game as usual.
 
 **To share a game that has already started:** press **Share**, then **Share live**, and let the others scan the code.
 

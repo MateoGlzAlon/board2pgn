@@ -9,7 +9,7 @@ import Games, { dayOf } from './Games.jsx'
 // The same position in the picture and on the digital board.
 const EXAMPLE = [['e4'], ['e5'], ['Nf3'], ['Nc6'], ['Bc4'], ['Bc5'], ['c3'], ['Nf6'], ['d3', 'd2', 'd3']].map(([san, from, to]) => ({ san, from, to }))
 
-export default function Home({ game, opening, room, games, onCamera, onResume, onCancel, onFile, onExample, onOpen, onDelete, onOpenGame, onDeleteGame, onImport, onExport }) {
+export default function Home({ game, opening, room, names, onNames, games, onCamera, onResume, onCancel, onFile, onExample, onOpen, onDelete, onOpenGame, onDeleteGame, onImport, onExport }) {
   const count = game.moves.length && moveCount(chessAt(game.moves))
   const day = dayOf(game.date)
   return (
@@ -30,7 +30,7 @@ export default function Home({ game, opening, room, games, onCamera, onResume, o
           {!opening || opening === 'example' ? <button id="open-example" className="quiet" disabled={!!opening} onClick={onExample}><Icon name="play" />{opening ? 'Loading the example…' : 'Try an example'}</button> : null}
           {opening && <button id="cancel-opening" className="quiet" onClick={onCancel}>Cancel</button>}
         </div>
-        {room.room && <Rooms room={room.room} onLeave={room.stop} />}
+        {room.room && <Rooms room={room.room} names={names} onNames={onNames} onLeave={room.stop} />}
         {count > 0 && (
           <div id="saved">
             <h3>Last game</h3>

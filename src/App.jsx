@@ -56,6 +56,7 @@ export default function App() {
   const [flipped, setFlipped] = useState(false) // the digital board, seen from Black's side
   const [sharing, setSharing] = useState(false) // the Share window is open
   const [showSaved, setShowSaved] = useState(false) // the room also sees this saved game, because it was shared from here
+  const [names, setNames] = useState({ white: '', black: '' }) // of the next game, for the room
   const [dropping, setDropping] = useState(false) // a file is held over the page
   const sizes = useSizes() // of the video and the digital board
 
@@ -66,6 +67,7 @@ export default function App() {
   const analyzed = useRef(0) // part of the video already analyzed, from 0 to 1
   const detector = useRef(null)
   const hidden = useRef(null) // { moving, ms, t, told }: for how long the board has not been seen
+  const example = useRef(false) // the open video is the example: its game is neither saved nor shown in the room
   const task = useRef(null) // AbortController of the opening or analysis in progress
   const fitting = useRef(null) // AbortController of the corner fit in progress
   const wait = useRef({ paused: false, adding: false, speed: 1 }) // read by the loop without going through render
@@ -79,7 +81,7 @@ export default function App() {
   }, [])
 
   useEffect(() => {
-    if (game.fresh) return // the saved game is only replaced by the first move
+    if (game.fresh || game.example) return // the saved game is only replaced by the first move
     try { saveGame(game) } catch {
       setError('This browser cannot save the game. Download the PGN before closing.')
     }
@@ -136,7 +138,7 @@ export default function App() {
     setAt(null)
     setSource(null)
     setOpening(null)
-    setGame(g => g.fresh ? loadGame() : g)
+    setGame(g => g.fresh || g.example ? loadGame() : g)
     setGames(loadGames())
     setShowSaved(false)
     setNote('')
@@ -166,6 +168,7 @@ export default function App() {
     }
     setError('')
     setOpening('camera')
+    example.current = false
     const signal = newTask()
     closeSource(video.current)
     try {
@@ -186,6 +189,7 @@ export default function App() {
   async function chooseFile(file, corners, kind = 'file') {
     setError('')
     setOpening(kind)
+    example.current = kind === 'example'
     setLimit(MAX_SPEED)
     const signal = newTask()
     closeSource(video.current)
@@ -245,11 +249,11 @@ export default function App() {
   function start(kind, points, goOn) {
     const { videoWidth, videoHeight } = video.current
     const { white, black, result } = game
-    const base = !goOn ? { ...newGame(), fresh: true }
+    const base = !goOn ? { ...newGame(), ...room.room && names, fresh: true }
       : kind === 'camera' ? game : { ...newGame(), id: game.id, white, black, result, fresh: true } // a video starts again
     setResume(true)
     changePaused(false)
-    run(kind, { ...base, corners: points, size: [videoWidth, videoHeight] })
+    run(kind, { ...base, example: example.current || undefined, corners: points, size: [videoWidth, videoHeight] })
   }
 
   // Analyzes from second `from`, when the real board already shows the moves of `base`.
@@ -495,7 +499,7 @@ export default function App() {
   const over = ['finished', 'error'].includes(status.state)
 
   const { white, black, result, date, moves } = game
-  const showing = screen === 'game' && !!(source || showSaved)
+  const showing = screen === 'game' && !!(source && !game.example || showSaved)
   const room = useSharing(showing ? {
     game: game.id,    white, black, result, date, status: over ? 'finished' : paused ? 'paused' : 'playing',
     moves,
@@ -546,7 +550,7 @@ export default function App() {
         {error && <p id="error" role="alert">{error}</p>}
         {note && screen === 'home' && <p id="note" role="status">{note}</p>}
         {screen === 'home' && (
-          <Home game={game} games={games} room={room} opening={opening} onCamera={() => chooseCamera()} onResume={() => chooseCamera(undefined, 'saved')} onCancel={() => goHome()}
+          <Home game={game} games={games} room={room} names={names} onNames={setNames} opening={opening} onCamera={() => chooseCamera()} onResume={() => chooseCamera(undefined, 'saved')} onCancel={() => goHome()}
             onFile={file => chooseFile(file)} onExample={openExample} onOpen={openSaved} onDelete={deleteSaved}
             onOpenGame={openEarlier} onDeleteGame={askToDelete} onImport={importPgn} onExport={exportAll} />
         )}

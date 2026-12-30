@@ -31,7 +31,7 @@ function play(board) {
       if (m.gap) chess.load(m.fen)
       else { const { san, from, to } = chess.move(m.san); Object.assign(m, { san, from, to }) }
     }
-    return { ...board, moves, turn: turnText(chess), material: materialText(chess) }
+    return { ...board, moves, turn: turnText(chess), material: materialText(chess), status: chess.isCheckmate() || chess.isStalemate() ? 'finished' : board.status }
   } catch { return null }
 }
 
