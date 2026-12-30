@@ -285,33 +285,54 @@ async function fitCorners() {
   await page.context().close()
 }
 
-// Opening the camera or a video starts a new game, so a saved one needs a confirmation.
-async function replaceSaved() {
+// A new game does not ask anything: the saved one goes to the list of games. Deleting asks.
+async function earlierGames() {
   const page = await open({ width: 390, height: 844 })
   const saved = await seed(page, 'd4 d5 c4')
   const stored = () => page.evaluate(() => JSON.parse(localStorage.board2pgn ?? '{"moves":[]}').moves.map(m => m.san))
-  for (const ask of [() => page.click('#use-camera'), () => page.setInputFiles('#video-file', clip), () => page.click('#delete-saved')]) {
-    await ask()
-    await page.click('#confirm-cancel')
-    await dialogClosed(page)
-    await page.waitForTimeout(200)
-    assert.equal(await page.locator('[data-screen=home]').count(), 1)
-    assert.deepEqual(await stored(), saved, 'cancelling keeps the saved game')
-  }
+  const rows = page.locator('.games-row')
+  await page.click('#delete-saved')
+  await page.click('#confirm-cancel')
+  await dialogClosed(page)
+  assert.deepEqual(await stored(), saved, 'cancelling keeps the saved game')
   await page.setInputFiles('#video-file', clip)
-  await page.click('#confirm-ok')
   await page.locator('[data-screen=calibrate]').waitFor()
   await page.click('#go-home')
+  assert.equal(await rows.count(), 0)
+  assert.deepEqual(await stored(), saved, 'without a move, nothing changes')
   await page.click('#use-camera')
-  await page.click('#confirm-ok')
   await page.click('#place-corners')
   await page.click('#start')
   await waitMoves(page, ['e4'])
   await page.click('#go-home')
+  await rows.first().waitFor()
+  assert.equal(await rows.count(), 1)
+
+  // Opening the earlier one swaps them
+  await rows.getByRole('button', { name: /^Open/ }).click()
+  await waitMoves(page, saved)
+  await page.click('#go-home')
+  assert.deepEqual(await stored(), saved)
+  assert.equal(await rows.count(), 1)
+
+  // Import, export and delete
+  await page.setInputFiles('#pgn-file', { name: 'two.pgn', mimeType: 'application/x-chess-pgn', buffer: Buffer.from('[White "Ada"]\n\n1. e4 c5 *\n\n1. e4 Kd4 *\n') })
+  await page.locator('#note', { hasText: '1 game imported, 1 could not be read' }).waitFor()
+  assert.equal(await rows.count(), 2)
+  const download = page.waitForEvent('download')
+  await page.click('#export-games')
+  const pgn = readFileSync(await (await download).path(), 'utf8')
+  assert.equal(pgn.match(/\[Event /g).length, 3)
+  await page.setInputFiles('#pgn-file', { name: 'none.pgn', mimeType: 'application/x-chess-pgn', buffer: Buffer.from('hello') })
+  await page.locator('#error', { hasText: 'no games' }).waitFor()
+  await rows.first().getByRole('button', { name: /^Delete/ }).click()
+  await page.click('#confirm-ok')
+  await page.waitForFunction(() => document.querySelectorAll('.games-row').length === 1)
   await page.click('#delete-saved')
   await page.click('#confirm-ok')
   await page.locator('#saved').waitFor({ state: 'detached' })
   assert.deepEqual(await stored(), [])
+  assert.equal(await rows.count(), 1, 'the earlier game is still there')
   await page.context().close()
 }
 
@@ -869,7 +890,6 @@ async function cameraWaits() {
   // A new game without moves gives the saved one back.
   await page.click('#go-home')
   await page.click('#use-camera')
-  await page.click('#confirm-ok')
   await page.evaluate(() => globalThis.allow())
   await page.click('#place-corners')
   await page.click('#start')
@@ -955,7 +975,6 @@ async function cornersFromUrl() {
   await page.locator('#moves [data-san=e4]').waitFor()
   await page.click('#go-home')
   await page.setInputFiles('#video-file', { name: 'x.mp4', mimeType: 'video/mp4', buffer: Buffer.from('nothing') })
-  await page.click('#confirm-ok')
   await page.locator('#error', { hasText: 'cannot read' }).waitFor()
 }
 
@@ -972,7 +991,7 @@ try {
     busyCamera(),
     doubleClick(),
     keyboardFocus(),
-    replaceSaved(),
+    earlierGames(),
     boardAndKeys(),
     lookBack(),
     rightClick(),

@@ -5,16 +5,26 @@ import Overlay from './corners/Overlay.jsx'
 import Board from './game/Board.jsx'
 import { chessAt, loadGame, newGame, replaceMove, saveGame, turnText } from './game/game.js'
 import Game from './game/Game.jsx'
+import { allPgn, deleteGame, gamesFromPgn, keepGames, loadGames, openGame } from './game/library.js'
+import example from './home/example.mp4'
 import Home from './home/Home.jsx'
+import { useSharing } from './live/useSharing.js'
+import { nice } from './share/address.js'
+import Share from './share/Share.jsx'
 import Dialog from './ui/Dialog.jsx'
 import Grip, { useSizes } from './ui/Grip.jsx'
+import Header from './ui/Header.jsx'
 import Icon from './ui/Icon.jsx'
+import { useMoveSound } from './ui/sound.js'
 import { useKeepFocus } from './ui/useKeepFocus.js'
 import { analyze, closeSource, openCamera, openFile, refine } from './video/capture.js'
 import { MAX_SPEED } from './video/speed.js'
 import Speed from './video/Speed.jsx'
 
 const HIDDEN = 10000 // ms of video without a calm board or a new move before saying so; hands take up to 7.5 s in the samples
+
+// The example is a synthetic video, so there is no permission to ask for. Its corners are already marked.
+const EXAMPLE = { url: example, corners: [[292.8, 91.7], [687.3, 116.2], [712.6, 503.2], [183.7, 458.8]] }
 
 const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 
@@ -25,11 +35,13 @@ export default function App() {
   const [corners, setCorners] = useState([])
   const [refining, setRefining] = useState(false)
   const [rough, setRough] = useState(false) // the app placed the corners: they still have to be dragged and fitted
-  const [opening, setOpening] = useState(null) // camera | file, while it opens
+  const [opening, setOpening] = useState(null) // camera | file | example, while it opens
   const [resume, setResume] = useState(false) // go on with the current game instead of a new one; 'saved': its position is still to be confirmed
   const [adding, setAdding] = useState(false) // a move is being made by hand on the digital board
   const [question, setQuestion] = useState(null) // { title, text, action, onYes } waiting for a confirmation
   const [game, setGame] = useState(loadGame)
+  const [games, setGames] = useState(loadGames) // the earlier ones
+  const [note, setNote] = useState('') // good news, such as the games that were imported
   const [status, setStatus] = useState({ state: 'saved', text: '' })
   const [view, setView] = useState(null) // number of moves on the digital board; null: all, also the new ones
   const [at, setAt] = useState(null) // second of the video shown while looking back; the analysis waits
@@ -41,6 +53,9 @@ export default function App() {
   const [cameras, setCameras] = useState({ cameras: [], cameraId: '' })
 
   const [flipped, setFlipped] = useState(false) // the digital board, seen from Black's side
+  const [sharing, setSharing] = useState(false) // the Share window is open
+  const [showSaved, setShowSaved] = useState(false) // the room also sees this saved game, because it was shared from here
+  const [dropping, setDropping] = useState(false) // a file is held over the page
   const sizes = useSizes() // of the video and the digital board
 
   const main = useRef(null)
@@ -68,6 +83,16 @@ export default function App() {
       setError('This browser cannot save the game. Download the PGN before closing.')
     }
   }, [game])
+
+  // Another tab of the app has saved something.
+  useEffect(() => {
+    const onStorage = () => {
+      setGames(loadGames())
+      if (screen === 'home') setGame(loadGame())
+    }
+    addEventListener('storage', onStorage)
+    return () => removeEventListener('storage', onStorage)
+  }, [screen])
 
   useEffect(() => { scrollTo(0, 0) }, [screen])
   useKeepFocus(main)
@@ -110,17 +135,20 @@ export default function App() {
     setSource(null)
     setOpening(null)
     setGame(g => g.fresh ? loadGame() : g)
+    setGames(loadGames())
+    setShowSaved(false)
+    setNote('')
     setError(message)
     setScreen('home')
   }
 
   // ---- open camera or file
 
-  function sourceReady(kind, goOn) {
+  function sourceReady(kind, goOn, known = []) {
     const next = [video.current.videoWidth, video.current.videoHeight]
     const fromUrl = cornersFromUrl(location.search)
     const reuse = kind === 'camera' && String(game.size) === String(next)
-    const initial = fromUrl ?? (reuse ? game.corners : [])
+    const initial = fromUrl ?? (reuse ? game.corners : known)
     setSource(kind)
     setSize(next)
     setResume(goOn)
@@ -128,12 +156,6 @@ export default function App() {
     changeCorners(initial)
     if (fromUrl) start(kind, initial, goOn)
     else setScreen('calibrate')
-  }
-
-  // A new game replaces the saved one, but only when the new analysis starts.
-  function askToReplace(onYes) {
-    if (!game.moves.length) return onYes()
-    setQuestion({ title: 'Start a new game?', text: 'Its first move replaces your saved game. Download the PGN first if you want to keep it.', action: 'Start a new game', onYes })
   }
 
   async function chooseCamera(deviceId, goOn) {
@@ -159,19 +181,25 @@ export default function App() {
     }
   }
 
-  async function chooseFile(file) {
+  async function chooseFile(file, corners, kind = 'file') {
     setError('')
-    setOpening('file')
+    setOpening(kind)
     setLimit(MAX_SPEED)
     const signal = newTask()
     closeSource(video.current)
     try {
-      await openFile(video.current, file)
-      if (!signal.aborted) sourceReady('file', false)
+      await openFile(video.current, typeof file === 'function' ? await file(signal) : file)
+      if (!signal.aborted) sourceReady('file', false, corners)
     } catch {
-      if (!signal.aborted) goHome('This browser cannot read that video. Try Chrome or Safari, or convert it to MP4 (H.264).')
+      if (!signal.aborted) goHome(kind === 'example' ? 'The example could not be loaded. Check the connection and try again.' : 'This browser cannot read that video. Try Chrome or Safari, or convert it to MP4 (H.264).')
     }
   }
+
+  const openExample = () => chooseFile(async signal => {
+    const answer = await fetch(EXAMPLE.url, { signal })
+    if (!answer.ok) throw new Error('example')
+    return answer.blob()
+  }, EXAMPLE.corners, 'example')
 
   // ---- corners
 
@@ -216,7 +244,7 @@ export default function App() {
     const { videoWidth, videoHeight } = video.current
     const { white, black, result } = game
     const base = !goOn ? { ...newGame(), fresh: true }
-      : kind === 'camera' ? game : { ...newGame(), white, black, result, fresh: true } // a video starts again
+      : kind === 'camera' ? game : { ...newGame(), id: game.id, white, black, result, fresh: true } // a video starts again
     setResume(true)
     changePaused(false)
     run(kind, { ...base, corners: points, size: [videoWidth, videoHeight] })
@@ -422,11 +450,83 @@ export default function App() {
   }
 
   function deleteSaved() {
-    setQuestion({ title: 'Delete the saved game?', text: 'It cannot be recovered.', action: 'Delete', onYes: () => setGame(newGame()) })
+    askToDelete(game, () => setGame(newGame()))
   }
+
+  // ---- earlier games
+
+  function askToDelete({ id }, then) {
+    setQuestion({ title: 'Delete the saved game?', text: 'It cannot be recovered.', action: 'Delete', onYes: () => { deleteGame(id); setGames(loadGames()); then?.() } })
+  }
+
+  function openEarlier({ id }) {
+    try {
+      if (!game.fresh) saveGame(game) // the last time it may have failed
+      const found = openGame(id) // the current one takes its place in the list
+      if (!found) return goHome('That game is not saved any more.')
+      openSaved()
+      setGame(found)
+    } catch { setError('There is no space left in this browser. Export and delete some games first.') }
+  }
+
+  async function importPgn(file) {
+    setNote('')
+    setError('')
+    try {
+      const { games, skipped } = gamesFromPgn(await file.text())
+      if (!games.length) return setError('There are no games in that file that Board2PGN can read.')
+      keepGames(games)
+      setGames(loadGames())
+      setNote(`${games.length === 1 ? '1 game' : `${games.length} games`} imported${skipped ? `, ${skipped} could not be read` : ''}`)
+    } catch { setError('The games could not be saved: there is no space left in this browser.') }
+  }
+
+  function exportAll() {
+    const url = URL.createObjectURL(new Blob([allPgn([...game.moves.length ? [game] : [], ...games])], { type: 'application/x-chess-pgn' }))
+    Object.assign(document.createElement('a'), { href: url, download: 'board2pgn-games.pgn' }).click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+
+  const changeDetails = details => setGame(g => ({ ...g, ...details }))
 
   const turn = useMemo(() => turnText(chessAt(game.moves)), [game.moves])
   const over = ['finished', 'error'].includes(status.state)
+
+  const { white, black, result, date, moves } = game
+  const room = useSharing(screen === 'game' && (source || showSaved) ? {
+    white, black, result, date, status: over ? 'finished' : paused ? 'paused' : 'playing',
+    moves: moves.map(({ san, gap, fen, t = 0 }) => gap ? { gap, fen, t } : { san, t }),
+  } : null)
+  useMoveSound(moves, game.id + source)
+
+  useEffect(() => {
+    document.title = screen === 'game' && source ? `${over ? status.text : paused ? 'Paused' : turn} · Board2PGN` : 'Board2PGN'
+  }, [screen, source, over, paused, turn])
+
+  useEffect(() => {
+    if (screen !== 'game' || !source) return
+    const onKey = e => {
+      if (e.key !== ' ' || e.target.closest('button, input, select, a, dialog, [role=button]') || over || at !== null) return
+      e.preventDefault()
+      changePaused(!wait.current.paused)
+    }
+    addEventListener('keydown', onKey)
+    return () => removeEventListener('keydown', onKey)
+  }, [screen, source, over, at])
+
+  // A video can be dropped anywhere on the first screen.
+  const drop = screen === 'home' && !opening && {
+    onDragOver: e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDropping(true) } },
+    onDragLeave: e => { if (!e.currentTarget.contains(e.relatedTarget)) setDropping(false) },
+    onDrop: e => {
+      e.preventDefault()
+      setDropping(false)
+      const [file] = e.dataTransfer.files
+      if (file) openAny(file)
+    },
+  }
+  const openAny = file => /\.pgn$/i.test(file.name) ? importPgn(file) : chooseFile(file)
+
   const shown = at !== null ? { state: 'paused', text: 'Looking back' }
     : adding && source === 'file' ? { state: 'moving', text: 'Waiting for your move' }
     : over ? status
@@ -434,16 +534,18 @@ export default function App() {
     : { state: status.state, text: status.text || turn }
 
   return (
-    <div className="app" data-screen={screen} data-source={source ?? 'none'} data-shape={size && size[0] > size[1] ? 'wide' : 'tall'}>
-      <header>
-        <h1>Board2PGN</h1>
+    <div className="app" data-screen={screen} data-source={source ?? 'none'} data-shape={size && size[0] > size[1] ? 'wide' : 'tall'} data-dropping={dropping || undefined} {...drop}>
+      <Header>
+        {screen === 'game' && <button id="open-share" onClick={() => setSharing(true)} data-live={room.room ? room.state ?? 'connecting' : undefined}><Icon name="share" /><span>{room.room ? nice(room.room) : 'Share'}</span></button>}
         {screen !== 'home' && <button id="go-home" onClick={() => goHome()}><Icon name="back" />Home</button>}
-      </header>
+      </Header>
       <main ref={main} tabIndex={-1}>
         {error && <p id="error" role="alert">{error}</p>}
+        {note && <p id="note" role="status">{note}</p>}
         {screen === 'home' && (
-          <Home game={game} opening={opening} onCamera={() => askToReplace(() => chooseCamera())} onResume={() => chooseCamera(undefined, 'saved')} onCancel={() => goHome()}
-            onFile={file => askToReplace(() => chooseFile(file))} onOpen={openSaved} onDelete={deleteSaved} />
+          <Home game={game} games={games} room={room} opening={opening} onCamera={() => chooseCamera()} onResume={() => chooseCamera(undefined, 'saved')} onCancel={() => goHome()}
+            onFile={file => chooseFile(file)} onExample={openExample} onOpen={openSaved} onDelete={deleteSaved}
+            onOpenGame={openEarlier} onDeleteGame={askToDelete} onImport={importPgn} onExport={exportAll} />
         )}
         <div id="work" {...sizes.props}>
           {/* The video stays mounted on every screen: it is the source of the analysis. */}
@@ -488,10 +590,11 @@ export default function App() {
             <Game game={game} sizes={sizes} turn={source ? null : turn} lost={lost} view={view} lookingBack={at !== null} onView={lookAt} onMove={ply => lookAt(ply, (game.moves[ply - 1].t ?? 0) / 1000)} onChange={changeMove} onKeep={() => lookAt(view + 1, at ?? undefined)}
               flipped={flipped} onFlip={() => setFlipped(!flipped)}
               onAdding={value => { wait.current.adding = value && source === 'file'; setAdding(value) }} onPlay={play} onUndo={undo}
-              onDismiss={() => setLost(false)} onDetails={details => setGame(g => ({ ...g, ...details }))} />
+              onDismiss={() => setLost(false)} onDetails={changeDetails} />
           )}
         </div>
       </main>
+      {sharing && <Dialog closable title="Share the game" onClose={() => setSharing(false)}><Share game={game} onDetails={changeDetails} sharing={{ ...room, start: () => { setShowSaved(true); room.start() } }} /></Dialog>}
       {question && (
         <Dialog title={question.title} onClose={() => setQuestion(null)}>
           <p>{question.text}</p>

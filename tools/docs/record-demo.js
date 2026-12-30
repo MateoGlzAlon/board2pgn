@@ -80,9 +80,8 @@ try {
 
   await caption('Board2PGN: film a real board, get the game as PGN', 2200)
 
-  const choose = async (game, replaces) => {
+  const choose = async game => {
     await app.setInputFiles('#video-file', game.file)
-    if (replaces) await press('#confirm-ok') // the new game replaces the saved one
     await app.waitForSelector('[data-screen=calibrate]')
     await page.evaluate(on => { document.getElementById('synthetic').hidden = !on }, game.synthetic)
   }
@@ -198,7 +197,7 @@ try {
   running = 'Another angle, with the camera above the board'
   await press('#go-home')
   await caption(running)
-  await choose(second, true)
+  await choose(second)
   await markCorners(second, 50)
   await press('#start')
   await app.waitForSelector('[data-screen=game]')

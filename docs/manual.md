@@ -12,6 +12,8 @@ Open [board2pgn.glzalomateo.dev](https://board2pgn.glzalomateo.dev) and go to st
 4. Play. The moves are recorded on their own.
 5. Press **Save PGN**, then **Download PGN**.
 
+No board at hand? Press **Try an example** to see it work with a short video.
+
 To stop the app, run `make deprovision`.
 
 On Windows, without `make`, use `docker compose up -d --build --wait` and `docker compose down`.
@@ -90,15 +92,57 @@ To see an earlier moment of a video without changing anything, press a move or d
 ## Replay and save
 
 1. Use the left and right arrow keys or the arrow buttons under the board, or press a move in the list.
-2. Press **Save PGN** and add the names and the result if you want.
-3. Press **Download PGN**. Any chess program can open the file.
+2. In a saved game, press **Play the game** (the triangle under the board) to watch it move by move.
+3. Press **Save PGN** and add the names and the result if you want.
+4. Press **Download PGN**, or **Copy** to paste it somewhere else. Any chess program can open it.
 
-The browser keeps the last game, until you run `make deprovision`: the app then deletes it the next time you open it. On the Home screen:
+The browser keeps your games, until you run `make deprovision`: the app then deletes them the next time you open it. On the Home screen, the last game has three buttons:
 
 - **View game** opens it.
 - **Continue with the camera** goes on from the last position. When you press **Start**, the app shows that position. Set up the real pieces like that and press **Yes, continue**.
 - **Delete** removes it.
-- **Use the camera** and **Open a video** start a new game. The app asks first, and the first move of the new game replaces the saved one.
+
+**Use the camera** and **Open a video** start a new game. With its first move, the one before goes to **Your games**, further down. There you can:
+
+- Open or delete each game, and search when there are more than six.
+- **Import PGN**, also by dropping the file on the page.
+- **Export all** in one PGN file. Do it before you clear the data of the browser, which also deletes the games.
+
+## Share a game
+
+Press **Share** at the top of the game. **A copy** gives a link, or a QR code, with all the moves inside. Whoever opens it can go through the game and save it. The link does not change when the game goes on.
+
+The link opens the public page, [board2pgn.glzalomateo.dev](https://board2pgn.glzalomateo.dev). The moves and the names travel inside the link, after the `#`, which browsers do not send to the server.
+
+## Watch several boards together
+
+A room shows the boards of several phones at once, live. It needs the app running on a computer (`make provision` or `npm run phone`) and all the devices on the same Wi-Fi. The online page has no rooms.
+
+**To show the games on a big screen:**
+
+1. On the Home screen of that computer, press **Open a room**.
+2. Each person scans the QR code with the phone. The first time, the browser warns about the certificate: choose to continue.
+3. To only watch, press a board. To add a board, press **Add my board** and start the game as usual.
+
+**To share a game that has already started:** press **Share**, then **Share live**, and let the others scan the code.
+
+- Only the moves and the names are sent, never the video. Whoever has the code can watch and add boards, but nobody can change the board of another person.
+- A phone that films has to keep the page open and visible. If it stops, its board says "Not connected" and comes back by itself.
+- **Stop sharing** takes your board out of the room.
+- The room is not saved anywhere. A board disappears two hours after its last sign of life, or when the app is stopped. **Save in my games** keeps a copy of a game you are watching.
+
+## Settings and keyboard
+
+The button with two sliders at the top opens the settings: light or dark, and a click or a voice that says each move.
+
+| Key | What it does |
+| --- | --- |
+| Left and right arrows | Move by move |
+| Space | Pause, or play a saved game |
+| F | Rotate the digital board |
+| A | Add a move |
+| S | Save the PGN |
+| Esc | Cancel |
 
 ## Without Docker
 
@@ -112,6 +156,7 @@ The browser keeps the last game, until you run `make deprovision`: the app then 
 - It has not been tested on a real phone, with a physical camera, or in Safari with the current model.
 - If a video is damaged in its last 4 seconds, Safari may finish without a warning. Check the last moves.
 - In difficult videos the app can miss moves or record a wrong one. Check the list and fix it as shown in "If something goes wrong".
+- Rooms have been tested with several browsers on one computer, not with real phones.
 
 ## Accuracy
 

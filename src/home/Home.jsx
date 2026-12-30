@@ -2,13 +2,16 @@ import picture from './board.webp'
 import Board from '../game/Board.jsx'
 import Icon from '../ui/Icon.jsx'
 import { chessAt, moveCount } from '../game/game.js'
+import { openingOf } from '../game/openings.js'
+import Rooms from '../live/Rooms.jsx'
+import Games, { dayOf } from './Games.jsx'
 
 // The same position in the picture and on the digital board.
 const EXAMPLE = [['e4'], ['e5'], ['Nf3'], ['Nc6'], ['Bc4'], ['Bc5'], ['c3'], ['Nf6'], ['d3', 'd2', 'd3']].map(([san, from, to]) => ({ san, from, to }))
 
-export default function Home({ game, opening, onCamera, onResume, onCancel, onFile, onOpen, onDelete }) {
+export default function Home({ game, opening, room, games, onCamera, onResume, onCancel, onFile, onExample, onOpen, onDelete, onOpenGame, onDeleteGame, onImport, onExport }) {
   const count = game.moves.length && moveCount(chessAt(game.moves))
-  const day = new Date(game.date + 'T12:00').toLocaleDateString('en', { day: 'numeric', month: 'long' })
+  const day = dayOf(game.date)
   return (
     <section id="home">
       <div id="intro">
@@ -24,12 +27,14 @@ export default function Home({ game, opening, onCamera, onResume, onCancel, onFi
             }} />
             <label htmlFor="video-file"><Icon name="video" />{opening === 'file' ? 'Opening the video…' : 'Open a video'}</label>
           </span>
+          {!opening || opening === 'example' ? <button id="open-example" className="quiet" disabled={!!opening} onClick={onExample}><Icon name="play" />{opening ? 'Loading the example…' : 'Try an example'}</button> : null}
           {opening && <button id="cancel-opening" className="quiet" onClick={onCancel}>Cancel</button>}
         </div>
+        {room.room && <Rooms room={room.room} onLeave={room.stop} />}
         {count > 0 && (
           <div id="saved">
-            <h3>Saved game</h3>
-            <p>{day}, {count} {count === 1 ? 'move' : 'moves'}</p>
+            <h3>Last game</h3>
+            <p>{[day, `${count} ${count === 1 ? 'move' : 'moves'}`, openingOf(game.moves)].filter(Boolean).join(' · ')}</p>
             <div className="row">
               <button id="open-saved" onClick={onOpen}>View game</button>
               <button id="resume-camera" disabled={!!opening} onClick={onResume}>Continue with the camera</button>
@@ -51,6 +56,10 @@ export default function Home({ game, opening, onCamera, onResume, onCancel, onFi
           <path className="grid-shadow" d="M200 122 726 155 760 671 55 612z" /><path className="grid" d="M200 122 726 155 760 671 55 612z" />
         </svg>
         <Board moves={EXAMPLE} ply={EXAMPLE.length} />
+      </div>
+      <div id="more">
+        <Games games={games} openingOf={openingOf} onOpen={onOpenGame} onDelete={onDeleteGame} onImport={onImport} onExport={onExport} />
+        {!room.room && room.info && <Rooms />}
       </div>
     </section>
   )

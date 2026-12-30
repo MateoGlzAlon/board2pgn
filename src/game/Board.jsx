@@ -13,8 +13,8 @@ const SHAPES = {
 
 // `turn` lets that side's pieces be moved by dragging them or by pressing a piece and then a square: onPick gets the
 // `legal` moves that fit (several for a promotion), and onIllegal the two squares if there is none.
-// With `adding`, the keyboard can reach the squares too. `flipped` shows it from Black's side.
-export default function Board({ moves, ply, turn, legal = [], adding, flipped, onPick, onIllegal }) {
+// Without `turn` it is only a picture; several on one page need another `id`, or null. With `adding`, the keyboard can reach the squares too. `flipped` shows it from Black's side.
+export default function Board({ id = 'board', moves, ply, turn, legal = [], adding, flipped, onPick, onIllegal }) {
   const last = moves[ply - 1]
   const [picked, setPicked] = useState(null)
   const [drag, setDrag] = useState(null) // { from, again, x, y } while a piece is held
@@ -88,7 +88,7 @@ export default function Board({ moves, ply, turn, legal = [], adding, flipped, o
   }))
   const held = drag && pieceAt(drag.from)
   return (
-    <div id="board">
+    <div id={id} className="board">
       <svg viewBox="0 0 360 360" role={adding ? 'group' : 'img'} aria-label={`Digital board${last?.from ? `, last move ${last.from} to ${last.to}` : ''}`} {...pointer}>
         {squares}
         {held && <g className={`piece held ${held.color}`} transform={`translate(${drag.x - 22.5} ${drag.y - 22.5})`}>{SHAPES[held.type]}</g>}

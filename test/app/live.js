@@ -1,0 +1,134 @@
+// Two people film a board, others follow them: npm run test:live [screenshot folder]
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { chromium } from 'playwright'
+import { createServer } from 'vite'
+
+const out = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'board2pgn-live-'))
+const clip = join(out, 'clip.webm')
+execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=black:s=640x480:r=10:d=6', '-c:v', 'libvpx', '-b:v', '200k', clip])
+const CORNERS = '?corners=120,60,520,60,600,440,40,440'
+
+const start = port => createServer({ mode: 'fake', logLevel: 'error', server: { port, strictPort: !!port, hmr: false, ws: false } }).then(s => s.listen())
+let server = await start(0)
+const url = server.resolvedUrls.local[0], { port } = new URL(url)
+const browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] })
+const errors = []
+
+async function open(path = '', size = { width: 1280, height: 800 }) {
+  const context = await browser.newContext({ viewport: size, permissions: ['camera', 'clipboard-read', 'clipboard-write'], hasTouch: size.width < 500 })
+  await context.route('**/live/info', route => route.fulfill({ json: { address: 'https://192.168.1.20:8443' } })) // the test server is only for this computer
+  const page = await context.newPage()
+  page.setDefaultTimeout(6000)
+  page.on('pageerror', e => errors.push(e.message))
+  await page.goto(url + path)
+  return page
+}
+const shot = (page, name) => page.screenshot({ path: join(out, name + '.png') })
+const waitMoves = (page, list) => page.waitForFunction(list => [...document.querySelectorAll('#moves button')].map(b => b.dataset.san).join() === list, list.join())
+const cards = (page, n) => page.waitForFunction(n => document.querySelectorAll('.card').length === n, n)
+const noOverflow = async page => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'overflows sideways')
+const drag = async (page, from, to) => {
+  const middle = async square => {
+    const b = await page.locator(`#game [data-square=${square}] > rect`).first().boundingBox()
+    return [b.x + b.width / 2, b.y + b.height / 2]
+  }
+  await page.mouse.move(...await middle(from))
+  await page.mouse.down()
+  await page.mouse.move(...await middle(to), { steps: 4 })
+  await page.mouse.up()
+}
+
+try {
+  // A first player shares the game that is being filmed
+  const first = await open(CORNERS)
+  await first.setInputFiles('#video-file', clip)
+  await waitMoves(first, ['e4', 'e5', 'Nf3', 'Nc6'])
+  await first.click('#open-share')
+  await first.locator('#share-live').waitFor()
+  await shot(first, 'share-1')
+  await first.click('#share-live')
+  await first.locator('#share-state[data-state=live]').waitFor()
+  const room = (await first.locator('#room-code strong').textContent()).replace(' ', '')
+  assert.match(room, /^[A-HJ-NP-Z2-9]{6}$/)
+  await shot(first, 'share-2-live')
+  await first.keyboard.press('Escape')
+
+  // A phone comes late, and sees everything
+  const phone = await open(`#room=${room}`, { width: 390, height: 844 })
+  await cards(phone, 1)
+  await noOverflow(phone)
+  await shot(phone, 'room-phone')
+  await phone.click('.card')
+  await waitMoves(phone, ['e4', 'e5', 'Nf3', 'Nc6'])
+  await noOverflow(phone)
+  await shot(phone, 'follow-phone')
+
+  // An undone move and another one instead
+  await first.click('#undo')
+  await waitMoves(phone, ['e4', 'e5', 'Nf3'])
+  await drag(first, 'd7', 'd6')
+  await waitMoves(phone, ['e4', 'e5', 'Nf3', 'd6'])
+
+  // Looking back does not move when a new one arrives
+  await phone.click('#first')
+  await phone.click('#next')
+  await drag(first, 'd2', 'd4')
+  await waitMoves(phone, ['e4', 'e5', 'Nf3', 'd6', 'd4'])
+  assert.equal(await phone.locator('#position').textContent(), 'Move 1, White')
+  await phone.click('#last')
+  assert.equal(await phone.locator('#position').textContent(), 'Latest move')
+  await phone.click('#flip')
+  await phone.click('#keep')
+  await phone.getByText('Saved', { exact: true }).waitFor()
+
+  // Another phone adds its own board to the room, with the camera
+  const second = await open(`${CORNERS}#join=${room}`, { width: 390, height: 844 })
+  await second.locator('#rooms[data-joined]').waitFor()
+  await noOverflow(second)
+  await shot(second, 'joined-phone')
+  await second.click('#use-camera')
+  await waitMoves(second, ['e4', 'e5'])
+  const wall = await open(`#room=${room}`)
+  await cards(wall, 2)
+  await noOverflow(wall)
+  await shot(wall, 'room-two-boards')
+
+  // The relay is started again: the boards come back by themselves
+  await server.close()
+  await wall.locator('#room-head [role=status]', { hasText: 'Connecting' }).waitFor()
+  server = await start(+port)
+  await wall.locator('#room-head [role=status]', { hasText: '2 boards' }).waitFor({ timeout: 40000 })
+
+  // Sharing stops
+  await first.click('#open-share')
+  await first.click('#stop-sharing')
+  await cards(wall, 1)
+
+  // An empty room shows its code
+  const empty = await open()
+  await empty.click('#new-room')
+  await empty.locator('#empty-room').waitFor()
+  await noOverflow(empty)
+  await shot(empty, 'room-empty')
+
+  // A wrong link says so
+  const wrong = await open('#game=AAAA')
+  await wrong.getByText('This link does not work').waitFor()
+
+  // A copy of the game opens without the relay
+  await first.click('#copy-game')
+  const link = await first.evaluate(() => navigator.clipboard.readText())
+  const copy = await open(link.slice(link.indexOf('#')))
+  await waitMoves(copy, ['e4', 'e5', 'Nf3', 'd6', 'd4'])
+  await shot(copy, 'copy')
+
+  assert.deepEqual(errors, [])
+  console.log(`Live OK. Screenshots in ${out}`)
+} finally {
+  await browser.close()
+  await server.close()
+}

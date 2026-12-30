@@ -17,9 +17,11 @@
 - Accepts only legal moves when you correct the game by hand.
 - Lets you change any move: right-click it and press **Change**. A video goes on from there.
 - Lets you rotate the digital board, and change its size and that of the video.
-- Saves the game as PGN, which any chess program can open.
+- Saves the game as PGN, which any chess program can open, and keeps your earlier games in the browser.
+- Shares a game: a QR code or a link with all its moves inside.
+- Shows several boards together, live: each phone scans the code of a room to watch, or to add its own board. This needs the app running on a computer of yours; the online version has no rooms.
 
-The video never leaves your device: the model runs in the browser.
+The video never leaves your device: the model runs in the browser. When you share a game live, only its moves and the names are sent.
 
 ## Quick start
 
@@ -31,7 +33,7 @@ cd board2pgn
 make provision     # build and start the app
 ```
 
-Open `http://localhost:8080`. To stop the app, run `make deprovision`. It also makes the app delete the game saved in the browser the next time you open it, so download its PGN first if you want to keep it.
+Open `http://localhost:8080`. To stop the app, run `make deprovision`. It also makes the app delete the games saved in the browser the next time you open it, so export them first if you want to keep them.
 
 **On a phone:** connect it to the same Wi-Fi and open the `https://…:8443` address that `make provision` prints. The browser warns you about the certificate because it is self-signed: choose to continue.
 
@@ -58,7 +60,9 @@ Open `http://localhost:8080`. To stop the app, run `make deprovision`. It also m
 3. The app keeps the 60 legal games that best explain all the frames so far and shows the best one, so it can correct an earlier move by itself.
 4. If the board does not match that game for 10 seconds, it warns you.
 
-There is no server: the network runs in the browser, with [ONNX Runtime Web](https://onnxruntime.ai). It was trained only on synthetic pictures, and [src/model/](src/model/README.md) has everything to train it again. The rules come from [chess.js](https://github.com/jhlywa/chess.js).
+The network runs in the browser, with [ONNX Runtime Web](https://onnxruntime.ai). It was trained only on synthetic pictures, and [src/model/](src/model/README.md) has everything to train it again. The rules come from [chess.js](https://github.com/jhlywa/chess.js).
+
+Only the live rooms use a server: a [small relay](server/relay.js) that passes the moves from one browser to the others. It starts with the app, keeps everything in memory and forgets a board two hours after its last sign of life.
 
 ## Accuracy
 
@@ -88,7 +92,8 @@ npm test        # the tests
 
 | Folder | What is in it |
 | --- | --- |
-| `src/` | The app, with a folder for each part: `home`, `corners`, `video`, `model`, `game` and `ui` |
+| `src/` | The app, with a folder for each part: `home`, `corners`, `video`, `model`, `game`, `share`, `live` and `ui` |
+| `server/` | The relay of the live rooms |
 | `test/` | The tests, and in `test/app` a walk through the whole app |
 | `tools/` | Measures the detector, makes the synthetic videos and the pictures of these pages |
 | `docs/` | The manual, the results and the demo |
