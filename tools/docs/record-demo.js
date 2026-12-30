@@ -268,7 +268,7 @@ try {
   await app.evaluate(room => { location.hash = `room=${room}` }, room)
   await caption('9. A room shows several boards at once, each from its own phone')
   await app.waitForFunction(() => document.querySelectorAll('.card').length === 2)
-  await moveTo('#room-head h2')
+  await page.mouse.move(VIEW.width / 2, 400, { steps: 20 }) // between the boards
   await page.waitForTimeout(1500)
   for (const { san, uci } of first.expected.slice(START, START + 4)) {
     for (const square of [uci.slice(0, 2), uci.slice(2, 4)]) {
