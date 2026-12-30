@@ -35,7 +35,9 @@ function play(board) {
   } catch { return null }
 }
 
-const noteOf = ({ status, online }) => status === 'finished' ? 'Finished' : !online ? 'Not connected' : status === 'paused' ? 'Paused' : undefined
+const stateOf = ({ status, online }) => status === 'finished' ? 'finished' : !online ? 'offline' : status === 'paused' ? 'paused' : 'live'
+const NOTES = { finished: 'Finished', offline: 'Not connected', paused: 'Paused' }
+const noteOf = board => NOTES[stateOf(board)]
 
 function Card({ board, onOpen }) {
   const opening = useMemo(() => openingOf(board.moves), [board.moves])
@@ -46,7 +48,7 @@ function Card({ board, onOpen }) {
         <Board id={null} moves={board.moves} ply={board.moves.length} />
         <span className="card-name">{board.title}</span>
         <span>{RESULTS[board.result] ?? board.turn}<span className="hint">{[last, board.material].filter(Boolean).map(text => ` · ${text}`)}</span></span>
-        <span className="hint">{note ?? (opening || 'Live')}</span>
+        <span className="hint card-state" data-state={stateOf(board)}>{note ?? ['Live', opening].filter(Boolean).join(' · ')}</span>
       </button>
     </li>
   )

@@ -63,7 +63,7 @@ export default function Rooms({ disabled, names, onNames, onCamera }) {
   return <>
     <Tile id="join-viewer" icon="screen" title="Join a room as a viewer" text="Follow the games of others" disabled={disabled} onClick={() => setJoining('viewer')} />
     <Tile id="join-camera" icon="live" title="Join a room as a camera" text="Show your board to others" disabled={disabled} onClick={() => setJoining('camera')} />
-    <Tile id="new-room" icon="boards" title="Open a room" text="Several boards on this screen" disabled={disabled} onClick={() => enter(newRoom())} />
+    <Tile id="new-room" data-wide icon="boards" title="Open a room" text="Several boards on this screen" disabled={disabled} onClick={() => enter(newRoom())} />
     {joining && <Join filming={joining === 'camera'} names={names} onNames={onNames} onCamera={onCamera} onClose={() => setJoining(null)} />}
   </>
 }

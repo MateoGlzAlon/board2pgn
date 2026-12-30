@@ -101,7 +101,7 @@ The browser keeps your games, until you run `make deprovision`: the app then del
 
 - **View game** opens it.
 - **Continue with the camera** goes on from the last position. When you press **Start**, the app shows that position. Set up the real pieces like that and press **Yes, continue**.
-- **Delete** removes it.
+- The bin deletes it.
 
 **Use the camera** and **Open a video** start a new game. With its first move, the one before goes to **Your games**, further down. There you can:
 
@@ -126,7 +126,8 @@ Without `make`, tell the app the address of the computer, or the code cannot be 
 1. On the Home screen of that computer, press **Open a room**.
 2. Each person scans the QR code with the phone. The first time, the browser warns about the certificate: choose to continue.
 3. The button with four corners fills the screen. The code stays in sight, so more people can join.
-4. To only watch, press a board. To add a board, press **Add my board**, write the names if you want and start the game as usual.
+4. The dot of each board is green while its game goes on, amber when it is paused and grey when it is finished or not connected.
+5. To only watch, press a board. To add a board, press **Add my board**, write the names if you want and start the game as usual.
 
 With the app already open, there is no need to scan: on the Home screen, press **Join a room as a viewer** or **Join a room as a camera** and write the six letters and numbers of the room.
 

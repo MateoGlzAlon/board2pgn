@@ -22,8 +22,7 @@ export default function Home({ game, opening, room, names, onNames, games, onCam
         {room.room && <Joined room={room.room} names={names} onNames={onNames} onLeave={room.stop} />}
         <div className="tiles">
           <Tile id="use-camera" className="primary" icon="camera" title={opening === 'camera' ? 'Opening the camera…' : 'Use the camera'} text="Record the game on your board" disabled={!!opening} onClick={onCamera} />
-          {rooms && <Rooms disabled={!!opening} names={names} onNames={onNames} onCamera={onCamera} />}
-          <span className="file" data-wide={!rooms || undefined}>
+          <span className="file">
             <input type="file" id="video-file" accept="video/*" disabled={!!opening} onChange={e => {
               const [file] = e.target.files
               if (file) onFile(file)
@@ -31,11 +30,11 @@ export default function Home({ game, opening, room, names, onNames, games, onCam
             }} />
             <label className="tile" htmlFor="video-file"><TileText icon="video" title={opening === 'file' ? 'Opening the video…' : 'Open a video'} text="Read a game filmed before" /></label>
           </span>
+          <Tile id="open-example" icon="play" title={opening === 'example' ? 'Loading the example…' : 'Try an example'} text="See it work without a board" disabled={!!opening} onClick={onExample} />
+          {rooms && <Rooms disabled={!!opening} names={names} onNames={onNames} onCamera={onCamera} />}
         </div>
-        <div className="row">
-          {!opening || opening === 'example' ? <button id="open-example" className="quiet" disabled={!!opening} onClick={onExample}><Icon name="play" />{opening ? 'Loading the example…' : 'Try an example'}</button> : null}
-          {opening && <button id="cancel-opening" className="quiet" onClick={onCancel}>Cancel</button>}
-        </div>
+        {opening ? <button id="cancel-opening" className="quiet" onClick={onCancel}>Cancel</button>
+          : <p className="hint">Start from the initial position, with all 64 squares in the picture, and keep the camera still. The video never leaves this device.</p>}
         {count > 0 && (
           <div id="saved">
             <h3>Last game</h3>
@@ -43,11 +42,10 @@ export default function Home({ game, opening, room, names, onNames, games, onCam
             <div className="row">
               <button id="open-saved" onClick={onOpen}>View game</button>
               <button id="resume-camera" disabled={!!opening} onClick={onResume}>Continue with the camera</button>
-              <button id="delete-saved" className="danger" disabled={!!opening} onClick={onDelete}>Delete</button>
+              <button id="delete-saved" className="quiet bin" aria-label="Delete the last game" title="Delete" disabled={!!opening} onClick={onDelete}><Icon name="bin" /></button>
             </div>
           </div>
         )}
-        <p className="hint">Start from the initial position, with all 64 squares in the picture, and keep the camera still. The video never leaves this device.</p>
       </div>
       <div id="example" aria-hidden="true">
         <svg viewBox="0 0 900 720">

@@ -85,7 +85,7 @@ function Row({ game, openingOf, onOpen, onDelete }) {
       </div>
       <div className="games-actions row">
         {info && <button aria-label={`Open ${about}`} onClick={() => onOpen(game)}>Open</button>}
-        <button className="danger" aria-label={`Delete ${about}`} onClick={() => onDelete(game)}>Delete</button>
+        <button className="quiet bin" aria-label={`Delete ${about}`} title="Delete" onClick={() => onDelete(game)}><Icon name="bin" /></button>
       </div>
     </li>
   )
