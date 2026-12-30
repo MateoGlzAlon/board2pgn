@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import Board from '../game/Board.jsx'
-import { buildPgn, chessAt, turnText } from '../game/game.js'
+import { buildPgn, chessAt, loadGame, materialText, saveGame, turnText } from '../game/game.js'
 import { keepGame } from '../game/library.js'
 import MoveList from '../game/MoveList.jsx'
 import { openingOf } from '../game/openings.js'
@@ -24,6 +24,7 @@ export default function Viewer({ game, title, note, saveId }) {
   const ply = Math.min(view ?? moves.length, moves.length)
   const chess = useMemo(() => chessAt(moves, ply), [moves, ply])
   const turn = useMemo(() => turnText(chessAt(moves)), [moves])
+  const material = materialText(chess)
   const opening = useMemo(() => openingOf(moves), [moves])
   const goTo = n => setView(n >= moves.length ? null : Math.max(0, n))
   useMoveSound(moves)
@@ -43,7 +44,9 @@ export default function Viewer({ game, title, note, saveId }) {
   function save() {
     try {
       const { white, black, result, date } = game
-      keepGame({ id: saveId, moves, white, black, result, date })
+      const copy = { id: saveId, moves, white, black, result, date }
+      if (loadGame().id === saveId) saveGame(copy) // it was saved before, and opened
+      else keepGame(copy)
       setSaved('Saved')
     } catch { setSaved('Cannot save') }
   }
@@ -58,7 +61,7 @@ export default function Viewer({ game, title, note, saveId }) {
       <div id="viewed">
         <h2>{title ?? playersOf(game)}</h2>
         <p role="status">{RESULTS[game.result] ?? turn}{note && <span className="hint"> · {note}</span>}</p>
-        {opening && <p className="hint">{opening}</p>}
+        {(material || opening) && <p className="hint">{[material, opening].filter(Boolean).join(' · ')}</p>}
       </div>
       <div id="record">
         <div id="moves-title"><h2>Moves</h2></div>

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import Board from '../game/Board.jsx'
-import { chessAt, turnText } from '../game/game.js'
+import { chessAt, materialText, turnText } from '../game/game.js'
 import { openingOf } from '../game/openings.js'
 import { dayOf } from '../home/Games.jsx'
 import { nice } from '../share/address.js'
@@ -12,8 +12,15 @@ import Icon from '../ui/Icon.jsx'
 import { relayInfo, watch } from './live.js'
 import Viewer, { playersOf, RESULTS } from './Viewer.jsx'
 
+const known = new WeakMap() // the boards that have not changed are not played again
+
 // What comes from other devices is not to be trusted: a board that does not follow the rules is not shown.
-function read(board, i) {
+function read(board) {
+  if (!known.has(board)) known.set(board, play(board))
+  return known.get(board)
+}
+
+function play(board) {
   try {
     const moves = board.moves.map(m => m.gap ? { gap: true, fen: m.fen, t: m.t } : { san: m.san, t: m.t })
     const chess = chessAt([])
@@ -21,25 +28,42 @@ function read(board, i) {
       if (m.gap) chess.load(m.fen)
       else { const { san, from, to } = chess.move(m.san); Object.assign(m, { san, from, to }) }
     }
-    return { ...board, moves, turn: turnText(chess), title: playersOf(board, `Board ${i + 1}`) }
+    return { ...board, moves, turn: turnText(chess), material: materialText(chess) }
   } catch { return null }
 }
 
-const noteOf = board => !board.online ? 'Not connected' : { paused: 'Paused', finished: 'Finished' }[board.status]
+const noteOf = ({ status, online }) => status === 'finished' ? 'Finished' : !online ? 'Not connected' : status === 'paused' ? 'Paused' : undefined
 
 function Card({ board, onOpen }) {
   const opening = useMemo(() => openingOf(board.moves), [board.moves])
   const last = board.moves.at(-1)?.san, note = noteOf(board)
   return (
     <li>
-      <button className="card" data-online={board.online} onClick={onOpen} aria-label={`Follow ${board.title}`}>
+      <button className="card" data-online={board.online || board.status === 'finished'} onClick={onOpen} aria-label={`Follow ${board.title}`}>
         <Board id={null} moves={board.moves} ply={board.moves.length} />
         <span className="card-name">{board.title}</span>
-        <span>{RESULTS[board.result] ?? board.turn}{last && <span className="hint"> · {last}</span>}</span>
+        <span>{RESULTS[board.result] ?? board.turn}<span className="hint">{[last, board.material].filter(Boolean).map(text => ` · ${text}`)}</span></span>
         <span className="hint">{note ?? (opening || 'Live')}</span>
       </button>
     </li>
   )
+}
+
+// A screen on the wall must not go to sleep. The browser drops the lock each time the page is hidden.
+function useAwake() {
+  useEffect(() => {
+    let lock, gone = false
+    const ask = async () => {
+      if (document.visibilityState !== 'visible') return
+      try {
+        lock = await navigator.wakeLock?.request('screen')
+        if (gone) lock?.release()
+      } catch { /* low battery */ }
+    }
+    ask()
+    document.addEventListener('visibilitychange', ask)
+    return () => { gone = true; document.removeEventListener('visibilitychange', ask); lock?.release() }
+  }, [])
 }
 
 // All the boards that share the code `room`. A phone that comes from the QR can watch, or add its own board.
@@ -51,9 +75,10 @@ export default function Room({ room }) {
   const [inviting, setInviting] = useState(false)
   useEffect(() => { relayInfo().then(setInfo, () => setInfo(null)) }, [])
   useEffect(() => watch({ room, onBoards: setRaw, onState: setState }), [room])
+  useAwake()
   useEffect(() => { document.title = `Room ${nice(room)} · Board2PGN` }, [room])
 
-  const boards = useMemo(() => (raw ?? []).map(read).filter(Boolean), [raw])
+  const boards = useMemo(() => (raw ?? []).map(read).flatMap((board, i) => board ? [{ ...board, title: playersOf(board, `Board ${i + 1}`) }] : []), [raw])
   const one = boards.find(b => b.id === followed)
   useEffect(() => { scrollTo(0, 0) }, [followed])
   useEffect(() => {
@@ -71,7 +96,7 @@ export default function Room({ room }) {
           : <a id="go-home" className="button" href="#"><Icon name="back" />Home</a>}
       </Header>
       <main tabIndex={-1}>
-        {one ? <Viewer key={one.id} game={one} title={one.title} note={noteOf(one)} saveId={`${one.id}-${one.moves[0]?.t ?? 0}`} /> : (
+        {one ? <Viewer key={one.id} game={one} title={one.title} note={noteOf(one)} saveId={`${one.id}-${one.game}`} /> : (
           <div id="room">
             <div id="room-head">
               <div>

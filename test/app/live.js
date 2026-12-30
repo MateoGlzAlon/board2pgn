@@ -97,6 +97,41 @@ try {
   await noOverflow(wall)
   await shot(wall, 'room-two-boards')
 
+  // Home, and then an earlier game: the room is told, and sees the other game only when asked
+  await second.click('#go-home')
+  await wall.locator('.card').nth(1).locator('.hint', { hasText: 'Paused' }).waitFor()
+  await second.click('#resume-camera')
+  await second.locator('[data-screen=calibrate], [data-screen=game]').first().waitFor()
+  await second.click('#go-home')
+  await second.setInputFiles('#pgn-file', { name: 'old.pgn', mimeType: 'text/plain', buffer: Buffer.from('[White "Ada"]\n\n1. c4 c5 *') })
+  await second.getByRole('button', { name: /^Open Ada/ }).click()
+  await second.waitForTimeout(400)
+  assert.equal(await wall.getByText('Ada – Black').count(), 0)
+  await second.click('#open-share')
+  await second.locator('#share-live', { hasText: 'Show it in the room' }).click()
+  await wall.getByText('Ada – Black').waitFor()
+  await second.keyboard.press('Escape')
+
+  // Two games of the same board are two saved games
+  const follower = await open(`#room=${room}`)
+  const saveSecond = async () => {
+    await follower.locator('.card').nth(1).click()
+    await follower.click('#keep')
+    await follower.getByText('Saved', { exact: true }).waitFor()
+    await follower.click('#all-boards')
+  }
+  await cards(follower, 2)
+  await saveSecond()
+  await second.click('#go-home')
+  await second.setInputFiles('#pgn-file', { name: 'other.pgn', mimeType: 'text/plain', buffer: Buffer.from('[White "Bea"]\n\n1. b3 b6 *') })
+  await second.getByRole('button', { name: /^Open Bea/ }).click()
+  await second.click('#open-share')
+  await second.click('#share-live')
+  await second.keyboard.press('Escape')
+  await follower.getByText('Bea – Black').waitFor()
+  await saveSecond()
+  assert.deepEqual(await follower.evaluate(() => JSON.parse(localStorage['board2pgn-games']).map(g => g.white)), ['Bea', 'Ada'])
+
   // The relay is started again: the boards come back by themselves
   await server.close()
   await wall.locator('#room-head [role=status]', { hasText: 'Connecting' }).waitFor()

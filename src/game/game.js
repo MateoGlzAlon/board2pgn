@@ -58,6 +58,18 @@ export function turnText(chess) {
   return `${SIDES[chess.turn()]} to move${chess.isCheck() ? ', in check' : ''}`
 }
 
+const WORTH = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 }
+
+// Who has more material and by how much, such as "White +3", or nothing if it is even.
+export function materialText(chess) {
+  const sum = chess.board().flat().reduce((n, piece) => n + (piece ? WORTH[piece.type] * (piece.color === 'w' ? 1 : -1) : 0), 0)
+  return sum ? `${SIDES[sum > 0 ? 'w' : 'b']} +${Math.abs(sum)}` : ''
+}
+
+// The analysis page of Lichess, which reads the moves from its address. A game with a gap cannot be written there.
+export const lichessUrl = moves => moves.some(m => m.gap) ? null
+  : 'https://lichess.org/analysis/pgn/' + moves.map(m => encodeURIComponent(m.san.replace(/[+#]/g, ''))).join('_')
+
 const KEY = 'board2pgn'
 
 // Not crypto.randomUUID, which is missing on http pages.

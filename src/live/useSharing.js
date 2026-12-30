@@ -35,6 +35,7 @@ export function useSharing(board) {
   const [state, setState] = useState(null) // live | offline | refused
   const publisher = useRef(null)
   const version = useRef(0)
+  const last = useRef(null) // { id, board } that the room has
 
   useEffect(() => { relayInfo().then(setInfo, () => setInfo(null)) }, [])
   useEffect(() => {
@@ -47,17 +48,22 @@ export function useSharing(board) {
     if (!shared || !info) return
     setState(null)
     const mine = publisher.current = publish({ ...shared, onState: setState })
-    return () => { mine.stop(); publisher.current = null }
+    return () => { mine.leave(); publisher.current = null } // stop() takes the board out of the room, before this
   }, [shared, !info])
 
   const text = board && JSON.stringify(board)
   useEffect(() => {
-    if (text) publisher.current?.update({ version: Date.now() * 100 + version.current++ % 100, ...JSON.parse(text) })
+    if (!publisher.current) return
+    if (!text && last.current?.id !== shared.id) return
+    const next = text ? JSON.parse(text) : { ...last.current.board }
+    if (!text && next.status === 'playing') next.status = 'paused' // the person went back to Home
+    last.current = { id: shared.id, board: next }
+    publisher.current.update({ version: Date.now() * 100 + version.current++ % 100, ...next })
   }, [text, shared, !info])
 
   return {
     info, state, room: shared?.room ?? null,
     start: () => setShared(share(newRoom())),
-    stop: () => { save(null); setShared(null); setState(null) },
+    stop: () => { publisher.current?.stop(); save(null); setShared(null); setState(null) },
   }
 }

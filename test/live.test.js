@@ -9,7 +9,7 @@ import liveRelay from '../server/vite-plugin.js'
 import { cleanRoom, newRoom, publish, relayInfo, watch } from '../src/live/live.js'
 
 const ROOM = 'ABC234', A = 'boardaaa', B = 'boardbbb', KEY = 'k'.repeat(16), OTHER = 'o'.repeat(16)
-const board = (sans = ['e4'], more) => ({ version: 1, white: 'Ann', black: 'Bob', result: '*', date: '2026-12-30', status: 'playing', moves: sans.map((san, i) => ({ san, t: i * 1000 })), ...more })
+const board = (sans = ['e4'], more) => ({ version: 1, game: 'g1', white: 'Ann', black: 'Bob', result: '*', date: '2026-12-30', status: 'playing', moves: sans.map((san, i) => ({ san, t: i * 1000 })), ...more })
 
 async function start(t, options) {
   const relay = createRelay(options)
@@ -84,7 +84,7 @@ test('a board belongs to the first key', async t => {
 test('wrong addresses and shapes are refused', async t => {
   const { put, call } = await start(t)
   const wrong = [
-    'null', '{', '[]', board([], { white: 'x'.repeat(81) }), board([], { result: '2-0' }), board([], { version: 'x' }), board([], { moves: {} }),
+    'null', '{', '[]', board([], { white: 'x'.repeat(81) }), board([], { result: '2-0' }), board([], { game: 7 }), board([], { version: 'x' }), board([], { moves: {} }),
     board([], { moves: [null] }), board([], { moves: [{ san: 'x'.repeat(11), t: 0 }] }), board([], { moves: [{ san: 'e4', t: -1 }] }), board([], { moves: [{ gap: true, t: 0 }] }),
     board(Array(1001).fill('e4')),
   ]
@@ -254,6 +254,19 @@ test('the publisher sends only the last state, one request at a time, and repeat
   assert.equal(calls.length, 5)
   assert.equal(most(), 1)
   assert.deepEqual(states, ['live'])
+})
+
+test('leaving keeps the board in the room, and stopping takes it out', async t => {
+  for (const way of ['leave', 'stop']) {
+    const { calls, board: mine, tick } = fakeServer(t)
+    mine.update(board())
+    tick(100)
+    await calls.at(-1).answer(204)
+    mine[way]()
+    tick(60_000)
+    assert.deepEqual(calls.map(c => c.method), way === 'stop' ? ['PUT', 'DELETE'] : ['PUT'])
+    t.mock.timers.reset()
+  }
 })
 
 test('the publisher waits longer after each failure, and stops at another key', async t => {

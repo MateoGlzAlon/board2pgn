@@ -25,5 +25,8 @@ function Page() {
 renameSaved()
 forgetOldGame(import.meta.env.VITE_DEPROVISIONED)
 applyTheme()
-if (import.meta.env.PROD) navigator.serviceWorker?.register('/sw.js').catch(() => {}) // not with a self-signed certificate
+// A file dropped by mistake would open instead of the app, in the middle of a game.
+for (const type of ['dragover', 'drop']) addEventListener(type, e => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault() })
+// On localhost the app would still open after `make deprovision`.
+if (import.meta.env.PROD && location.hostname !== 'localhost') navigator.serviceWorker?.register('/sw.js').catch(() => {}) // not with a self-signed certificate
 createRoot(document.getElementById('root')).render(<StrictMode><Page /></StrictMode>)

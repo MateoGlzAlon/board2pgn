@@ -493,8 +493,9 @@ export default function App() {
   const over = ['finished', 'error'].includes(status.state)
 
   const { white, black, result, date, moves } = game
-  const room = useSharing(screen === 'game' && (source || showSaved) ? {
-    white, black, result, date, status: over ? 'finished' : paused ? 'paused' : 'playing',
+  const showing = screen === 'game' && !!(source || showSaved)
+  const room = useSharing(showing ? {
+    game: game.id,    white, black, result, date, status: over ? 'finished' : paused ? 'paused' : 'playing',
     moves: moves.map(({ san, gap, fen, t = 0 }) => gap ? { gap, fen, t } : { san, t }),
   } : null)
   useMoveSound(moves, game.id + source)
@@ -536,12 +537,12 @@ export default function App() {
   return (
     <div className="app" data-screen={screen} data-source={source ?? 'none'} data-shape={size && size[0] > size[1] ? 'wide' : 'tall'} data-dropping={dropping || undefined} {...drop}>
       <Header>
-        {screen === 'game' && <button id="open-share" onClick={() => setSharing(true)} data-live={room.room ? room.state ?? 'connecting' : undefined}><Icon name="share" /><span>{room.room ? nice(room.room) : 'Share'}</span></button>}
+        {screen === 'game' && <button id="open-share" onClick={() => setSharing(true)} data-live={room.room && showing ? room.state ?? 'connecting' : undefined}><Icon name="share" /><span>{room.room && showing ? nice(room.room) : 'Share'}</span></button>}
         {screen !== 'home' && <button id="go-home" onClick={() => goHome()}><Icon name="back" />Home</button>}
       </Header>
       <main ref={main} tabIndex={-1}>
         {error && <p id="error" role="alert">{error}</p>}
-        {note && <p id="note" role="status">{note}</p>}
+        {note && screen === 'home' && <p id="note" role="status">{note}</p>}
         {screen === 'home' && (
           <Home game={game} games={games} room={room} opening={opening} onCamera={() => chooseCamera()} onResume={() => chooseCamera(undefined, 'saved')} onCancel={() => goHome()}
             onFile={file => chooseFile(file)} onExample={openExample} onOpen={openSaved} onDelete={deleteSaved}
@@ -594,7 +595,7 @@ export default function App() {
           )}
         </div>
       </main>
-      {sharing && <Dialog closable title="Share the game" onClose={() => setSharing(false)}><Share game={game} onDetails={changeDetails} sharing={{ ...room, start: () => { setShowSaved(true); room.start() } }} /></Dialog>}
+      {sharing && <Dialog closable title="Share the game" onClose={() => setSharing(false)}><Share game={game} onDetails={changeDetails} sharing={{ ...room, showing, start: () => { setShowSaved(true); if (!room.room) room.start() } }} /></Dialog>}
       {question && (
         <Dialog title={question.title} onClose={() => setQuestion(null)}>
           <p>{question.text}</p>

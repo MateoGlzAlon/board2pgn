@@ -4,7 +4,7 @@ import CopyButton from '../ui/CopyButton.jsx'
 import Dialog from '../ui/Dialog.jsx'
 import Grip from '../ui/Grip.jsx'
 import Icon from '../ui/Icon.jsx'
-import { buildPgn, chessAt, NAMES, SIDES } from './game.js'
+import { buildPgn, chessAt, lichessUrl, materialText, NAMES, SIDES } from './game.js'
 import MoveList from './MoveList.jsx'
 import { openingOf } from './openings.js'
 import Replay from './Replay.jsx'
@@ -79,7 +79,7 @@ export default function Game({ game, sizes, turn, lost, view, lookingBack, onVie
               text={adding.warning ?? (adding.change ? 'Make the move that was really played: drag the piece on the digital board.' : 'Drag a piece on the digital board, or press it and then its square.')} />
             : lost && !lookingBack && <Choice type="warning" text="The real board does not match. Put the pieces back or add the missing move." cancel="Ignore" onCancel={onDismiss} />}
         </div>
-        <div id="moves-title"><h2>Moves</h2><span className="hint">{[turn, opening].filter(Boolean).join(' · ')}</span></div>
+        <div id="moves-title"><h2>Moves</h2><span className="hint">{[turn, materialText(chess), opening].filter(Boolean).join(' · ')}</span></div>
         <MoveList moves={moves} ply={ply} onSelect={n => goTo(n, onMove)} onChange={change} />
         <div id="actions">
           {lookingBack || !live || adding?.change ? <button id="change" disabled={!ply || atGap || !!adding} title="Change this move" onClick={() => change(ply, true)}><Icon name="edit" />Change</button>
@@ -107,9 +107,10 @@ function Choice({ type, text, options = [], onPlay, cancel, onCancel }) {
 
 function PgnForm({ game, onDetails }) {
   const field = id => ({ id, value: game[id], onChange: e => onDetails({ [id]: e.target.value }) })
+  const lichess = lichessUrl(game.moves)
   const download = () => {
     const url = URL.createObjectURL(new Blob([buildPgn(game)], { type: 'application/x-chess-pgn' }))
-    Object.assign(document.createElement('a'), { href: url, download: `board2pgn-${game.date}.pgn` }).click()
+    Object.assign(document.createElement('a'), { href: url, download: `board2pgn-${game.date.replaceAll('?', 'x') || 'game'}.pgn` }).click()
     setTimeout(() => URL.revokeObjectURL(url), 10000)
   }
   return (
@@ -128,6 +129,7 @@ function PgnForm({ game, onDetails }) {
         </label>
         <div className="row end">
           <CopyButton id="copy-pgn" text={() => buildPgn(game)}>Copy</CopyButton>
+          {lichess && <a id="lichess" className="button" href={lichess} target="_blank" rel="noreferrer" title="Opens lichess.org with these moves">Analyze on Lichess</a>}
           <button id="download" className="primary"><Icon name="download" />Download PGN</button>
         </div>
       </form>

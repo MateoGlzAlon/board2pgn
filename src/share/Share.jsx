@@ -36,7 +36,7 @@ export default function Share({ game, sharing, onDetails }) {
         <label>White <input {...name('white')} /></label>
         <label>Black <input {...name('black')} /></label>
       </div>
-      {sharing.info && (sharing.room ? (
+      {sharing.info && (sharing.room && sharing.showing ? (
         <section>
           <Invite room={sharing.room} address={sharing.info.address} />
           <p id="share-state" role="status" data-state={sharing.state}>{{ live: 'The room sees this board', offline: 'No connection. Trying again', refused: 'The room is full or did not accept this board' }[sharing.state] ?? 'Connecting'}</p>
@@ -48,8 +48,8 @@ export default function Share({ game, sharing, onDetails }) {
       ) : (
         <section>
           <h3>Live</h3>
-          <p>Others scan a code and follow the moves on their phones. Only the moves and the names are sent, never the video.</p>
-          <button type="button" id="share-live" className="primary" onClick={sharing.start}><Icon name="live" />Share live</button>
+          <p>{sharing.room ? `You are in room ${nice(sharing.room)}, which does not see this game yet.` : 'Others scan a code and follow the moves on their phones.'} Only the moves and the names are sent, never the video.</p>
+          <button type="button" id="share-live" className="primary" onClick={sharing.start}><Icon name="live" />{sharing.room ? 'Show it in the room' : 'Share live'}</button>
         </section>
       ))}
       <section>

@@ -33,8 +33,8 @@ function onWake(run) {
 }
 
 // All that leaves this device.
-const publicPart = ({ version = 0, white, black, result, date, moves, status }) => ({
-  version, white: (white ?? '').slice(0, 80), black: (black ?? '').slice(0, 80), result, date, status: status ?? '',
+const publicPart = ({ version = 0, game, white, black, result, date, moves, status }) => ({
+  version, game: (game ?? '').slice(0, 80), white: (white ?? '').slice(0, 80), black: (black ?? '').slice(0, 80), result, date, status: status ?? '',
   moves: moves.map(({ gap, fen, san, t = 0 }) => gap ? { gap: true, fen, t } : { san, t }),
 })
 
@@ -42,7 +42,7 @@ const publicPart = ({ version = 0, white, black, result, date, moves, status }) 
 export function publish({ room, id, key, onState = () => {}, fetch = globalThis.fetch }) {
   const url = `/live/${room}/${id}`, headers = { Authorization: `Bearer ${key}` }
   let body = null, sent = null, state = null
-  let busy = false, stopped = false, fails = 0, timer
+  let busy = false, stopped = false, left = false, fails = 0, timer
 
   function tell(next) {
     if (next !== state) onState(state = next)
@@ -62,6 +62,7 @@ export function publish({ room, id, key, onState = () => {}, fetch = globalThis.
       method: 'PUT', headers: { ...headers, 'Content-Type': 'application/json' }, body, signal: AbortSignal.timeout(10_000),
     }).then(res => res.status, () => 0)
     busy = false
+    if (left) return
     if (stopped) return remove() // it could arrive after the DELETE of stop()
     if (status === 403) {
       stopped = true
@@ -91,6 +92,12 @@ export function publish({ room, id, key, onState = () => {}, fetch = globalThis.
       clearTimeout(timer)
       unwake()
       if (sent !== null) remove()
+    },
+    // Stops too, but the room keeps the board as it is.
+    leave() {
+      stopped = left = true
+      clearTimeout(timer)
+      unwake()
     },
   }
 }

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Chess } from 'chess.js'
-import { buildPgn, chessAt, forgetOldGame, loadGame, newGame, renameSaved, replaceMove, resultOf } from '../src/game/game.js'
+import { buildPgn, chessAt, forgetOldGame, lichessUrl, loadGame, materialText, newGame, renameSaved, replaceMove, resultOf } from '../src/game/game.js'
 
 test('the PGN reads back, with odd names and a result', () => {
   const moves = ['f3', 'e5', 'g4', 'Qh4#'].map(san => ({ san }))
@@ -13,6 +13,15 @@ test('the PGN reads back, with odd names and a result', () => {
   assert.equal(chess.getHeaders().Black, '?')
   assert.match(pgn, /0-1\n$/)
   assert.match(buildPgn({ moves: moves.slice(0, 2), result: '1/2-1/2', date: '2026-12-27' }), /1\/2-1\/2\n$/)
+})
+
+test('the material and the address of the analysis', () => {
+  const play = line => line.split(' ').map(san => ({ san }))
+  assert.equal(materialText(chessAt(play('e4 d5'))), '')
+  assert.equal(materialText(chessAt(play('e4 d5 exd5'))), 'White +1')
+  assert.equal(materialText(chessAt(play('e4 e5 Qh5 Nf6 a3 Nxh5'))), 'Black +9')
+  assert.equal(lichessUrl(play('e4 d5 Bb5+ c6')), 'https://lichess.org/analysis/pgn/e4_d5_Bb5_c6')
+  assert.equal(lichessUrl(withGap), null)
 })
 
 const GAP = { gap: true, fen: 'r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/2P2N2/PP1P1PPP/RNBQK2R b KQkq - 0 4', t: 3000 }

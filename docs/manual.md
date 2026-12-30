@@ -94,7 +94,7 @@ To see an earlier moment of a video without changing anything, press a move or d
 1. Use the left and right arrow keys or the arrow buttons under the board, or press a move in the list.
 2. In a saved game, press **Play the game** (the triangle under the board) to watch it move by move.
 3. Press **Save PGN** and add the names and the result if you want.
-4. Press **Download PGN**, or **Copy** to paste it somewhere else. Any chess program can open it.
+4. Press **Download PGN**, or **Copy** to paste it somewhere else. Any chess program can open it. **Analyze on Lichess** opens lichess.org with the moves, to see the mistakes with an engine.
 
 The browser keeps your games, until you run `make deprovision`: the app then deletes them the next time you open it. On the Home screen, the last game has three buttons:
 
@@ -128,6 +128,7 @@ A room shows the boards of several phones at once, live. It needs the app runnin
 
 - Only the moves and the names are sent, never the video. Whoever has the code can watch and add boards, but nobody can change the board of another person.
 - A phone that films has to keep the page open and visible. If it stops, its board says "Not connected" and comes back by itself.
+- Back on the Home screen, your board stays in the room as "Paused". To show a saved game there, open it and press **Share**, then **Show it in the room**.
 - **Stop sharing** takes your board out of the room.
 - The room is not saved anywhere. A board disappears two hours after its last sign of life, or when the app is stopped. **Save in my games** keeps a copy of a game you are watching.
 

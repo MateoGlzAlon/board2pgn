@@ -25,11 +25,11 @@ const eventOf = (name, data) => `event: ${name}\ndata: ${data}\n\n`
 // The known fields of a board, or null if one has a wrong shape. The viewers check the rules of chess.
 function readBoard(text, limit) {
   try {
-    const { version, white, black, result, date, moves, status } = JSON.parse(text)
-    const ok = Number.isSafeInteger(version) && isText(white, limit.name) && isText(black, limit.name) && RESULTS.includes(result) &&
+    const { version, game = '', white, black, result, date, moves, status } = JSON.parse(text)
+    const ok = Number.isSafeInteger(version) && isText(game, limit.name) && isText(white, limit.name) && isText(black, limit.name) && RESULTS.includes(result) &&
       isText(date, 10) && isText(status, 20) && Array.isArray(moves) && moves.length <= limit.moves &&
       moves.every(m => isTime(m.t) && (m.gap === true ? isText(m.fen, 100) : m.gap === undefined && isText(m.san, 10)))
-    return ok ? { version, white, black, result, date, status, moves: moves.map(({ gap, fen, san, t }) => gap ? { gap, fen, t } : { san, t }) } : null
+    return ok ? { version, game, white, black, result, date, status, moves: moves.map(({ gap, fen, san, t }) => gap ? { gap, fen, t } : { san, t }) } : null
   } catch { return null }
 }
 
