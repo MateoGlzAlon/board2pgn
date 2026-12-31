@@ -100,11 +100,13 @@ dialog::backdrop { background: #0f1f1899; }
 .dialog-body .close { position: absolute; top: 8px; right: 8px; width: 44px; padding: 0; }
 .dialog-body h2:has(+ .close) { margin-right: 40px; }
 .dialog-body #board { width: min(100%, 100dvh - 230px); margin: auto; }
-.fields { display: grid; gap: 12px; }
+.fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.fields .row > * { min-width: 0; overflow-wrap: anywhere; }
 .fields label { display: grid; grid-template-columns: 4.5em minmax(0, 1fr); align-items: center; font-weight: 500; }
 .fields :is(input, select) { width: 100%; min-width: 0; font-weight: 400; }
 .player { display: grid; grid-template-columns: minmax(0, 1fr) 4.5em; gap: 8px; }
 @container (max-width: 16em) { .fields label { grid-template-columns: minmax(0, 1fr); } .player { align-items: end; } }
+@container (max-width: 10em) { .player { grid-template-columns: minmax(0, 1fr); } }
 #pgn-form .row > * { flex: 1 1 auto; }
 #pgn-form #download { flex-basis: 100%; }
 @media (max-height: 500px) and (min-width: 560px) { /* all the buttons in one line, to see them without scrolling */
@@ -248,6 +250,7 @@ button.tile, .file .tile { justify-content: flex-start; gap: 12px; min-height: 8
 #record > [role=alert]:empty { margin-bottom: -8px; }
 #moves-title { display: none; align-items: baseline; justify-content: space-between; gap: 12px; }
 #moves-title h2 { margin: 0; }
+#moves-title .hint { min-width: 0; overflow-wrap: anywhere; hyphens: auto; }
 [data-source=none] #moves-title, [data-source=none]:not([data-viewer]) #taken { display: flex; }
 #moves { position: relative; display: flex; flex-wrap: wrap; align-content: start; gap: 0 12px; margin: 0; padding: 0; overflow: hidden auto; list-style: none; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 #moves li { display: flex; align-items: center; }

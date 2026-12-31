@@ -38,7 +38,7 @@ On Windows, without `make`, use `docker compose up -d --build --wait` and `docke
 ## Mark the corners
 
 1. With the pieces in the initial position, the app looks for the board and puts the grid on it. Check that it lines up with the 64 squares.
-2. If it finds nothing or something else, press **Clear** and tap the four corners of the 64 squares, in any order. The wooden edge does not count. Close is enough, because the grid fits itself. You can tap them while it is still looking.
+2. If it finds nothing or something else, press **Clear** and tap the four corners of the 64 squares, in any order. The wooden edge does not count. Close is enough, because the grid fits itself. You can tap them while it is still looking. With the camera, **Clear** also makes it look again, for when you have moved the phone.
 3. White must be on ranks 1 and 2. If it is not, press **Rotate** until it is.
 4. If the grid is off, drag a ring to move that corner.
 5. Press **Start**.
@@ -106,7 +106,7 @@ To see an earlier moment of a video without changing anything, press a move or d
 
 1. Use the left and right arrow keys or the arrow buttons under the board, or press a move in the list.
 2. In a saved game, press **Play the game** (the triangle under the board) to watch it move by move.
-3. To write a note about a move, go to it and use the box under the list. Moves with a note have a dotted line. The notes go into the PGN file, but not into links, rooms or Chess.com.
+3. To write a note about a move, go to it and use the box under the list. Moves with a note have a dotted line. If you change an earlier move of a video, a note comes back only when its move is found again. The notes go into the PGN file, but not into links, rooms or Chess.com.
 4. Press **Save PGN** and add the names, the Elo and the result if you want.
 5. Press **Download PGN**, or **Copy** to paste it somewhere else. Any chess program can open it. **Analyze on Chess.com** opens chess.com with the moves, the names, the Elo, the date and the result, to see the mistakes with an engine. If chess.com does not show the names, press the button again.
 6. **Print** makes a score sheet with the moves, the notes and the last position, on paper or as a PDF.
@@ -122,6 +122,7 @@ The browser keeps your games, until you run `make deprovision`: the app then del
 **Use the camera** and **Open a video** start a new game. With its first move, the one before goes to **Your games**, further down. There you can:
 
 - Open or delete each game, and search when there are more than six. With the name of a player, you also see how many games that player won, drew and lost.
+- Change the names, the Elo and the result with the pencil.
 - **Import PGN**, also by dropping the file on the page, or **Paste PGN**. A game that is already there is not added again.
 - **Export all** in one PGN file. Do it before you clear the data of the browser, which also deletes the games.
 
