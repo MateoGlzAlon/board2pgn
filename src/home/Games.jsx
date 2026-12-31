@@ -1,5 +1,6 @@
 import { memo, startTransition, useDeferredValue, useMemo, useState } from 'react'
 import Board from '../game/Board.jsx'
+import Details from '../game/Details.jsx'
 import { chessAt, moveCount, resultOf } from '../game/game.js'
 import { scoreOf } from '../game/library.js'
 import Dialog from '../ui/Dialog.jsx'
@@ -37,11 +38,12 @@ function textOf(game, openingOf) {
   return [nameOf(game), game.date, dayOf(game.date), opening].join(' ').toLowerCase()
 }
 
-// The saved games, the newest first. onOpen and onDelete get the game, onImport the file, or null and a text.
-export default function Games({ games, note, openingOf, onOpen, onDelete, onImport, onExport }) {
+// The saved games, the newest first. onOpen and onDelete get the game, onEdit its id and the new details, onImport the file, or null and a text.
+export default function Games({ games, note, openingOf, onOpen, onEdit, onDelete, onImport, onExport }) {
   const [all, setAll] = useState(false)
   const [text, setText] = useState('')
   const [pasting, setPasting] = useState(false)
+  const [editing, setEditing] = useState(null) // a copy of the game, saved at the end
   const query = useDeferredValue(text.trim().toLowerCase())
   const searchable = games.length > FEW
   const texts = useMemo(() => searchable && query ? games.map(game => textOf(game, openingOf)) : null, [games, searchable && !!query])
@@ -70,9 +72,20 @@ export default function Games({ games, note, openingOf, onOpen, onDelete, onImpo
       {searchable && <input type="search" id="search-games" aria-label="Search your games" placeholder="Name, date or opening…" autoComplete="off" value={text} onChange={e => setText(e.target.value)} />}
       {searchable && <p className="games-note hint" role="status">{texts && (found.length ? `${found.length} of ${games.length} games${score ? ` · ${score.name}: ${score.won} won, ${score.drawn} drawn, ${score.lost} lost` : ''}` : 'No game matches')}</p>}
       <ul className="games-list" role="list">
-        {shown.map(game => <Row key={game.id} game={game} openingOf={openingOf} onOpen={onOpen} onDelete={onDelete} />)}
+        {shown.map(game => <Row key={game.id} game={game} openingOf={openingOf} onOpen={onOpen} onEdit={setEditing} onDelete={onDelete} />)}
       </ul>
       {found.length > shown.length && <button id="all-games" onClick={() => startTransition(() => setAll(true))}>Show all {found.length}</button>}
+      {editing && (
+        <Dialog closable title="Edit the game" onClose={() => setEditing(null)}>
+          <form id="edit-form" method="dialog" className="fields" onSubmit={() => {
+            const { id, white, black, whiteElo, blackElo, result } = editing
+            onEdit(id, { white, black, whiteElo, blackElo, result })
+          }}>
+            <Details game={editing} onDetails={details => setEditing({ ...editing, ...details })} />
+            <div className="row end"><button id="save-details" className="primary">Save</button></div>
+          </form>
+        </Dialog>
+      )}
       {pasting && (
         <Dialog closable title="Paste a PGN" onClose={() => setPasting(false)}>
           <form method="dialog" onSubmit={e => onImport(null, new FormData(e.currentTarget).get('pgn'))}>
@@ -85,7 +98,7 @@ export default function Games({ games, note, openingOf, onOpen, onDelete, onImpo
   )
 }
 
-function Row({ game, openingOf, onOpen, onDelete }) {
+function Row({ game, openingOf, onOpen, onEdit, onDelete }) {
   const info = useMemo(() => read(game, openingOf), [JSON.stringify(game)]) // the list is read again after each change, with new objects
   const name = nameOf(game), day = dayOf(game.date)
   const about = [name, day, info?.count].filter(Boolean).join(', ')
@@ -99,6 +112,7 @@ function Row({ game, openingOf, onOpen, onDelete }) {
       </div>
       <div className="games-actions row">
         {info && <button aria-label={`Open ${about}`} onClick={() => onOpen(game)}>Open</button>}
+        {info && <button className="quiet" aria-label={`Edit ${about}`} title="Edit the names and the result" onClick={() => onEdit(game)}><Icon name="edit" /></button>}
         <button className="quiet bin" aria-label={`Delete ${about}`} title="Delete" onClick={() => onDelete(game)}><Icon name="bin" /></button>
       </div>
     </li>

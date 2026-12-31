@@ -262,7 +262,7 @@ button.tile, .file .tile { justify-content: flex-start; gap: 12px; min-height: 8
 #moves [data-doubt]::after { content: ''; width: 7px; height: 7px; margin-left: -2px; border-radius: 50%; background: var(--wait); }
 #moves [data-note] { text-decoration: underline dotted; text-underline-offset: 4px; }
 #taken { display: none; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; }
-#taken .piece.b { stroke: light-dark(#1b1b1b, #cfd8d2); }
+:root[data-theme=dark] #taken .piece.b { stroke: #cfd8d2; }
 #taken span { display: flex; flex-wrap: wrap; }
 #taken svg { width: 20px; height: 20px; margin-left: -8px; } #taken svg:first-child, #taken [data-next] { margin-left: 0; }
 #move-note { width: 100%; }

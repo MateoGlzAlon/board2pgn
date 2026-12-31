@@ -5,7 +5,7 @@ import Overlay from './corners/Overlay.jsx'
 import Board from './game/Board.jsx'
 import { chessAt, loadGame, newGame, replaceMove, saveGame, turnText } from './game/game.js'
 import Game from './game/Game.jsx'
-import { allPgn, deleteGame, gamesFromPgn, importGames, loadGames, openGame } from './game/library.js'
+import { allPgn, deleteGame, editGame, gamesFromPgn, importGames, loadGames, openGame } from './game/library.js'
 import example from './home/example.mp4'
 import Home from './home/Home.jsx'
 import { useSharing } from './live/useSharing.js'
@@ -36,6 +36,8 @@ export default function App() {
   const [size, setSize] = useState(null)
   const [corners, setCorners] = useState([])
   const [refining, setRefining] = useState(false)
+  const proposed = useRef(null) // the last corners that the app found by itself
+  const notes = useRef([]) // { san, note } of each move, for when a video is analyzed again
   const [searching, setSearching] = useState(false) // the app is looking for the board in the picture
   const [rough, setRough] = useState(false) // the app placed the corners: they still have to be dragged and fitted
   const [opening, setOpening] = useState(null) // camera | file | example, while it opens
@@ -100,7 +102,8 @@ export default function App() {
     return () => removeEventListener('storage', onStorage)
   }, [screen, source])
 
-  useEffect(() => { scrollTo(0, 0) }, [screen, error])
+  useEffect(() => { scrollTo(0, 0) }, [screen])
+  useEffect(() => { if (error) scrollTo(0, 0) }, [error]) // it is shown at the top
   useKeepFocus(main)
 
   const stopTask = () => task.current?.abort()
@@ -118,7 +121,7 @@ export default function App() {
     return [...old.slice(0, n).map(({ doubt, ...m }, i) => moves[i].doubt ? { ...m, doubt: true } : m), ...moves.slice(n)]
   }
   const setMoves = value => {
-    const moves = list.current = keepTimes(list.current, value)
+    const moves = list.current = keepTimes(list.current, value).map((m, i) => m.note === undefined && notes.current[i]?.san === m.san && m.san ? { ...m, note: notes.current[i].note } : m)
     setGame(g => ({ ...g, moves, fresh: false }))
   }
   const showTime = value => {
@@ -226,12 +229,20 @@ export default function App() {
   }
 
   // Until the person marks a corner. The corners it finds are only a proposal, like those that are marked.
-  async function findBoard() {
+  // not: corners that were found and are wrong.
+  async function findBoard(not) {
     const { signal } = fitting.current = new AbortController()
     setSearching(true)
     let found = null
-    try { found = await find(video.current, signal) } catch (e) { if (!signal.aborted) console.error(e) }
+    try { found = proposed.current = await find(video.current, signal, not) } catch (e) { if (!signal.aborted) console.error(e) }
     if (!signal.aborted) changeCorners(found ?? [])
+  }
+
+  // A camera may have moved since the board was found, so it is looked for again.
+  function clearCorners() {
+    const old = proposed.current
+    changeCorners([])
+    if (source === 'camera' && canFit()) findBoard(old)
   }
 
   // Only the initial position can be fitted: the first frame of a video, or the camera before the first move.
@@ -276,6 +287,8 @@ export default function App() {
   // Analyzes from second `from`, when the real board already shows the moves of `base`.
   function run(kind, base, from = 0) {
     stopTask()
+    if (base.id !== game.id) notes.current = []
+    else game.moves.forEach(({ san, note }, i) => { if (note !== undefined) notes.current[i] = { san, note } })
     // A new analysis starts where the board was at that moment
     slides.current = from ? slides.current.filter(s => s.t <= from) : []
     if (!slides.current.length) slides.current = [{ t: 0, corners: base.corners }]
@@ -501,6 +514,11 @@ export default function App() {
     setQuestion({ title: 'Delete the saved game?', text: 'It cannot be recovered.', action: 'Delete', onYes: () => { deleteGame(id); setGames(loadGames()); then?.() } })
   }
 
+  function editEarlier(id, details) {
+    try { editGame(id, details) } catch { setError('The changes could not be saved: the browser has no room left.') }
+    setGames(loadGames())
+  }
+
   function openEarlier({ id }) {
     try {
       if (!game.fresh) saveGame(game) // the last time it may have failed
@@ -591,7 +609,7 @@ export default function App() {
         {screen === 'home' && (
           <Home game={game} games={games} note={note} room={room} names={names} onNames={setNames} opening={opening} onCamera={() => chooseCamera()} onResume={() => chooseCamera(undefined, 'saved')} onCancel={() => goHome()}
             onFile={file => chooseFile(file)} onExample={openExample} onOpen={openSaved} onDelete={deleteSaved}
-            onOpenGame={openEarlier} onDeleteGame={askToDelete} onImport={importPgn} onExport={exportAll} />
+            onOpenGame={openEarlier} onEditGame={editEarlier} onDeleteGame={askToDelete} onImport={importPgn} onExport={exportAll} />
         )}
         <div id="work" {...sizes.props}>
           {/* The video stays mounted on every screen: it is the source of the analysis. */}
@@ -605,7 +623,7 @@ export default function App() {
               {screen === 'game' && source && <Grip of="stage" name="video" sizes={sizes} />}
             </div>
             {screen === 'calibrate' && (
-              <CalibrationActions size={size} corners={corners} setCorners={changeCorners} refining={refining} rough={rough} setRough={setRough} onFit={() => completeCorners(corners)} onStart={askToStart} />
+              <CalibrationActions size={size} corners={corners} setCorners={changeCorners} onClear={clearCorners} refining={refining} rough={rough} setRough={setRough} onFit={() => completeCorners(corners)} onStart={askToStart} />
             )}
             {screen === 'game' && source && (
               <div id="controls">

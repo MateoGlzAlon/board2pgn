@@ -121,7 +121,8 @@ export function refine(video, corners, signal) {
 
 // Looks for a board in the initial position. Resolves to its four corners, or null if it is not clearly seen.
 // In a video it also tries a little later, because hands can cover the board at the start; a camera has half a minute.
-export async function find(video, signal) {
+// not: corners that were already found and were not right.
+export async function find(video, signal, not) {
   const { width, height, toVideo, grab, ready } = frameReader(video), { src } = video
   const worker = new Worker(new URL('../corners/refine-worker.js', import.meta.url), { type: 'module' })
   const stopped = new Promise((_, reject) => {
@@ -133,13 +134,14 @@ export async function find(video, signal) {
     worker.postMessage({ rgba, width, height, corners: null }, [rgba])
     return (await new Promise(resolve => { worker.onmessage = e => resolve(e.data) }))?.corners.map(toVideo)
   }
+  const near = (a, b) => !!a && !!b && a.every((p, i) => Math.hypot(p[0] - b[i][0], p[1] - b[i][1]) < video.videoWidth * 0.01)
   const search = async () => {
     let before = null // a camera can still be moving: two pictures have to agree
     for (const t of video.srcObject ? Array(30).keys() : [0, 1, 3].filter(t => t < video.duration)) {
       if (video.srcObject) { if (t) await sleep(1000) } else if (t) { await seek(video, t); await ready() }
       if (signal.aborted) return null
       const corners = document.hidden ? null : await look()
-      if (corners && (!video.srcObject || before?.every((p, i) => Math.hypot(p[0] - corners[i][0], p[1] - corners[i][1]) < video.videoWidth * 0.01))) return corners
+      if (corners && (!video.srcObject || near(before, corners) && !near(not, corners))) return corners
       before = corners
     }
     return null

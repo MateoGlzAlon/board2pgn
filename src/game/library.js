@@ -46,6 +46,9 @@ export function saveCopy(game) {
   else keepGame(game)
 }
 
+// The names, the Elo or the result of a game that is not the current one.
+export const editGame = (id, details) => write(readAll().map(game => game?.id === id ? { ...game, ...details } : game))
+
 export function dropGame(id) {
   if (!id) return
   const all = readAll(), rest = all.filter(game => game?.id !== id)

@@ -28,7 +28,7 @@ export function CalibrationHelp({ corners, searching, rough, refining, cameras, 
   )
 }
 
-export function CalibrationActions({ size: [w, h], corners, setCorners, refining, rough, setRough, onFit, onStart }) {
+export function CalibrationActions({ size: [w, h], corners, setCorners, onClear, refining, rough, setRough, onFit, onStart }) {
   const placeAll = () => {
     const r = Math.min(w, h) * 0.35
     flushSync(() => {
@@ -43,7 +43,7 @@ export function CalibrationActions({ size: [w, h], corners, setCorners, refining
       {rough && <button id="fit-corners" onClick={onFit}><Icon name="corners" />Fit the grid</button>}
       {corners.length === 4 && !rough && <button id="rotate-corners" disabled={refining} onClick={() => setCorners(turnCorners(corners, 1))}><Icon name="rotate" />Rotate</button>}
       {corners.length < 4 && <button id="place-corners" onClick={placeAll}>Place them for me</button>}
-      {corners.length > 0 && <button id="clear-corners" onClick={() => setCorners([])}>Clear</button>}
+      {corners.length > 0 && <button id="clear-corners" onClick={onClear}>Clear</button>}
     </div>
   )
 }

@@ -896,6 +896,33 @@ async function undoLate() {
   await page.context().close()
 }
 
+// The camera is moved after the board was found: Clear looks for it again.
+async function cameraMoved() {
+  const page = await open({ width: 390, height: 844 })
+  await page.evaluate(async bytes => {
+    const film = Object.assign(document.createElement('video'), { muted: true, src: URL.createObjectURL(new Blob([Uint8Array.from(atob(bytes), c => c.charCodeAt(0))])) })
+    await new Promise((resolve, reject) => { film.onended = resolve; film.onerror = reject; film.play() })
+    const board = await createImageBitmap(film)
+    const canvas = Object.assign(document.createElement('canvas'), { width: 640, height: 480 }), ctx = canvas.getContext('2d')
+    globalThis.moved = 0
+    setInterval(() => { ctx.fillStyle = '#6e6e6e'; ctx.fillRect(0, 0, 640, 480); ctx.drawImage(board, globalThis.moved, globalThis.moved, 640 - 2 * globalThis.moved, 480 - 2 * globalThis.moved) }, 50)
+    navigator.mediaDevices.getUserMedia = async () => canvas.captureStream(20)
+  }, readFileSync(boards[0]).toString('base64'))
+  await page.click('#use-camera')
+  await page.locator('#start:enabled').waitFor()
+  assert.ok(off(await marks(page), CORNERS) < 4, JSON.stringify(await marks(page)))
+  await page.evaluate(() => { globalThis.moved = 40 })
+  await page.click('#clear-corners')
+  await page.locator('#start:enabled').waitFor()
+  const wanted = CORNERS.map(([x, y]) => [40 + x * 560 / 640, 40 + y * 400 / 480])
+  assert.ok(off(await marks(page), wanted) < 4, JSON.stringify(await marks(page)))
+  // The same corners are not proposed again: the person said they were wrong
+  await page.click('#clear-corners')
+  await page.waitForTimeout(3500)
+  assert.equal(await page.locator('.corner').count(), 0)
+  await page.context().close()
+}
+
 // Hands over the board are normal: only a long time without seeing it is told, and it goes away by itself.
 async function hiddenBoard() {
   const page = await open({ width: 1280, height: 800 }, '?corners=' + CORNERS.flat())
@@ -1074,6 +1101,18 @@ async function doubts() {
   await saved.context().close()
 }
 
+// With the keys, which are also shortcuts of the page.
+const NOTE = 'fast attack as usual, so safe'
+async function typed(page) {
+  await page.fill('#move-note', '')
+  const board = () => page.locator('#game .board text').allTextContents()
+  const before = await board()
+  await page.locator('#move-note').pressSequentially(NOTE)
+  assert.equal(await page.inputValue('#move-note'), NOTE)
+  assert.deepEqual(await board(), before, 'the board does not turn')
+  assert.equal(await page.locator('dialog[open], #notice').count(), 0)
+}
+
 // A note about a move, the taken pieces, and the first and last move with the keyboard.
 async function notes() {
   for (const size of [{ width: 1280, height: 800 }, { width: 390, height: 844 }, { width: 360, height: 640 }]) {
@@ -1098,8 +1137,34 @@ async function notes() {
     assert.equal(await page.inputValue('#move-note'), 'Too early?')
     const saved = await savePgn(page)
     assert.deepEqual(saved.getComments().map(c => c.comment), ['Too early?'])
+    await typed(page)
     await page.context().close()
   }
+
+  // After a video too. When an earlier move is changed, the note comes back with its move
+  const page = await open({ width: 1280, height: 800 }, '?corners=' + CORNERS.flat())
+  await page.setInputFiles('#video-file', clip)
+  const change = async (from, to) => {
+    await page.locator('#status[data-state=finished]').waitFor()
+    await page.locator('#moves button').nth(1).click()
+    await page.click('#change')
+    await drag(page, from, to)
+    await page.waitForFunction(() => document.querySelectorAll('#moves button').length === 3)
+    await page.locator('#status[data-state=finished]').waitFor()
+  }
+  await change('c7', 'c5')
+  const third = (await sans(page))[2]
+  await page.locator('#moves button').last().click()
+  const at = await page.evaluate(() => document.querySelector('#video').currentTime)
+  await typed(page)
+  assert.ok(await page.evaluate(at => document.querySelector('#video').paused && document.querySelector('#video').currentTime === at, at), 'the space bar writes a space')
+  await page.click('#last')
+  await change('e7', 'e6')
+  assert.deepEqual(await sans(page), ['e4', 'e6', third])
+  assert.equal(await page.locator('#moves [data-note]').count(), 1)
+  await page.locator('#moves button').last().click()
+  assert.equal(await page.inputValue('#move-note'), NOTE)
+  await page.context().close()
 }
 
 // The position of the move on the board, as a picture and as text.
@@ -1148,6 +1213,32 @@ async function pasteGames() {
     await page.fill('#search-games', 'ann')
     await page.locator('.games-note', { hasText: 'Ann: 3 won, 0 drawn, 4 lost' }).waitFor()
     await shot(page, `score-${size.width}`)
+
+    // The names and the result of a saved game can be changed without opening it
+    await page.locator('.games-row').first().getByRole('button', { name: /^Edit/ }).click()
+    await page.fill('#edit-form #white', 'Eve')
+    await page.selectOption('#edit-form #result', '1/2-1/2')
+    await noOverflow(page, 'while editing')
+    await shot(page, `edit-${size.width}`)
+    await page.keyboard.press('Escape')
+    await dialogClosed(page)
+    assert.equal(await page.locator('.games-name', { hasText: 'Eve' }).count(), 0, 'closing changes nothing')
+    await page.locator('.games-row').first().getByRole('button', { name: /^Edit/ }).click()
+    await page.fill('#edit-form #white', 'Eve')
+    await page.selectOption('#edit-form #result', '1/2-1/2')
+    await page.click('#save-details')
+    await dialogClosed(page)
+    await page.reload()
+    await page.locator('.games-row', { hasText: 'Eve – Ann' }).filter({ hasText: '½-½' }).waitFor()
+
+    // An error is shown at the top. What is imported next, beside the list
+    await paste('nothing here')
+    await page.waitForFunction(() => scrollY === 0)
+    await page.locator('#paste-pgn').scrollIntoViewIfNeeded()
+    const scrolled = await page.evaluate(() => scrollY)
+    await paste('1. c4 *')
+    await page.locator('#note', { hasText: '1 game imported' }).waitFor()
+    if (scrolled) assert.ok(await page.evaluate(() => scrollY) > 0, 'the page does not jump')
     await page.context().close()
   }
 }
@@ -1155,6 +1246,9 @@ async function pasteGames() {
 // The sheet for paper has all the moves and the notes, and nothing else of the page.
 async function printed() {
   const page = await open({ width: 1280, height: 800 })
+  await page.emulateMedia({ media: 'print' })
+  assert.ok(await page.locator('#use-camera').isVisible(), 'the other pages can be printed too')
+  await page.emulateMedia({ media: null })
   await seed(page, 'e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 d6 c3 O-O h3 Nb8 d4 Nbd7 c4 c6 cxb5 axb5 Nc3 Bb7 Bg5 b4 Nb1 h6 Bh4 c5 dxe5 Nxe4 Bxe7 Qxe7 exd6 Qf6')
   await page.click('#open-saved')
   await page.click('#moves [data-san=Bb5]')
@@ -1215,13 +1309,13 @@ try {
     ['wholeGame', 'phone', { width: 390, height: 844 }], ['wholeGame', 'desktop', { width: 1440, height: 900 }],
     ['fingerMove', { width: 390, height: 844 }], ['fingerMove', { width: 844, height: 390 }],
     ...['cornersFromUrl', 'touchDrag', 'fitCorners', 'badFiles', 'busyCamera', 'doubleClick', 'keyboardFocus', 'earlierGames', 'boardAndKeys', 'lookBack', 'rightClick',
-      'undoLate', 'changeLast', 'missedMoves', 'hiddenBoard', 'addingWaits', 'cameraWaits', 'frozenVideo', 'fastVideo', 'slowVideo', 'slowBrowser', 'backButton', 'doubts', 'sounds', 'notes', 'sharePosition', 'pasteGames', 'printed'].map(name => [name]),
+      'undoLate', 'changeLast', 'missedMoves', 'hiddenBoard', 'addingWaits', 'cameraWaits', 'frozenVideo', 'fastVideo', 'slowVideo', 'slowBrowser', 'backButton', 'doubts', 'sounds', 'notes', 'sharePosition', 'pasteGames', 'printed', 'cameraMoved'].map(name => [name]),
     ...[[320, '100%'], [320, '200%'], [390, '200%']].map(size => ['narrow', size]),
     ...sizes.map(([width, height]) => ['layout', { width, height }]),
     ...[[390, 844], [820, 1180], [1024, 768], [1440, 900], [1920, 1080]].map(([width, height]) => ['resizing', { width, height }]),
   ].filter(([name]) => !process.env.ONLY || process.env.ONLY.split(',').includes(name))
   const all = { wholeGame, fingerMove, cornersFromUrl, touchDrag, fitCorners, badFiles, busyCamera, doubleClick, keyboardFocus, earlierGames, boardAndKeys, lookBack, rightClick,
-    undoLate, changeLast, missedMoves, hiddenBoard, addingWaits, cameraWaits, frozenVideo, fastVideo, slowVideo, slowBrowser, backButton, doubts, sounds, notes, sharePosition, pasteGames, printed, narrow, layout, resizing }
+    undoLate, changeLast, missedMoves, hiddenBoard, addingWaits, cameraWaits, frozenVideo, fastVideo, slowVideo, slowBrowser, backButton, doubts, sounds, notes, sharePosition, pasteGames, printed, cameraMoved, narrow, layout, resizing }
   // A few pages at once: with all of them the computer gets hot, and the videos stutter.
   await Promise.all(Array.from({ length: 8 }, async () => {
     for (let scene; (scene = scenes.shift());) {

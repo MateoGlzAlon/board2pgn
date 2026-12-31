@@ -1,8 +1,8 @@
 #sheet { display: none; }
 @media print {
   @page { margin: 14mm; }
-  html, body { background: #fff; }
-  body > :not(#sheet) { display: none; }
+  body:has(> #sheet) { background: #fff; }
+  body:has(> #sheet) > :not(#sheet) { display: none; } /* the other pages have no sheet, and are printed as they are */
   #sheet { display: block; color: #000; font-size: 10.5pt; line-height: 1.35; }
   #sheet p { max-width: none; margin: 0; }
   #sheet header { display: grid; grid-template-columns: 1fr 1fr; gap: 2mm 8mm; margin-bottom: 6mm; padding: 0; background: none; color: inherit; position: static; min-height: 0; }

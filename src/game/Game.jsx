@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Board from './Board.jsx'
+import Details from './Details.jsx'
 import Taken from './Taken.jsx'
 import CopyButton from '../ui/CopyButton.jsx'
 import Dialog from '../ui/Dialog.jsx'
@@ -145,8 +146,6 @@ function Choice({ type, text, options = [], onPlay, cancel, onCancel }) {
 
 function PgnForm({ game, onDetails }) {
   const doubts = toCheck(game.moves).length
-  const field = id => ({ id, value: game[id], onChange: e => onDetails({ [id]: e.target.value }) })
-  const elo = id => ({ id, value: game[id] ?? '', onChange: e => onDetails({ [id]: e.target.value.replace(/\D/g, '') }), inputMode: 'numeric', maxLength: 4, autoComplete: 'off', placeholder: 'Elo' })
   const analysis = analysisUrl(game)
   const download = () => {
     const url = URL.createObjectURL(new Blob([buildPgn(game)], { type: 'application/x-chess-pgn' }))
@@ -158,22 +157,7 @@ function PgnForm({ game, onDetails }) {
       <p>A PGN file opens in any chess program</p>
       {doubts > 0 && <p id="doubts-left" className="hint">{doubts === 1 ? '1 move is' : `${doubts} moves are`} still worth checking: look for the dot in the list.</p>}
       <form id="pgn-form" method="dialog" className="fields" onSubmit={download}>
-        <div className="player">
-          <label>White <input {...field('white')} autoComplete="off" placeholder="Name (optional)" /></label>
-          <input {...elo('whiteElo')} aria-label="Elo of White" />
-        </div>
-        <div className="player">
-          <label>Black <input {...field('black')} autoComplete="off" placeholder="Name (optional)" /></label>
-          <input {...elo('blackElo')} aria-label="Elo of Black" />
-        </div>
-        <label>Result
-          <select {...field('result')}>
-            <option value="*">Not set</option>
-            <option value="1-0">White wins (1-0)</option>
-            <option value="0-1">Black wins (0-1)</option>
-            <option value="1/2-1/2">Draw (½-½)</option>
-          </select>
-        </label>
+        <Details game={game} onDetails={onDetails} />
         <div className="row end">
           <CopyButton id="copy-pgn" text={() => buildPgn(game)}>Copy</CopyButton>
           {analysis && <a id="analysis" className="button" href={analysis} target="_blank" rel="noreferrer" title="Opens chess.com with this game">Analyze on Chess.com</a>}

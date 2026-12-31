@@ -1,7 +1,7 @@
 import test, { afterEach, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { chessAt, buildPgn, loadGame, newGame, saveGame } from '../src/game/game.js'
-import { allPgn, deleteGame, gamesFromPgn, importGames, keepGame, keepGames, loadGames, openGame, saveCopy, scoreOf } from '../src/game/library.js'
+import { allPgn, deleteGame, editGame, gamesFromPgn, importGames, keepGame, keepGames, loadGames, openGame, saveCopy, scoreOf } from '../src/game/library.js'
 
 const CURRENT = 'board2pgn', LIBRARY = 'board2pgn-games'
 const GAP = { gap: true, fen: 'r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/2P2N2/PP1P1PPP/RNBQK2R b KQkq - 0 4', t: 3000 }
@@ -280,6 +280,14 @@ test('a game that is already here is not imported twice', () => {
   saveGame({ ...newGame(), ...gamesFromPgn('1. d4 *').games[0] })
   assert.equal(importGames([...gamesFromPgn('1. d4 *').games, ...games]), 0)
   assert.equal(loadGames().length, 2)
+})
+
+test('the details of an earlier game change, and nothing else', () => {
+  kept.clear(); room = Infinity
+  keepGames([game('a'), game('b', 'd4 d5')])
+  const before = loadGames()
+  editGame('b', { white: 'Eve', result: '1-0' })
+  assert.deepEqual(loadGames(), before.map(one => one.id === 'b' ? { ...one, white: 'Eve', result: '1-0' } : one))
 })
 
 test('the score of a player, with either colour', () => {
