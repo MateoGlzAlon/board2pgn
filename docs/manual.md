@@ -8,7 +8,7 @@ Open [board2pgn.glzalomateo.dev](https://board2pgn.glzalomateo.dev) and go to st
 
 1. Open [Docker](https://docs.docker.com/get-docker/) and run `make provision` in the project folder.
 2. Open `http://localhost:8080`, or that address, and choose **Use the camera** or **Open a video**.
-3. Tap the four corners of the board, in any order. The grid fits itself. Press **Start**.
+3. The app looks for the board by itself. When the grid is on it, press **Start**. If it is not found, tap its four corners.
 4. Play. The moves are recorded on their own.
 5. Press **Save PGN**, then **Download PGN**.
 
@@ -37,31 +37,43 @@ On Windows, without `make`, use `docker compose up -d --build --wait` and `docke
 
 ## Mark the corners
 
-1. Tap the four corners of the 64 squares, in any order. The wooden edge does not count. Close is enough.
-2. With the pieces in the initial position, the grid fits itself to the board and turns to put White on ranks 1 and 2.
-3. If White is not on ranks 1 and 2, press **Rotate** until it is.
+1. With the pieces in the initial position, the app looks for the board and puts the grid on it. Check that it lines up with the 64 squares.
+2. If it finds nothing or something else, press **Clear** and tap the four corners of the 64 squares, in any order. The wooden edge does not count. Close is enough, because the grid fits itself. You can tap them while it is still looking.
+3. White must be on ranks 1 and 2. If it is not, press **Rotate** until it is.
 4. If the grid is off, drag a ring to move that corner.
 5. Press **Start**.
 
 If you cannot tap the corners, press **Place them for me**, drag each ring to a corner and press **Fit the grid**.
 
-If the game already has moves, the grid does not fit itself. Check it with extra care.
+If the game already has moves, the app does not look for the board and the grid does not fit itself. Check it with extra care.
 
 ## Play
 
 1. Make your move and take your hand away.
 2. The move appears on the digital board and in the list. The status changes to the next player, such as "Black to move".
-3. Check the list from time to time. The app can record a wrong move without warning you. Sometimes it changes an earlier move by itself, when what comes later shows that it was another one.
+3. Check the list from time to time. It can be wrong. Sometimes it changes an earlier move by itself, when what comes later shows that it was another one.
 
 A video must start from the initial position. It is analyzed on your device and is never uploaded. Keep the tab visible: hiding it pauses the analysis.
 
-To analyze a video sooner, set a speed of up to 8× next to **Pause**: use the arrows or type it. **Fastest** (two arrows on narrow screens) goes straight to 8×. If your device cannot keep up, it goes as fast as it can. Safari cannot go above 2×; for more, use Chrome. The speed goes down to 0.1×. If moves are missing at high speed, change to 1×, go back to the last right move and press **Go on**.
+To analyze a video sooner, set a speed of up to 8× next to **Pause**: press − and + or type it. **Fastest** (two arrows on narrow screens) goes straight to 8×. If your device cannot keep up, it goes as fast as it can. Safari cannot go above 2×; for more, use Chrome. The speed goes down to 0.1×. If moves are missing at high speed, change to 1×, go back to the last right move and press **Go on**.
 
 To make the video or the digital board bigger or smaller, drag the bar under it. If there is no room for both, the other one shrinks. Double-click a bar to go back to the usual sizes. A phone lying on its side has no bars.
 
 To see the digital board from the other side, press the round arrow under it. Press it again to turn it back.
 
 If the real board does not match the digital one for 10 seconds, the app tells you.
+
+With the sound on, two notes tell you that a video has finished or that the board does not match.
+
+## Check the doubtful moves
+
+The app reads the game in two ways. Where they do not agree, the move gets an amber dot.
+
+1. When the video or the game ends, press **Check 1 doubtful move**, or the number there is.
+2. In a video, that moment plays again. To repeat it, press **See again** or the space bar.
+3. Press **It is right** or **Change it**. **Later** leaves the rest for another time.
+
+A mark is not always a mistake, and not every mistake has a mark. Look at the other moves too.
 
 ## Change a move
 
@@ -88,14 +100,18 @@ What happens to the later moves:
 | A phone cannot open the code of a room | Connect it to the same Wi-Fi as the computer. If the computer has changed Wi-Fi, run `make provision` again: the code has the address from when the app started. Some guest networks do not let devices see each other; use another one, such as the hotspot of a phone. |
 | `make provision` says a port is taken | Run `make provision HTTP_PORT=8081 HTTPS_PORT=8444` and open that port. |
 
-To see an earlier moment of a video without changing anything, press a move or drag the line under the video; the last arrow button goes back to where the analysis was.
+To see an earlier moment of a video without changing anything, press a move or drag the line under the video. **See again** plays that move once more; the last arrow button goes back to where the analysis was.
 
 ## Replay and save
 
 1. Use the left and right arrow keys or the arrow buttons under the board, or press a move in the list.
 2. In a saved game, press **Play the game** (the triangle under the board) to watch it move by move.
-3. Press **Save PGN** and add the names, the Elo and the result if you want.
-4. Press **Download PGN**, or **Copy** to paste it somewhere else. Any chess program can open it. **Analyze on Chess.com** opens chess.com with the moves, the names, the Elo, the date and the result, to see the mistakes with an engine. If chess.com does not show the names, press the button again.
+3. To write a note about a move, go to it and use the box under the list. Moves with a note have a dotted line. The notes go into the PGN file, but not into links, rooms or Chess.com.
+4. Press **Save PGN** and add the names, the Elo and the result if you want.
+5. Press **Download PGN**, or **Copy** to paste it somewhere else. Any chess program can open it. **Analyze on Chess.com** opens chess.com with the moves, the names, the Elo, the date and the result, to see the mistakes with an engine. If chess.com does not show the names, press the button again.
+6. **Print** makes a score sheet with the moves, the notes and the last position, on paper or as a PDF.
+
+The pieces that each side has taken are above the list.
 
 The browser keeps your games, until you run `make deprovision`: the app then deletes them the next time you open it. On the Home screen, the last game has three buttons:
 
@@ -105,8 +121,8 @@ The browser keeps your games, until you run `make deprovision`: the app then del
 
 **Use the camera** and **Open a video** start a new game. With its first move, the one before goes to **Your games**, further down. There you can:
 
-- Open or delete each game, and search when there are more than six.
-- **Import PGN**, also by dropping the file on the page.
+- Open or delete each game, and search when there are more than six. With the name of a player, you also see how many games that player won, drew and lost.
+- **Import PGN**, also by dropping the file on the page, or **Paste PGN**. A game that is already there is not added again.
 - **Export all** in one PGN file. Do it before you clear the data of the browser, which also deletes the games.
 
 ## Share a game
@@ -114,6 +130,8 @@ The browser keeps your games, until you run `make deprovision`: the app then del
 Press **Share** at the top of the game. **A copy** gives a link, or a QR code, with all the moves inside. Whoever opens it can go through the game and save it. The link does not change when the game goes on.
 
 The link opens the public page, [board2pgn.glzalomateo.dev](https://board2pgn.glzalomateo.dev). The moves, the names, the date and the result travel inside the link, after the `#`, which browsers do not send to the server.
+
+**The position** gives the board of the move you are looking at: **Picture** saves it as an image, and **Copy FEN** copies it as text for other chess programs.
 
 ## Watch several boards together
 
@@ -141,12 +159,13 @@ With the app already open, there is no need to scan: on the Home screen, press *
 
 ## Settings and keyboard
 
-The button with two sliders at the top opens the settings: light or dark, and a click or a voice that says each move.
+The button with two sliders at the top opens the settings: light or dark, and a click or a voice for the moves and the warnings.
 
 | Key | What it does |
 | --- | --- |
 | Left and right arrows | Move by move |
-| Space | Pause, or play a saved game |
+| Home and End | First and last move |
+| Space | Pause, play a saved game, or see a move of the video again |
 | F | Rotate the digital board |
 | A | Add a move |
 | S | Save the PGN |

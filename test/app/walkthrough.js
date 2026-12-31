@@ -900,6 +900,7 @@ async function undoLate() {
 async function hiddenBoard() {
   const page = await open({ width: 1280, height: 800 }, '?corners=' + CORNERS.flat())
   await page.setInputFiles('#video-file', covered)
+  await page.locator('#status').waitFor()
   await page.evaluate(() => {
     const status = document.querySelector('#status'), seen = globalThis.seen = []
     new MutationObserver(() => seen.push([status.dataset.state, status.textContent, document.querySelector('#video').currentTime])).observe(status, { attributes: true, childList: true, characterData: true, subtree: true })

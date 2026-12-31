@@ -47,11 +47,11 @@ Open `http://localhost:8080`. To stop the app, run `make deprovision`. It also m
 
 1. Set up the pieces in the initial position and fix the camera so that it sees all 64 squares. From above is best.
 2. Choose **Use the camera** or **Open a video**.
-3. Tap the four corners of the board, in any order. The grid fits itself. Press **Start**.
-4. Play. Look at the list of moves from time to time. To correct one, right-click it, press **Change** and drag the right piece on the digital board.
+3. The app looks for the board by itself. If it does not find it, tap its four corners. Press **Start**.
+4. Play. Look at the list of moves from time to time, above all at the ones with an amber dot, which the app is not sure about. To correct one, right-click it, press **Change** and drag the right piece on the digital board.
 5. Press **Save PGN**.
 
-![The grid fitted to the board after tapping the four corners](docs/images/corners.jpg)
+![The grid fitted to the board](docs/images/corners.jpg)
 
 ## Several boards at once
 
@@ -64,7 +64,7 @@ The [manual](docs/manual.md#watch-several-boards-together) explains it step by s
 
 ## How it works
 
-1. The four corners tell the app where each square is in the picture.
+1. The app finds the board in the picture, or you mark its four corners. They tell it where each square is.
 2. The app looks at up to 8 frames per second. In each one, a small neural network says which squares are empty, white, black or covered by a hand. If the board slides on the table, the grid follows it.
 3. The app keeps the 60 legal games that best explain all the frames so far and shows the best one, so it can correct an earlier move by itself.
 4. If the board does not match that game for 10 seconds, it warns you.

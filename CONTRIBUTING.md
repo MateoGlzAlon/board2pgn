@@ -34,7 +34,7 @@ The part after the `#` chooses the page: `#room=ABC234` shows a room, `#join=ABC
 | Folder | What it does |
 | --- | --- |
 | `src/home` | The first screen |
-| `src/corners` | Marks the corners and fits the grid to the board |
+| `src/corners` | Finds the board, marks the corners and fits the grid |
 | `src/video` | The camera, the video files, the speed and the analysis loop (`capture.js`) |
 | `src/model` | The AI model: turns pictures into moves, in a worker. Its [README](src/model/README.md) explains each file and how to train it |
 | `src/game` | The digital board, the list of moves, the saved games, the PGN and the names of the openings |

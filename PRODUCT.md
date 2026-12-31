@@ -27,7 +27,7 @@ A small neural network reads the board inside the browser, and the rules of ches
 ## Operating Context
 
 1. Open a video, or use the camera.
-2. Mark the four corners of the board. The grid fits itself.
+2. The app finds the board by itself. If it does not, mark its four corners.
 3. The app analyzes the video, at 0.1× to 8×, and lists the moves.
 4. Go back in the video and correct wrong moves on the digital board.
 5. Save the PGN.
