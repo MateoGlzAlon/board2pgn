@@ -9,6 +9,7 @@ import { analysisUrl, buildPgn, chessAt, materialText, NAMES, SIDES, toCheck } f
 import MoveList from './MoveList.jsx'
 import { openingOf } from './openings.js'
 import Replay from './Replay.jsx'
+import Sheet from './Sheet.jsx'
 import { isBusy } from '../ui/keys.js'
 import { useKeepFocus } from '../ui/useKeepFocus.js'
 
@@ -110,6 +111,7 @@ export default function Game({ game, sizes, turn, done, lost, view, lookingBack,
           <button id="save" className="primary" disabled={!moves.length} onClick={() => setSaving(true)}><Icon name="download" />Save PGN</button>
         </div>
       </div>
+      {moves.length > 0 && <Sheet game={game} />}
       {saving && <Dialog closable title="Save the game" onClose={() => setSaving(false)}><PgnForm game={game} onDetails={onDetails} /></Dialog>}
     </>
   )
@@ -175,6 +177,7 @@ function PgnForm({ game, onDetails }) {
         <div className="row end">
           <CopyButton id="copy-pgn" text={() => buildPgn(game)}>Copy</CopyButton>
           {analysis && <a id="analysis" className="button" href={analysis} target="_blank" rel="noreferrer" title="Opens chess.com with this game">Analyze on Chess.com</a>}
+          <button type="button" id="print" title="A sheet with the moves, for paper or a PDF" onClick={() => print()}><Icon name="print" />Print</button>
           <button id="download" className="primary"><Icon name="download" />Download PGN</button>
         </div>
       </form>

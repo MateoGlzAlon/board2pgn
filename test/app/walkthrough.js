@@ -187,7 +187,7 @@ async function wholeGame(name, size) {
   await page.click('#first')
   assert.ok(await page.locator('#prev').isDisabled())
   await page.click('#next')
-  assert.equal(await page.locator('[data-square=e4] [data-piece=wp]').count(), 1)
+  assert.equal(await page.locator('#game [data-square=e4] [data-piece=wp]').count(), 1)
 
   await savePgn(page, { white: 'Ann', result: '1-0' })
   await page.reload()
@@ -376,7 +376,7 @@ async function boardAndKeys() {
   await shot(page, 'desktop-8-promotion')
   await page.click('#notice [data-san="bxa8=N"]')
   await waitMoves(page, [...line, 'bxa8=N'])
-  assert.equal(await page.locator('[data-square=a8] [data-piece=wn]').count(), 1)
+  assert.equal(await page.locator('#game [data-square=a8] [data-piece=wn]').count(), 1)
   assert.equal(await page.locator('#notice').count(), 0)
   await pressSquares(page, 'd7', 'd5')
   await waitMoves(page, [...line, 'bxa8=N', 'd5'])
@@ -389,7 +389,7 @@ async function boardAndKeys() {
   await press('ArrowRight', 10)
   await press('ArrowLeft', 9)
   await press('ArrowLeft', 8)
-  assert.equal(await page.locator('[data-square=b7] [data-piece=wp]').count(), 1)
+  assert.equal(await page.locator('#game [data-square=b7] [data-piece=wp]').count(), 1)
   await press('ArrowRight', 9)
   await page.click('#save')
   await page.focus('#white')
@@ -673,7 +673,7 @@ async function doubleClick() {
   await page.locator('#status[data-state=paused]').waitFor()
   await page.click('#open-add')
   await page.click('[data-square=e1]')
-  const box = await page.locator('[data-square=g1]').boundingBox()
+  const box = await page.locator('#game [data-square=g1]').boundingBox()
   await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2)
   await page.locator('#moves [data-san=O-O]').first().waitFor()
   await page.waitForTimeout(300)
@@ -704,7 +704,7 @@ async function rightClick() {
   await menu.waitFor({ state: 'detached' })
   assert.equal(await page.locator('#moves [aria-current]').getAttribute('data-san'), 'a6')
   await edit('Nc6')
-  assert.equal(await page.locator('[data-square=b8] [data-piece=bn]').count(), 1, 'the board goes back to before the move')
+  assert.equal(await page.locator('#game [data-square=b8] [data-piece=bn]').count(), 1, 'the board goes back to before the move')
   await page.click('#notice .quiet')
   assert.equal(await page.locator('#moves [aria-current]').getAttribute('data-san'), 'Nc6')
   await edit('Nc6')
@@ -1151,6 +1151,32 @@ async function pasteGames() {
   }
 }
 
+// The sheet for paper has all the moves and the notes, and nothing else of the page.
+async function printed() {
+  const page = await open({ width: 1280, height: 800 })
+  await seed(page, 'e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 d6 c3 O-O h3 Nb8 d4 Nbd7 c4 c6 cxb5 axb5 Nc3 Bb7 Bg5 b4 Nb1 h6 Bh4 c5 dxe5 Nxe4 Bxe7 Qxe7 exd6 Qf6')
+  await page.click('#open-saved')
+  await page.click('#moves [data-san=Bb5]')
+  await page.fill('#move-note', 'The Spanish')
+  assert.ok(!await page.locator('#sheet').isVisible())
+  await page.click('#save')
+  await page.fill('dialog[open] #white', 'Ann')
+  await page.evaluate(() => { globalThis.print = () => { globalThis.printed = true } })
+  for (const [width, height] of [[1280, 800], [390, 844], [320, 568]]) {
+    await page.setViewportSize({ width, height })
+    await noOverflow(page, `save dialog ${width}`)
+    await shot(page, `print-${width}`)
+  }
+  await page.click('#print')
+  assert.ok(await page.evaluate(() => globalThis.printed))
+  await page.emulateMedia({ media: 'print' })
+  assert.ok(!await page.locator('#root').isVisible())
+  const text = await page.locator('#sheet').innerText()
+  for (const part of ['Ann', 'Qf6', 'The Spanish', '3. Bb5']) assert.ok(text.includes(part), part)
+  writeFileSync(join(out, 'sheet.pdf'), await page.pdf({ format: 'A4', preferCSSPageSize: true }))
+  await page.context().close()
+}
+
 // A piece follows the finger instead of scrolling the page.
 async function fingerMove(size) {
   const page = await open(size)
@@ -1188,13 +1214,13 @@ try {
     ['wholeGame', 'phone', { width: 390, height: 844 }], ['wholeGame', 'desktop', { width: 1440, height: 900 }],
     ['fingerMove', { width: 390, height: 844 }], ['fingerMove', { width: 844, height: 390 }],
     ...['cornersFromUrl', 'touchDrag', 'fitCorners', 'badFiles', 'busyCamera', 'doubleClick', 'keyboardFocus', 'earlierGames', 'boardAndKeys', 'lookBack', 'rightClick',
-      'undoLate', 'changeLast', 'missedMoves', 'hiddenBoard', 'addingWaits', 'cameraWaits', 'frozenVideo', 'fastVideo', 'slowVideo', 'slowBrowser', 'backButton', 'doubts', 'sounds', 'notes', 'sharePosition', 'pasteGames'].map(name => [name]),
+      'undoLate', 'changeLast', 'missedMoves', 'hiddenBoard', 'addingWaits', 'cameraWaits', 'frozenVideo', 'fastVideo', 'slowVideo', 'slowBrowser', 'backButton', 'doubts', 'sounds', 'notes', 'sharePosition', 'pasteGames', 'printed'].map(name => [name]),
     ...[[320, '100%'], [320, '200%'], [390, '200%']].map(size => ['narrow', size]),
     ...sizes.map(([width, height]) => ['layout', { width, height }]),
     ...[[390, 844], [820, 1180], [1024, 768], [1440, 900], [1920, 1080]].map(([width, height]) => ['resizing', { width, height }]),
   ].filter(([name]) => !process.env.ONLY || process.env.ONLY.split(',').includes(name))
   const all = { wholeGame, fingerMove, cornersFromUrl, touchDrag, fitCorners, badFiles, busyCamera, doubleClick, keyboardFocus, earlierGames, boardAndKeys, lookBack, rightClick,
-    undoLate, changeLast, missedMoves, hiddenBoard, addingWaits, cameraWaits, frozenVideo, fastVideo, slowVideo, slowBrowser, backButton, doubts, sounds, notes, sharePosition, pasteGames, narrow, layout, resizing }
+    undoLate, changeLast, missedMoves, hiddenBoard, addingWaits, cameraWaits, frozenVideo, fastVideo, slowVideo, slowBrowser, backButton, doubts, sounds, notes, sharePosition, pasteGames, printed, narrow, layout, resizing }
   // A few pages at once: with all of them the computer gets hot, and the videos stutter.
   await Promise.all(Array.from({ length: 8 }, async () => {
     for (let scene; (scene = scenes.shift());) {

@@ -1,6 +1,25 @@
 import { useEffect, useRef, useState } from 'react'
 import Icon from '../ui/Icon.jsx'
 
+// The moves in pairs: { number, cells: [white, black] } or { gap, cells }, with positions in `moves`. null: Black moved first.
+export function rowsOf(moves) {
+  const rows = []
+  let number = 1, black = false
+  moves.forEach(({ gap, fen }, i) => {
+    if (gap) {
+      const fields = fen.split(' ')
+      black = fields[1] === 'b'
+      number = +fields[5]
+      return rows.push({ gap, cells: [i] })
+    }
+    if (!black || !rows.length || rows.at(-1).gap) rows.push({ number, cells: black ? [null] : [] })
+    rows.at(-1).cells.push(i)
+    if (black) number++
+    black = !black
+  })
+  return rows
+}
+
 const doubtful = m => !!m.doubt && !m.sure
 
 // A right-click offers to change a move, only with `onChange`.
@@ -20,20 +39,7 @@ export default function MoveList({ moves, ply, empty = 'The moves appear here as
     return () => observer.disconnect()
   }, [moves, ply])
   if (!moves.length) return <p id="no-moves" className="hint">{empty}</p>
-  const rows = [] // { number, cells: [white, black] } or { gap }, with positions in `moves`
-  let number = 1, black = false
-  moves.forEach(({ gap, fen }, i) => {
-    if (gap) {
-      const fields = fen.split(' ')
-      black = fields[1] === 'b'
-      number = +fields[5]
-      return rows.push({ gap, cells: [i] })
-    }
-    if (!black || !rows.length || rows.at(-1).gap) rows.push({ number, cells: black ? [null] : [] })
-    rows.at(-1).cells.push(i)
-    if (black) number++
-    black = !black
-  })
+  const rows = rowsOf(moves)
   const cell = i => i === null ? <span key="none">…</span> : (
     <button key={i} data-san={moves[i].san} data-note={moves[i].note?.trim() ? true : undefined} data-doubt={doubtful(moves[i]) || undefined} aria-label={doubtful(moves[i]) ? `${moves[i].san}, worth checking` : undefined} aria-current={ply === i + 1 || undefined} title={moves[i].gap || !onChange ? undefined : doubtful(moves[i]) ? 'Worth checking: press it' : 'Right-click to change this move'}
       onClick={() => onSelect(i + 1)} onContextMenu={moves[i].gap || !onChange ? undefined : e => { e.preventDefault(); setMenu({ n: i + 1, x: e.clientX, y: e.clientY, from: e.currentTarget }) }}>{moves[i].san ?? 'Some moves were missed'}</button>

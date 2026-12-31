@@ -1,0 +1,20 @@
+#sheet { display: none; }
+@media print {
+  @page { margin: 14mm; }
+  html, body { background: #fff; }
+  body > :not(#sheet) { display: none; }
+  #sheet { display: block; color: #000; font-size: 10.5pt; line-height: 1.35; }
+  #sheet p { max-width: none; margin: 0; }
+  #sheet header { display: grid; grid-template-columns: 1fr 1fr; gap: 2mm 8mm; margin-bottom: 6mm; padding: 0; background: none; color: inherit; position: static; min-height: 0; }
+  #sheet header p { display: flex; gap: 3mm; min-height: 7mm; align-items: end; border-bottom: 1px solid #999; }
+  #sheet header span { color: #555; font-size: 9pt; }
+  #sheet b { font-weight: 500; }
+  #sheet ol { columns: 3; column-gap: 8mm; margin: 0; padding: 0; list-style: none; }
+  #sheet li { display: grid; grid-template-columns: 9mm 1fr 1fr; padding: 0.8mm 0; border-bottom: 1px solid #ccc; break-inside: avoid; }
+  #sheet li > :first-child:not(:only-child) { color: #555; }
+  #sheet .missed { display: block; font-size: 9pt; }
+  #sheet .notes { margin-top: 5mm; }
+  #sheet .notes p { margin-bottom: 1mm; break-inside: avoid; }
+  #sheet .end { width: 62mm; margin-top: 6mm; break-inside: avoid; text-align: center; font-size: 9pt; }
+  #sheet .board, #sheet .board * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}
