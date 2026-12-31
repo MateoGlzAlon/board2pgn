@@ -1,7 +1,7 @@
 import test, { afterEach, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { chessAt, buildPgn, loadGame, newGame, saveGame } from '../src/game/game.js'
-import { allPgn, deleteGame, gamesFromPgn, keepGame, keepGames, loadGames, openGame, saveCopy } from '../src/game/library.js'
+import { allPgn, deleteGame, gamesFromPgn, importGames, keepGame, keepGames, loadGames, openGame, saveCopy, scoreOf } from '../src/game/library.js'
 
 const CURRENT = 'board2pgn', LIBRARY = 'board2pgn-games'
 const GAP = { gap: true, fen: 'r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/2P2N2/PP1P1PPP/RNBQK2R b KQkq - 0 4', t: 3000 }
@@ -271,6 +271,23 @@ test('games that cannot be read are counted, and the others stay', () => {
   assert.deepEqual(gamesFromPgn('Dear Ann, this is not a game.').games, [])
   const many = gamesFromPgn(good.repeat(203))
   assert.deepEqual([many.games.length, many.skipped], [203, 0], 'a whole library comes back')
+})
+
+test('a game that is already here is not imported twice', () => {
+  kept.clear(); room = Infinity
+  const { games } = gamesFromPgn('[White "Ann"]\n1. e4 e5 *\n\n[White "Ann"]\n1. e4 e5 *\n\n[White "Bob"]\n1. e4 e5 *')
+  assert.equal(importGames(games), 2)
+  saveGame({ ...newGame(), ...gamesFromPgn('1. d4 *').games[0] })
+  assert.equal(importGames([...gamesFromPgn('1. d4 *').games, ...games]), 0)
+  assert.equal(loadGames().length, 2)
+})
+
+test('the score of a player, with either colour', () => {
+  const of = (white, black, result) => ({ white, black, result })
+  const games = [of('Ann', 'Bob', '1-0'), of('Bob', 'ann', '1-0'), of('Ann', 'Eve', '1/2-1/2'), of('Eve', 'Ann', '*'), of('Eve', 'Bob', '1-0')]
+  assert.deepEqual(scoreOf(games, 'an'), { name: 'Ann', won: 1, drawn: 1, lost: 1 })
+  assert.equal(scoreOf([of('Ann', 'Anna', '1-0'), of('Anna', 'Bob', '1-0')], 'ann'), null, 'two players')
+  assert.equal(scoreOf(games, ''), null)
 })
 
 test('the notes of the moves go into the PGN and come back, without what is only for programs', () => {

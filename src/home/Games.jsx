@@ -1,6 +1,8 @@
 import { memo, startTransition, useDeferredValue, useMemo, useState } from 'react'
 import Board from '../game/Board.jsx'
 import { chessAt, moveCount, resultOf } from '../game/game.js'
+import { scoreOf } from '../game/library.js'
+import Dialog from '../ui/Dialog.jsx'
 import Icon from '../ui/Icon.jsx'
 import './games.css'
 
@@ -35,14 +37,16 @@ function textOf(game, openingOf) {
   return [nameOf(game), game.date, dayOf(game.date), opening].join(' ').toLowerCase()
 }
 
-// The saved games, the newest first. onOpen and onDelete get the game, onImport the file.
-export default function Games({ games, openingOf, onOpen, onDelete, onImport, onExport }) {
+// The saved games, the newest first. onOpen and onDelete get the game, onImport the file, or null and a text.
+export default function Games({ games, note, openingOf, onOpen, onDelete, onImport, onExport }) {
   const [all, setAll] = useState(false)
   const [text, setText] = useState('')
+  const [pasting, setPasting] = useState(false)
   const query = useDeferredValue(text.trim().toLowerCase())
   const searchable = games.length > FEW
   const texts = useMemo(() => searchable && query ? games.map(game => textOf(game, openingOf)) : null, [games, searchable && !!query])
   const found = texts ? games.filter((_, i) => query.split(/\s+/).every(word => texts[i].includes(word))) : games
+  const score = useMemo(() => texts && scoreOf(found, query), [games, texts, query])
   const shown = all ? found : found.slice(0, FEW)
   return (
     <section id="games" aria-labelledby="games-title">
@@ -57,16 +61,26 @@ export default function Games({ games, openingOf, onOpen, onDelete, onImport, on
             }} />
             <label htmlFor="pgn-file"><Icon name="plus" />Import PGN</label>
           </span>
+          <button id="paste-pgn" onClick={() => setPasting(true)}><Icon name="paste" />Paste PGN</button>
           {games.length > 0 && <button id="export-games" onClick={onExport}><Icon name="download" />Export all</button>}
         </div>
       </div>
-      {!games.length && <p className="games-note hint">When you start a new game, the one before is kept here. You can also import games from a PGN file.</p>}
+      {note && <p id="note" role="status">{note}</p>}
+      {!games.length && <p className="games-note hint">When you start a new game, the one before is kept here. You can also import games from a PGN file or paste them.</p>}
       {searchable && <input type="search" id="search-games" aria-label="Search your games" placeholder="Name, date or opening…" autoComplete="off" value={text} onChange={e => setText(e.target.value)} />}
-      {searchable && <p className="games-note hint" role="status">{texts && (found.length ? `${found.length} of ${games.length} games` : 'No game matches')}</p>}
+      {searchable && <p className="games-note hint" role="status">{texts && (found.length ? `${found.length} of ${games.length} games${score ? ` · ${score.name}: ${score.won} won, ${score.drawn} drawn, ${score.lost} lost` : ''}` : 'No game matches')}</p>}
       <ul className="games-list" role="list">
         {shown.map(game => <Row key={game.id} game={game} openingOf={openingOf} onOpen={onOpen} onDelete={onDelete} />)}
       </ul>
       {found.length > shown.length && <button id="all-games" onClick={() => startTransition(() => setAll(true))}>Show all {found.length}</button>}
+      {pasting && (
+        <Dialog closable title="Paste a PGN" onClose={() => setPasting(false)}>
+          <form method="dialog" onSubmit={e => onImport(null, new FormData(e.currentTarget).get('pgn'))}>
+            <textarea id="pgn-text" name="pgn" aria-label="PGN" placeholder="1. e4 e5 2. Nf3 Nc6" rows="8" required spellCheck="false" autoFocus />
+            <div className="row end"><button id="import-text" className="primary">Import</button></div>
+          </form>
+        </Dialog>
+      )}
     </section>
   )
 }

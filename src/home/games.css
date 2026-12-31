@@ -20,3 +20,4 @@
 @media (max-width: 359px) {
   #games .games-row { grid-template-columns: 72px minmax(0, 1fr); column-gap: 12px; }
 }
+#games #pgn-text { display: block; width: 100%; margin-top: 16px; padding: 12px; border: 1px solid var(--field); border-radius: 8px; background: var(--panel); color: inherit; font: inherit; resize: vertical; }

@@ -10,7 +10,7 @@ import Games, { dayOf } from './Games.jsx'
 // The same position in the picture and on the digital board.
 const EXAMPLE = [['e4'], ['e5'], ['Nf3'], ['Nc6'], ['Bc4'], ['Bc5'], ['c3'], ['Nf6'], ['d3', 'd2', 'd3']].map(([san, from, to]) => ({ san, from, to }))
 
-export default function Home({ game, opening, room, names, onNames, games, onCamera, onResume, onCancel, onFile, onExample, onOpen, onDelete, onOpenGame, onDeleteGame, onImport, onExport }) {
+export default function Home({ game, opening, room, names, onNames, games, note, onCamera, onResume, onCancel, onFile, onExample, onOpen, onDelete, onOpenGame, onDeleteGame, onImport, onExport }) {
   const count = game.moves.length && moveCount(chessAt(game.moves))
   const day = dayOf(game.date), doubts = toCheck(game.moves).length
   const rooms = !room.room && !!room.info
@@ -55,7 +55,7 @@ export default function Home({ game, opening, room, names, onNames, games, onCam
         <Board moves={EXAMPLE} ply={EXAMPLE.length} />
       </div>
       <div id="more">
-        <Games games={games} openingOf={openingOf} onOpen={onOpenGame} onDelete={onDeleteGame} onImport={onImport} onExport={onExport} />
+        <Games games={games} note={note} openingOf={openingOf} onOpen={onOpenGame} onDelete={onDeleteGame} onImport={onImport} onExport={onExport} />
       </div>
     </section>
   )

@@ -5,7 +5,7 @@ import Overlay from './corners/Overlay.jsx'
 import Board from './game/Board.jsx'
 import { chessAt, loadGame, newGame, replaceMove, saveGame, turnText } from './game/game.js'
 import Game from './game/Game.jsx'
-import { allPgn, deleteGame, gamesFromPgn, keepGames, loadGames, openGame } from './game/library.js'
+import { allPgn, deleteGame, gamesFromPgn, importGames, loadGames, openGame } from './game/library.js'
 import example from './home/example.mp4'
 import Home from './home/Home.jsx'
 import { useSharing } from './live/useSharing.js'
@@ -100,7 +100,7 @@ export default function App() {
     return () => removeEventListener('storage', onStorage)
   }, [screen, source])
 
-  useEffect(() => { scrollTo(0, 0) }, [screen])
+  useEffect(() => { scrollTo(0, 0) }, [screen, error])
   useKeepFocus(main)
 
   const stopTask = () => task.current?.abort()
@@ -511,15 +511,16 @@ export default function App() {
     } catch { setError('There is no space left in this browser. Export and delete some games first.') }
   }
 
-  async function importPgn(file) {
+  // Of a file or, with `pasted`, of a text.
+  async function importPgn(file, pasted) {
     setNote('')
     setError('')
     try {
-      const { games, skipped } = gamesFromPgn(await file.text())
-      if (!games.length) return setError('There are no games in that file that Board2PGN can read.')
-      keepGames(games)
+      const { games, skipped } = gamesFromPgn(pasted ?? await file.text())
+      if (!games.length) return setError(`There are no games in that ${pasted ? 'text' : 'file'} that Board2PGN can read.`)
+      const added = importGames(games), known = games.length - added
       setGames(loadGames())
-      setNote(`${games.length === 1 ? '1 game' : `${games.length} games`} imported${skipped ? `, ${skipped} could not be read` : ''}`)
+      setNote([`${added === 1 ? '1 game' : `${added} games`} imported`, known && `${known} already here`, skipped && `${skipped} could not be read`].filter(Boolean).join(', '))
     } catch { setError('The games could not be saved: there is no space left in this browser.') }
   }
 
@@ -587,9 +588,8 @@ export default function App() {
       </Header>
       <main ref={main} tabIndex={-1}>
         {error && <p id="error" role="alert">{error}</p>}
-        {note && screen === 'home' && <p id="note" role="status">{note}</p>}
         {screen === 'home' && (
-          <Home game={game} games={games} room={room} names={names} onNames={setNames} opening={opening} onCamera={() => chooseCamera()} onResume={() => chooseCamera(undefined, 'saved')} onCancel={() => goHome()}
+          <Home game={game} games={games} note={note} room={room} names={names} onNames={setNames} opening={opening} onCamera={() => chooseCamera()} onResume={() => chooseCamera(undefined, 'saved')} onCancel={() => goHome()}
             onFile={file => chooseFile(file)} onExample={openExample} onOpen={openSaved} onDelete={deleteSaved}
             onOpenGame={openEarlier} onDeleteGame={askToDelete} onImport={importPgn} onExport={exportAll} />
         )}

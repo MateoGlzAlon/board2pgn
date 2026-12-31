@@ -66,6 +66,32 @@ export function openGame(id) {
   return game
 }
 
+const sameAs = game => JSON.stringify([game.white, game.black, game.date, game.moves.map(m => m.san ?? m.fen)].map(v => v ?? ''))
+
+// Keeps the games that are not there yet, and tells how many are new.
+export function importGames(games) {
+  const known = new Set([readCurrent(), ...readAll()].filter(isGame).map(sameAs))
+  const fresh = games.filter(game => !known.has(sameAs(game)) && known.add(sameAs(game)))
+  keepGames(fresh)
+  return fresh.length
+}
+
+// How the games went for the player whose name has these words, or null without such a player or any result: { name, won, drawn, lost }.
+export function scoreOf(games, words) {
+  const score = { name: '', won: 0, drawn: 0, lost: 0 }, wanted = words.trim().toLowerCase()
+  if (!wanted) return null
+  for (const { white, black, result } of games) {
+    const side = [white, black].findIndex(name => name?.toLowerCase().includes(wanted))
+    if (side < 0) continue
+    const name = [white, black][side].trim()
+    if (score.name && score.name.toLowerCase() !== name.toLowerCase()) return null // two players: whose games are they?
+    score.name ||= name
+    if (result === '1/2-1/2') score.drawn++
+    else if (result === '1-0' || result === '0-1') score[(result === '1-0') === (side === 0) ? 'won' : 'lost']++
+  }
+  return score.won + score.drawn + score.lost ? score : null
+}
+
 // Without the games that cannot be played, instead of failing for all of them.
 export const allPgn = games => games.flatMap(game => { try { return [buildPgn(game)] } catch { return [] } }).join('\n')
 

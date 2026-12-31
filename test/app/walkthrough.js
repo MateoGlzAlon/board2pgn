@@ -1125,6 +1125,32 @@ async function sharePosition() {
   }
 }
 
+// Games can be pasted, are not repeated, and give the score of the player that is searched.
+async function pasteGames() {
+  for (const size of [{ width: 1280, height: 800 }, { width: 320, height: 568 }]) {
+    const page = await open(size)
+    const paste = async text => {
+      await page.click('#paste-pgn')
+      await page.fill('#pgn-text', text)
+      if (text.length > 20) await shot(page, `paste-${size.width}`)
+      await noOverflow(page, 'while pasting')
+      await page.click('#import-text')
+      await dialogClosed(page)
+    }
+    await paste('hello')
+    await page.locator('#error', { hasText: 'no games in that text' }).waitFor()
+    const list = Array.from({ length: 7 }, (_, i) => `[White "${i % 2 ? 'Ann' : 'Bob'}"]\n[Black "${i % 2 ? 'Bob' : 'Ann'}"]\n[Date "2026.12.0${i + 1}"]\n[Result "1-0"]\n\n1. e4 e5 1-0`).join('\n\n')
+    await paste(list)
+    await page.locator('#note', { hasText: '7 games imported' }).waitFor()
+    await paste(list + '\n\n1. d4 *')
+    await page.locator('#note', { hasText: '1 game imported, 7 already here' }).waitFor()
+    await page.fill('#search-games', 'ann')
+    await page.locator('.games-note', { hasText: 'Ann: 3 won, 0 drawn, 4 lost' }).waitFor()
+    await shot(page, `score-${size.width}`)
+    await page.context().close()
+  }
+}
+
 // A piece follows the finger instead of scrolling the page.
 async function fingerMove(size) {
   const page = await open(size)
@@ -1162,13 +1188,13 @@ try {
     ['wholeGame', 'phone', { width: 390, height: 844 }], ['wholeGame', 'desktop', { width: 1440, height: 900 }],
     ['fingerMove', { width: 390, height: 844 }], ['fingerMove', { width: 844, height: 390 }],
     ...['cornersFromUrl', 'touchDrag', 'fitCorners', 'badFiles', 'busyCamera', 'doubleClick', 'keyboardFocus', 'earlierGames', 'boardAndKeys', 'lookBack', 'rightClick',
-      'undoLate', 'changeLast', 'missedMoves', 'hiddenBoard', 'addingWaits', 'cameraWaits', 'frozenVideo', 'fastVideo', 'slowVideo', 'slowBrowser', 'backButton', 'doubts', 'sounds', 'notes', 'sharePosition'].map(name => [name]),
+      'undoLate', 'changeLast', 'missedMoves', 'hiddenBoard', 'addingWaits', 'cameraWaits', 'frozenVideo', 'fastVideo', 'slowVideo', 'slowBrowser', 'backButton', 'doubts', 'sounds', 'notes', 'sharePosition', 'pasteGames'].map(name => [name]),
     ...[[320, '100%'], [320, '200%'], [390, '200%']].map(size => ['narrow', size]),
     ...sizes.map(([width, height]) => ['layout', { width, height }]),
     ...[[390, 844], [820, 1180], [1024, 768], [1440, 900], [1920, 1080]].map(([width, height]) => ['resizing', { width, height }]),
   ].filter(([name]) => !process.env.ONLY || process.env.ONLY.split(',').includes(name))
   const all = { wholeGame, fingerMove, cornersFromUrl, touchDrag, fitCorners, badFiles, busyCamera, doubleClick, keyboardFocus, earlierGames, boardAndKeys, lookBack, rightClick,
-    undoLate, changeLast, missedMoves, hiddenBoard, addingWaits, cameraWaits, frozenVideo, fastVideo, slowVideo, slowBrowser, backButton, doubts, sounds, notes, sharePosition, narrow, layout, resizing }
+    undoLate, changeLast, missedMoves, hiddenBoard, addingWaits, cameraWaits, frozenVideo, fastVideo, slowVideo, slowBrowser, backButton, doubts, sounds, notes, sharePosition, pasteGames, narrow, layout, resizing }
   // A few pages at once: with all of them the computer gets hot, and the videos stutter.
   await Promise.all(Array.from({ length: 8 }, async () => {
     for (let scene; (scene = scenes.shift());) {
