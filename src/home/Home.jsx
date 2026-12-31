@@ -1,7 +1,7 @@
 import picture from './board.webp'
 import Board from '../game/Board.jsx'
 import Icon from '../ui/Icon.jsx'
-import { chessAt, moveCount } from '../game/game.js'
+import { chessAt, moveCount, toCheck } from '../game/game.js'
 import { openingOf } from '../game/openings.js'
 import Rooms, { Joined } from '../live/Rooms.jsx'
 import Tile, { TileText } from '../ui/Tile.jsx'
@@ -12,7 +12,7 @@ const EXAMPLE = [['e4'], ['e5'], ['Nf3'], ['Nc6'], ['Bc4'], ['Bc5'], ['c3'], ['N
 
 export default function Home({ game, opening, room, names, onNames, games, onCamera, onResume, onCancel, onFile, onExample, onOpen, onDelete, onOpenGame, onDeleteGame, onImport, onExport }) {
   const count = game.moves.length && moveCount(chessAt(game.moves))
-  const day = dayOf(game.date)
+  const day = dayOf(game.date), doubts = toCheck(game.moves).length
   const rooms = !room.room && !!room.info
   return (
     <section id="home">
@@ -38,7 +38,7 @@ export default function Home({ game, opening, room, names, onNames, games, onCam
         {count > 0 && (
           <div id="saved">
             <h3>Last game</h3>
-            <p>{[day, `${count} ${count === 1 ? 'move' : 'moves'}`, openingOf(game.moves)].filter(Boolean).join(' · ')}</p>
+            <p>{[day, `${count} ${count === 1 ? 'move' : 'moves'}`, openingOf(game.moves), doubts && `${doubts} to check`].filter(Boolean).join(' · ')}</p>
             <div className="row">
               <button id="open-saved" onClick={onOpen}>View game</button>
               <button id="resume-camera" disabled={!!opening} onClick={onResume}>Continue with the camera</button>

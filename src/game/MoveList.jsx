@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import Icon from '../ui/Icon.jsx'
 
+const doubtful = m => !!m.doubt && !m.sure
+
 // A right-click offers to change a move, only with `onChange`.
 export default function MoveList({ moves, ply, empty = 'The moves appear here as you play', onSelect, onChange }) {
   const list = useRef(null)
@@ -33,7 +35,7 @@ export default function MoveList({ moves, ply, empty = 'The moves appear here as
     black = !black
   })
   const cell = i => i === null ? <span key="none">…</span> : (
-    <button key={i} data-san={moves[i].san} aria-current={ply === i + 1 || undefined} title={moves[i].gap || !onChange ? undefined : 'Right-click to change this move'}
+    <button key={i} data-san={moves[i].san} data-doubt={doubtful(moves[i]) || undefined} aria-label={doubtful(moves[i]) ? `${moves[i].san}, worth checking` : undefined} aria-current={ply === i + 1 || undefined} title={moves[i].gap || !onChange ? undefined : doubtful(moves[i]) ? 'Worth checking: press it' : 'Right-click to change this move'}
       onClick={() => onSelect(i + 1)} onContextMenu={moves[i].gap || !onChange ? undefined : e => { e.preventDefault(); setMenu({ n: i + 1, x: e.clientX, y: e.clientY, from: e.currentTarget }) }}>{moves[i].san ?? 'Some moves were missed'}</button>
   )
   return (

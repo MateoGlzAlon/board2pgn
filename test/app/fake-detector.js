@@ -2,7 +2,7 @@
 // Only used with `vite --mode fake`. After resuming a game it just plays the first legal move.
 import { chessAt } from '../../src/game/game.js'
 
-const SCRIPT = [[1, 'e4'], [2, 'e5'], [3, 'Nf3'], [4, 'Nc6'], [5, 'lost']] // [second, move or event]
+const SCRIPT = [[1, 'e4'], [2, 'e5'], [3, 'Nf3'], [4, 'Nc6'], [4.5, 'doubt'], [5, 'lost']] // [second, move or event]; doubt: about Nf3
 
 export function createDetector({ width, height, corners }) {
   const entries = [] // moves and gaps, as in history()
@@ -27,12 +27,13 @@ export function createDetector({ width, height, corners }) {
       while (script[0]?.[0] * 1000 <= t) {
         const [, what] = script.shift()
         if (what === 'lost') events.push({ type: 'lost', t })
+        else if (what === 'doubt') { if (entries[2]?.san === 'Nf3') { entries[2].doubt = true; events.push({ type: 'doubt', t }) } }
         else if (chess.moves().includes(what)) { move(what, t); events.push({ type: 'move', t }) } // not after another move made by hand
       }
       return events
     },
     undo() { entries.pop(); chess = chessAt(entries) },
-    play: san => move(san, now()),
+    play: (san, doubt) => { move(san, now()); if (doubt) entries.at(-1).doubt = true },
     jump(fen) { chess.load(fen); entries.push({ gap: true, fen, t: now() }) },
     corners: () => corners,
     history: () => entries.map(e => ({ ...e })),

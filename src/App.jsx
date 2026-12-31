@@ -110,11 +110,11 @@ export default function App() {
   }
   const changePaused = value => { wait.current.paused = value; setPaused(value) }
   const changeSpeed = value => { wait.current.speed = value; setSpeed(value) }
-  // The detector does not know when the moves it was given were played, so those keep their time.
+  // The detector does not know when the moves it was given were played, so those keep their time. It does know which are doubtful.
   const keepTimes = (old, moves) => {
     let n = 0
     while (n < moves.length && old[n]?.san === moves[n].san && old[n]?.fen === moves[n].fen) n++
-    return [...old.slice(0, n), ...moves.slice(n)]
+    return [...old.slice(0, n).map(({ doubt, ...m }, i) => moves[i].doubt ? { ...m, doubt: true } : m), ...moves.slice(n)]
   }
   const setMoves = value => {
     const moves = list.current = keepTimes(list.current, value)
@@ -315,7 +315,7 @@ export default function App() {
     if (type === 'push') watchHidden(t, events)
     if (moves) setMoves(moves)
     if (events.some(e => e.type === 'lost')) setLost(true)
-    else if (moves) setLost(false)
+    else if (moves && !events.some(e => e.type === 'doubt')) setLost(false)
   }
 
   // Hands come and go all the time, and moves are found under them: only a long time without seeing the board matters.
@@ -436,6 +436,12 @@ export default function App() {
       title: `Change it to ${san}?`, action: 'Change it', onYes: go,
       text: `The last ${lost === 1 ? 'move is' : `${lost} moves are`} not possible after ${san}, so ${lost === 1 ? 'it' : 'they'} will be deleted.`,
     })
+  }
+
+  // The person has looked at a doubtful move, and it is the one that was played.
+  function trust(ply) {
+    const moves = list.current = list.current.map((m, i) => i === ply - 1 ? { ...m, sure: true } : m)
+    setGame(g => ({ ...g, moves }))
   }
 
   function undo() {
@@ -597,9 +603,9 @@ export default function App() {
             )}
           </div>
           {screen === 'game' && (
-            <Game game={game} sizes={sizes} turn={source ? null : turn} lost={lost} view={view} lookingBack={at !== null} onView={lookAt} onMove={ply => lookAt(ply, (game.moves[ply - 1].t ?? 0) / 1000)} onChange={changeMove} onKeep={() => lookAt(view + 1, at ?? undefined)}
+            <Game game={game} sizes={sizes} turn={source ? null : turn} done={!source || over} lost={lost} view={view} lookingBack={at !== null} onView={lookAt} onMove={ply => lookAt(ply, (game.moves[ply - 1].t ?? 0) / 1000)} onChange={changeMove} onKeep={() => lookAt(view + 1, at ?? undefined)}
               flipped={flipped} onFlip={() => setFlipped(!flipped)}
-              onAdding={value => { wait.current.adding = value && source === 'file'; setAdding(value) }} onPlay={play} onUndo={undo}
+              onAdding={value => { wait.current.adding = value && source === 'file'; setAdding(value) }} onPlay={play} onTrust={trust} onUndo={undo}
               onDismiss={() => setLost(false)} onDetails={changeDetails} />
           )}
         </div>

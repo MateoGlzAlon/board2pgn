@@ -259,6 +259,10 @@ button.tile, .file .tile { justify-content: flex-start; gap: 12px; min-height: 8
 #moves .gap button { width: 100%; color: var(--soft); }
 #moves button:hover { background: var(--wash); }
 #moves [aria-current], #moves [aria-current]:hover { background: var(--amber-soft); border-color: var(--amber-line); }
+#moves [data-doubt]::after { content: ''; width: 7px; height: 7px; margin-left: -2px; border-radius: 50%; background: var(--wait); }
+#check-doubts { border-color: var(--ask-line); background: var(--ask); }
+#notice[data-about=doubt]:not(:has([data-san])) p { flex-basis: 100%; }
+#notice[data-about=doubt] .row { width: 100%; }
 #move-menu { position: fixed; z-index: 2; box-shadow: var(--shadow); }
 #no-moves { margin: 0; min-height: 44px; display: flex; align-items: center; }
 #actions { container-type: inline-size; display: grid; grid-template-columns: repeat(3, auto); gap: 8px; }

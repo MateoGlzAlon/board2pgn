@@ -12,7 +12,8 @@ export function chessAt(moves, ply = moves.length) {
 export function replaceMove(moves, ply, san) {
   const old = chessAt(moves, ply + 1), chess = chessAt(moves, ply)
   const { from, to } = chess.move(san)
-  const kept = [...moves.slice(0, ply), { ...moves[ply], san, from, to }]
+  const { doubt, sure, ...before } = moves[ply]
+  const kept = [...moves.slice(0, ply), { ...before, san, from, to }]
   for (const m of moves.slice(ply + 1)) {
     if (m.gap) { old.load(m.fen); chess.load(m.fen); kept.push(m); continue }
     const { from, to, promotion } = old.move(m.san)
@@ -20,6 +21,9 @@ export function replaceMove(moves, ply, san) {
   }
   return kept
 }
+
+// The moves that the detector is not sure about and nobody has checked yet, as the number of moves up to each one.
+export const toCheck = moves => moves.flatMap((m, i) => m.doubt && !m.sure ? [i + 1] : [])
 
 // Full moves started, also the missed ones.
 export const moveCount = chess => chess.moveNumber() - (chess.turn() === 'w' ? 1 : 0)

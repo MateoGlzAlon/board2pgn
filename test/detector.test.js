@@ -65,3 +65,21 @@ test('tells once that the board does not match, and when it cannot be seen', asy
   real.reset(); look.hands = 40
   assert.ok((await watch()).some(e => e.type === 'state' && e.state === 'moving'))
 })
+
+test('marks a move that only some pictures showed, and forgets it when they all do', async () => {
+  const { d, real, watch } = await setUp()
+  await watch(); real.move('e4'); await watch(8)
+  assert.equal(d.history()[0].doubt, undefined)
+  d.play('e5', true)
+  assert.deepEqual(d.history().map(m => !!m.doubt), [false, true], 'a doubt from before stays')
+  const plain = await setUp()
+  await plain.watch(); plain.real.move('d4')
+  for (let i = 0; i < 40; i++) { // the second reading only gets the pictures 0, 6, 12...
+    if ((8 + i) % 6 === 0) plain.real.undo()
+    await plain.watch(0.25)
+    if ((8 + i) % 6 === 0) plain.real.move('d4')
+  }
+  assert.deepEqual(plain.d.history().map(m => [m.san, m.doubt]), [['d4', true]])
+  assert.ok((await plain.watch(10)).some(e => e.type === 'doubt'))
+  assert.equal(plain.d.history()[0].doubt, undefined)
+})

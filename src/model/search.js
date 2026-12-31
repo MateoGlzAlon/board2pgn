@@ -63,14 +63,21 @@ export function search(fen = new Chess().fen(), banned = []) {
     live = [...all.values()].sort(cheap).slice(0, BEAM).filter(x => x.cum <= best + FAR)
   }
 
+  function path() {
+    const all = []
+    for (let x = live[0]; x.prev; x = x.prev) all.unshift(x)
+    return all
+  }
+
   // The moves of the best game so far, with the second when each was seen
   function moves() {
-    const path = [], chess = new Chess(fen)
-    for (let x = live[0]; x.prev; x = x.prev) path.unshift(x)
-    return path.map(({ g, t }) => {
+    const chess = new Chess(fen)
+    return path().map(({ g, t }) => {
       const { san, from, to } = chess.move({ from: name(g.from), to: name(g.to), promotion: 'q' })
       return { san, from, to, t }
     })
   }
-  return { push, moves, best: () => live[0].g }
+  // The same moves without their notation, which takes longer
+  const steps = () => path().map(({ g, t }) => ({ move: name(g.from) + name(g.to), t }))
+  return { push, moves, steps, best: () => live[0].g }
 }

@@ -1,4 +1,5 @@
 // Walks through the app in Chromium with the fake detector: npm run test:app [screenshot folder]
+// Only some parts: ONLY=doubts,layout npm run test:app
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
@@ -131,9 +132,10 @@ async function savePgn(page, { white, result } = {}) {
 async function pressSquares(page, ...squares) {
   for (const square of squares) await page.click(`[data-square=${square}]`)
 }
-async function seed(page, line) {
+// doubts: numbers of the moves that are worth checking
+async function seed(page, line, doubts = []) {
   const chess = new Chess()
-  const moves = line.split(' ').map(san => { const { from, to } = chess.move(san); return { san, from, to } })
+  const moves = line.split(' ').map((san, i) => { const { from, to } = chess.move(san); return { san, from, to, ...doubts.includes(i + 1) && { doubt: true } } })
   await page.evaluate(moves => { localStorage.board2pgn = JSON.stringify({ moves, white: '', black: '', result: '*', date: '2026-12-28' }) }, moves)
   await page.reload()
   return moves.map(m => m.san)
@@ -1005,6 +1007,46 @@ async function touchDrag() {
   await page.context().close()
 }
 
+// The moves that the detector is not sure about are marked, and looked at one by one.
+async function doubts() {
+  const page = await open({ width: 1280, height: 800 }, '?corners=' + CORNERS.flat())
+  await page.setInputFiles('#video-file', clip)
+  await page.locator('#moves [data-san=Nf3][data-doubt]').waitFor()
+  assert.equal(await page.locator('#check-doubts').count(), 0, 'not while the video is analyzed')
+  await page.locator('#status[data-state=finished]').waitFor()
+  await shot(page, 'doubts')
+  await page.click('#check-doubts')
+  await page.locator('#notice[data-about=doubt]', { hasText: 'Nf3' }).waitFor()
+  assert.equal(await page.locator('#moves [aria-current]').getAttribute('data-san'), 'Nf3')
+  await shot(page, 'doubt')
+  await page.click('#doubt-stop')
+  assert.equal(await page.locator('#moves [data-doubt]').count(), 1)
+  await page.click('#moves [data-san=Nf3]')
+  await page.click('#trust')
+  assert.equal(await page.locator('[data-doubt], #check-doubts, [data-about=doubt]').count(), 0)
+  assert.deepEqual(await sans(page), ['e4', 'e5', 'Nf3', 'Nc6'])
+  await page.click('#save')
+  assert.equal(await page.locator('#doubts-left').count(), 0)
+  await page.context().close()
+
+  // In a saved game, a change also answers the doubt. The marks are kept with the game.
+  const saved = await open({ width: 390, height: 844 })
+  await seed(saved, 'e4 e5 Nf3 Nc6 Bb5', [2, 4])
+  assert.match(await saved.textContent('#saved'), /2 to check/)
+  await saved.click('#open-saved')
+  await saved.click('#check-doubts')
+  await saved.locator('#notice', { hasText: 'e5' }).waitFor()
+  await noOverflow(saved, 'with a doubtful move')
+  await shot(saved, 'doubt-phone')
+  await saved.click('#trust')
+  await saved.locator('#notice', { hasText: 'Nc6' }).waitFor()
+  await saved.click('#doubt-change')
+  await drag(saved, 'g8', 'f6')
+  await waitMoves(saved, ['e4', 'e5', 'Nf3', 'Nf6', 'Bb5'])
+  assert.equal(await saved.locator('[data-doubt], #check-doubts, #notice').count(), 0)
+  await saved.context().close()
+}
+
 // A piece follows the finger instead of scrolling the page.
 async function fingerMove(size) {
   const page = await open(size)
@@ -1037,38 +1079,25 @@ async function cornersFromUrl() {
 }
 
 try {
-  await Promise.all([
-    wholeGame('phone', { width: 390, height: 844 }),
-    wholeGame('desktop', { width: 1440, height: 900 }),
-    cornersFromUrl(),
-    touchDrag(),
-    fingerMove({ width: 390, height: 844 }),
-    fingerMove({ width: 844, height: 390 }),
-    fitCorners(),
-    badFiles(),
-    busyCamera(),
-    doubleClick(),
-    keyboardFocus(),
-    earlierGames(),
-    boardAndKeys(),
-    lookBack(),
-    rightClick(),
-    undoLate(),
-    changeLast(),
-    missedMoves(),
-    hiddenBoard(),
-    addingWaits(),
-    cameraWaits(),
-    frozenVideo(),
-    fastVideo(),
-    slowVideo(),
-    slowBrowser(),
-    backButton(),
-    ...[[320, '100%'], [320, '200%'], [390, '200%']].map(narrow),
-  ])
   const sizes = [[844, 390], [667, 375], [390, 844], [390, 664], [360, 640], [820, 1180], [1024, 768], [1280, 800], [1366, 768], [1600, 792], [1920, 1080]]
-  assert.deepEqual((await Promise.all(sizes.map(([width, height]) => layout({ width, height })))).flat(), [])
-  await Promise.all([[390, 844], [820, 1180], [1024, 768], [1440, 900], [1920, 1080]].map(([width, height]) => resizing({ width, height })))
+  const scenes = [
+    ['wholeGame', 'phone', { width: 390, height: 844 }], ['wholeGame', 'desktop', { width: 1440, height: 900 }],
+    ['fingerMove', { width: 390, height: 844 }], ['fingerMove', { width: 844, height: 390 }],
+    ...['cornersFromUrl', 'touchDrag', 'fitCorners', 'badFiles', 'busyCamera', 'doubleClick', 'keyboardFocus', 'earlierGames', 'boardAndKeys', 'lookBack', 'rightClick',
+      'undoLate', 'changeLast', 'missedMoves', 'hiddenBoard', 'addingWaits', 'cameraWaits', 'frozenVideo', 'fastVideo', 'slowVideo', 'slowBrowser', 'backButton', 'doubts'].map(name => [name]),
+    ...[[320, '100%'], [320, '200%'], [390, '200%']].map(size => ['narrow', size]),
+    ...sizes.map(([width, height]) => ['layout', { width, height }]),
+    ...[[390, 844], [820, 1180], [1024, 768], [1440, 900], [1920, 1080]].map(([width, height]) => ['resizing', { width, height }]),
+  ].filter(([name]) => !process.env.ONLY || process.env.ONLY.split(',').includes(name))
+  const all = { wholeGame, fingerMove, cornersFromUrl, touchDrag, fitCorners, badFiles, busyCamera, doubleClick, keyboardFocus, earlierGames, boardAndKeys, lookBack, rightClick,
+    undoLate, changeLast, missedMoves, hiddenBoard, addingWaits, cameraWaits, frozenVideo, fastVideo, slowVideo, slowBrowser, backButton, doubts, narrow, layout, resizing }
+  // A few pages at once: with all of them the computer gets hot, and the videos stutter.
+  await Promise.all(Array.from({ length: 8 }, async () => {
+    for (let scene; (scene = scenes.shift());) {
+      const [name, ...values] = scene, wrong = await all[name](...values)
+      if (name === 'layout') assert.deepEqual(wrong, [])
+    }
+  }))
   assert.deepEqual(errors, [])
 } finally {
   await browser.close()

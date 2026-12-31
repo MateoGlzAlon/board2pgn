@@ -4,25 +4,34 @@ import CopyButton from '../ui/CopyButton.jsx'
 import Dialog from '../ui/Dialog.jsx'
 import Grip from '../ui/Grip.jsx'
 import Icon from '../ui/Icon.jsx'
-import { analysisUrl, buildPgn, chessAt, materialText, NAMES, SIDES } from './game.js'
+import { analysisUrl, buildPgn, chessAt, materialText, NAMES, SIDES, toCheck } from './game.js'
 import MoveList from './MoveList.jsx'
 import { openingOf } from './openings.js'
 import Replay from './Replay.jsx'
 import { isBusy } from '../ui/keys.js'
 import { useKeepFocus } from '../ui/useKeepFocus.js'
 
-export default function Game({ game, sizes, turn, lost, view, lookingBack, onView, onMove, onChange, onKeep, flipped, onFlip, onAdding, onPlay, onUndo, onDismiss, onDetails }) {
+export default function Game({ game, sizes, turn, done, lost, view, lookingBack, onView, onMove, onChange, onKeep, flipped, onFlip, onAdding, onPlay, onTrust, onUndo, onDismiss, onDetails }) {
   const { moves } = game
   const panel = useRef(null)
   useKeepFocus(panel)
   const [saving, setSaving] = useState(false)
   const [adding, setAdding] = useState(null) // { change, warning } while a move is made by hand; change: it replaces the one on the board
   const [promotion, setPromotion] = useState(null) // the four moves to choose from
+  const [checking, setChecking] = useState(false) // the doubtful moves are being looked at, one by one
   const [escapes, setEscapes] = useState(0) // each Escape drops the picked piece
   const ply = Math.min(view ?? moves.length, moves.length)
   const live = ply === moves.length
   const atGap = !!moves[ply - 1]?.gap
-  const goTo = (n, show = onView) => { setAdding(null); setPromotion(null); show(Math.max(0, n)) }
+  const goTo = (n, show = onView) => { setAdding(null); setPromotion(null); setChecking(false); show(Math.max(0, n)) }
+  const doubts = useMemo(() => toCheck(moves), [moves])
+  const select = n => { goTo(n, onMove); setChecking(doubts.includes(n)) }
+  const asked = checking && !adding && doubts.includes(ply)
+  const trust = () => {
+    onTrust(ply)
+    const next = doubts.find(n => n > ply) ?? doubts.find(n => n < ply)
+    next ? select(next) : goTo(moves.length)
+  }
 
   useEffect(() => setPromotion(null), [moves])
   useEffect(() => {
@@ -78,10 +87,12 @@ export default function Game({ game, sizes, turn, lost, view, lookingBack, onVie
           {promotion ? <Choice type="question" text="Promote to which piece?" options={promotion.map(m => m.san)} onPlay={play} cancel="Cancel" onCancel={() => setPromotion(null)} />
             : adding ? <Choice type={adding.warning ? 'warning' : 'question'} cancel="Cancel" onCancel={cancel}
               text={adding.warning ?? (adding.change ? 'Make the move that was really played: drag the piece on the digital board.' : 'Drag a piece on the digital board, or press it and then its square.')} />
+            : asked ? <Doubt san={moves[ply - 1].san} left={doubts.length} onTrust={trust} onChange={() => change(ply, true)} onStop={() => goTo(moves.length)} />
             : lost && !lookingBack && <Choice type="warning" text="The real board does not match. Put the pieces back or add the missing move." cancel="Ignore" onCancel={onDismiss} />}
         </div>
+        {done && !asked && !adding && doubts.length > 0 && <button id="check-doubts" onClick={() => select(doubts[0])}><Icon name="eye" />{doubts.length === 1 ? 'Check 1 doubtful move' : `Check ${doubts.length} doubtful moves`}</button>}
         <div id="moves-title"><h2>Moves</h2><span className="hint">{[turn, materialText(chess), opening].filter(Boolean).join(' · ')}</span></div>
-        <MoveList moves={moves} ply={ply} onSelect={n => goTo(n, onMove)} onChange={change} />
+        <MoveList moves={moves} ply={ply} onSelect={select} onChange={change} />
         <div id="actions">
           {lookingBack || !live || adding?.change ? <button id="change" disabled={!ply || atGap || !!adding} title="Change this move" onClick={() => change(ply, true)}><Icon name="edit" />Change</button>
             : <button id="undo" disabled={!moves.length || !live} onClick={onUndo}><Icon name="undo" />Undo</button>}
@@ -91,6 +102,20 @@ export default function Game({ game, sizes, turn, lost, view, lookingBack, onVie
       </div>
       {saving && <Dialog closable title="Save the game" onClose={() => setSaving(false)}><PgnForm game={game} onDetails={onDetails} /></Dialog>}
     </>
+  )
+}
+
+// `left`: doubtful moves still to be checked, with this one.
+function Doubt({ san, left, onTrust, onChange, onStop }) {
+  return (
+    <div id="notice" data-type="question" data-about="doubt">
+      <p>Was <b translate="no">{san}</b> played here? A move before it may also be missing.</p>
+      <div className="row">
+        <button id="trust" className="primary" onClick={onTrust}><Icon name="check" />It is right</button>
+        <button id="doubt-change" onClick={onChange}><Icon name="edit" />Change it</button>
+        <button id="doubt-stop" className="quiet" onClick={onStop}>{left > 1 ? `Later (${left} left)` : 'Later'}</button>
+      </div>
+    </div>
   )
 }
 
@@ -107,6 +132,7 @@ function Choice({ type, text, options = [], onPlay, cancel, onCancel }) {
 }
 
 function PgnForm({ game, onDetails }) {
+  const doubts = toCheck(game.moves).length
   const field = id => ({ id, value: game[id], onChange: e => onDetails({ [id]: e.target.value }) })
   const elo = id => ({ id, value: game[id] ?? '', onChange: e => onDetails({ [id]: e.target.value.replace(/\D/g, '') }), inputMode: 'numeric', maxLength: 4, autoComplete: 'off', placeholder: 'Elo' })
   const analysis = analysisUrl(game)
@@ -118,6 +144,7 @@ function PgnForm({ game, onDetails }) {
   return (
     <>
       <p>A PGN file opens in any chess program</p>
+      {doubts > 0 && <p id="doubts-left" className="hint">{doubts === 1 ? '1 move is' : `${doubts} moves are`} still worth checking: look for the dot in the list.</p>}
       <form id="pgn-form" method="dialog" className="fields" onSubmit={download}>
         <div className="player">
           <label>White <input {...field('white')} autoComplete="off" placeholder="Name (optional)" /></label>
