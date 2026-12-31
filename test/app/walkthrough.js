@@ -71,7 +71,12 @@ const sans = page => page.locator('#moves button').evaluateAll(bs => bs.map(b =>
 // fixes go through the worker, so the list changes a moment after the click
 const waitMoves = (page, list) => page.waitForFunction(list =>
   [...document.querySelectorAll('#moves button')].map(b => b.dataset.san).join() === list.join(), list)
-const noOverflow = async page => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'overflows sideways')
+// The page cuts what does not fit, so that it never scrolls sideways: here it has to be seen.
+const noOverflow = async (page, what = '') => assert.equal(await page.evaluate(() => {
+  document.querySelector('.app').style.overflow = 'visible'
+  const list = document.querySelector('#moves')
+  return Math.max(document.documentElement.scrollWidth - innerWidth, list ? list.scrollWidth - list.clientWidth : 0)
+}), 0, `overflows sideways ${what}`)
 
 // The page can move when its texts change, so the picture is located again for every press.
 async function onPicture(page, [x, y]) {
@@ -458,6 +463,53 @@ async function resizing(size) {
   await page.context().close()
 }
 
+// The narrowest phone, and a common one with the text at twice its size.
+async function narrow([width, text]) {
+  const page = await open({ width, height: 700 })
+  const check = async what => {
+    await page.evaluate(text => { document.documentElement.style.fontSize = text }, text)
+    await noOverflow(page, `${width} ${text} ${what}`)
+    await page.evaluate(() => { document.documentElement.style.fontSize = '' })
+  }
+  await check('new')
+  await page.setInputFiles('#video-file', clip)
+  await page.click('#place-corners')
+  await check('corners')
+  await page.click('#start')
+  await page.locator('#moves [data-san=e4]').waitFor()
+  await check('video')
+  await page.locator('#notice').waitFor()
+  await check('question')
+  await seed(page, Array(20).fill('Nf3 Nf6 Ng1 Ng8').join(' '))
+  await check('home')
+  await page.click('#open-saved')
+  await check('saved')
+  await page.click('#save')
+  await check('save')
+  await page.context().close()
+}
+
+// The Back button of a phone goes to the first screen, and only from there out of the app.
+async function backButton() {
+  const page = await open({ width: 390, height: 844 })
+  const home = () => page.locator('[data-screen=home]').waitFor()
+  await seed(page, 'd4 d5')
+  const before = page.url()
+  await page.click('#open-saved')
+  await page.click('#open-share')
+  await page.goBack()
+  await home()
+  assert.equal(await page.locator('dialog').count(), 0)
+  await page.click('#open-saved')
+  await page.click('#go-home')
+  await home()
+  await page.click('#open-saved')
+  await page.goBack()
+  await home()
+  assert.equal(page.url(), before, 'still in the app')
+  await page.context().close()
+}
+
 async function layout(size) {
   const page = await open(size)
   const name = `${size.width}x${size.height}`, problems = []
@@ -492,8 +544,8 @@ async function layout(size) {
   await page.locator('#moves [data-san=e4]').waitFor()
   await check('video', game)
   await page.locator('#notice').waitFor()
-  // On an upright phone or tablet the warning covers the buttons, never the board.
-  await check('lost', [...size.width < 860 && size.height > 500 ? ['#board'] : game, '#notice .quiet', '#progress'])
+  // On a short phone the warning can take the buttons down, but never the board.
+  await check('lost', [...size.width < 860 && size.height > 500 && size.height < 700 ? ['#board'] : [...game, '#open-add'], '#notice .quiet', '#progress'])
   await page.locator('#progress').fill('0.2') // a phone on its side hides the list during a warning, but not the line
   await page.locator('#go-on').waitFor()
   await check('back', ['#board', '#go-on', '#progress', '#change', '#save', '#moves [data-san=e4]'])
@@ -1011,6 +1063,8 @@ try {
     fastVideo(),
     slowVideo(),
     slowBrowser(),
+    backButton(),
+    ...[[320, '100%'], [320, '200%'], [390, '200%']].map(narrow),
   ])
   const sizes = [[844, 390], [667, 375], [390, 844], [390, 664], [360, 640], [820, 1180], [1024, 768], [1280, 800], [1366, 768], [1600, 792], [1920, 1080]]
   assert.deepEqual((await Promise.all(sizes.map(([width, height]) => layout({ width, height })))).flat(), [])

@@ -17,6 +17,7 @@ import Header from './ui/Header.jsx'
 import Icon from './ui/Icon.jsx'
 import { isBusy } from './ui/keys.js'
 import { useMoveSound } from './ui/sound.js'
+import { useBack } from './ui/useBack.js'
 import { useKeepFocus } from './ui/useKeepFocus.js'
 import { analyze, closeSource, openCamera, openFile, refine } from './video/capture.js'
 import { MAX_SPEED } from './video/speed.js'
@@ -125,7 +126,7 @@ export default function App() {
     progress.current.value = value
     progress.current.style.setProperty('--analyzed', analyzed.current)
     const text = time.current.textContent = `${clock(value * duration)} / ${clock(duration)}`
-    time.current.style.minWidth = `${text.length * 0.54}em` // the digits of the font have different widths, and the line would shake
+    time.current.style.minWidth = `min(${text.length * 0.54}em, 100%)` // the digits of the font have different widths, and the line would shake
   }
 
   function goHome(message = '') {
@@ -145,6 +146,8 @@ export default function App() {
     setError(message)
     setScreen('home')
   }
+
+  const goBack = useBack(screen !== 'home', () => { setSharing(false); setQuestion(null); goHome() })
 
   // ---- open camera or file
 
@@ -544,7 +547,7 @@ export default function App() {
     <div className="app" data-screen={screen} data-source={source ?? 'none'} data-shape={size && size[0] > size[1] ? 'wide' : 'tall'} data-dropping={dropping || undefined} {...drop}>
       <Header>
         {screen === 'game' && <button id="open-share" onClick={() => setSharing(true)} data-live={room.room && showing ? room.state ?? 'connecting' : undefined}><Icon name="share" /><span>{room.room && showing ? nice(room.room) : 'Share'}</span></button>}
-        {screen !== 'home' && <button id="go-home" onClick={() => goHome()}><Icon name="back" />Home</button>}
+        {screen !== 'home' && <button id="go-home" onClick={goBack}><Icon name="back" />Home</button>}
       </Header>
       <main ref={main} tabIndex={-1}>
         {error && <p id="error" role="alert">{error}</p>}

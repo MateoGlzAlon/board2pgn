@@ -39,7 +39,10 @@ function Join({ filming, names, onNames, onCamera, onClose }) {
       <form onSubmit={e => {
         e.preventDefault()
         const code = cleanRoom(text)
-        if (!code) return setWrong(true)
+        if (!code) {
+          e.target.querySelector('#room-text').focus()
+          return setWrong(true)
+        }
         onClose()
         if (!filming) return enter(code)
         location.hash = `join=${code}`
@@ -61,6 +64,7 @@ function Join({ filming, names, onNames, onCamera, onClose }) {
 export default function Rooms({ disabled, names, onNames, onCamera }) {
   const [joining, setJoining] = useState(null) // viewer | camera
   return <>
+    <h3 data-wide>Rooms</h3>
     <Tile id="join-viewer" icon="screen" title="Join a room as a viewer" text="Follow the games of others" disabled={disabled} onClick={() => setJoining('viewer')} />
     <Tile id="join-camera" icon="live" title="Join a room as a camera" text="Show your board to others" disabled={disabled} onClick={() => setJoining('camera')} />
     <Tile id="new-room" data-wide icon="boards" title="Open a room" text="Several boards on this screen" disabled={disabled} onClick={() => enter(newRoom())} />

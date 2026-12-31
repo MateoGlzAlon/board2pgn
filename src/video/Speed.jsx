@@ -19,7 +19,7 @@ export default function Speed({ value, max, onChange }) {
     commit(by)
   }
   const arrow = (by, id, label, off) => (
-    <button id={id} type="button" tabIndex={-1} aria-label={label} title={label} disabled={off} onMouseDown={e => e.preventDefault()} onClick={() => commit(by)}><Icon name={by > 0 ? 'up' : 'down'} /></button>
+    <button id={id} type="button" tabIndex={-1} aria-label={label} title={label} disabled={off} onMouseDown={e => e.preventDefault()} onClick={() => commit(by)}><Icon name={by > 0 ? 'plus' : 'minus'} /></button>
   )
   return (
     <div id="speed-box" title={max < MAX_SPEED ? `Speed. This browser cannot play this video above ${max}×` : `Speed, from ${MIN_SPEED}× to ${max}×`}>

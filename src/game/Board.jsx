@@ -79,8 +79,8 @@ export default function Board({ id = 'board', moves, ply, turn, legal = [], addi
         <rect className={(x + y) % 2 ? 'dark' : 'light'} width="45" height="45" />
         {kind && <rect className="tint" width="45" height="45" />}
         {square === picked && <rect className="picked" width="45" height="45" />}
-        {x === 0 && <text x="2" y="10">{square[1]}</text>}
-        {y === 7 && <text x="39" y="43.5">{square[0]}</text>}
+        {x === 0 && <text x="2" y="10.5">{square[1]}</text>}
+        {y === 7 && <text x="43.5" y="43" textAnchor="end">{square[0]}</text>}
         {piece && <g className={`piece ${piece.color}`} data-piece={piece.color + piece.type} opacity={drag?.from === square ? 0.35 : undefined}>{SHAPES[piece.type]}</g>}
         {target && <circle className="target" cx="22.5" cy="22.5" r={piece ? 20 : 7} data-capture={!!piece || undefined} />}
       </g>

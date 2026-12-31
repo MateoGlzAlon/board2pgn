@@ -7,7 +7,7 @@ export default function Header({ children }) {
   const [open, setOpen] = useState(false)
   return (
     <header>
-      <h1>Board2PGN</h1>
+      <h1 translate="no">Board2PGN</h1>
       <div className="row">
         <button id="open-settings" aria-label="Settings" title="Settings" onClick={() => setOpen(true)}><Icon name="settings" /></button>
         {children}

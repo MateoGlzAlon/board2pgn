@@ -14,7 +14,7 @@ export function Invite({ room, address }) {
     <div id="invite">
       <Qr text={link} label={`QR code of the room ${nice(room)}`} />
       <div>
-        <p id="room-code"><span className="hint">Room</span> <strong>{nice(room)}</strong></p>
+        <p id="room-code"><span className="hint">Room</span> <strong translate="no">{nice(room)}</strong></p>
         <p className="hint">Scan it with the camera of a phone on the same Wi-Fi.{origin.startsWith('https') && /^https:\/\/\d/.test(origin) && ' The first time, the browser warns about the certificate: choose to continue.'}</p>
         <p id="room-address" className="hint">{origin.replace('https://', '')}. If the phone cannot open it, or this computer has changed Wi-Fi, start the app again.</p>
         <CopyButton id="copy-room" text={link}>Copy link</CopyButton>

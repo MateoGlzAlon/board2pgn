@@ -38,7 +38,7 @@ export default function MoveList({ moves, ply, empty = 'The moves appear here as
   )
   return (
     <>
-      <ol id="moves" ref={list}>
+      <ol id="moves" ref={list} translate="no">
         {rows.map(({ gap, number, cells }, i) => <li key={i} className={gap && 'gap'} data-number={number}>{cells.map(cell)}</li>)}
       </ol>
       {moves[menu?.n - 1]?.san && (

@@ -10,6 +10,7 @@ import { Invite } from '../share/Share.jsx'
 import Dialog from '../ui/Dialog.jsx'
 import Header from '../ui/Header.jsx'
 import Icon from '../ui/Icon.jsx'
+import { useBack } from '../ui/useBack.js'
 import { useKeepFocus } from '../ui/useKeepFocus.js'
 import { watch } from './live.js'
 import { useRelay } from './useSharing.js'
@@ -86,10 +87,11 @@ export default function Room({ room }) {
 
   const boards = useMemo(() => (raw ?? []).map(read).flatMap((board, i) => board ? [{ ...board, title: playersOf(board, `Board ${i + 1}`) }] : []), [raw])
   const one = boards.find(b => b.id === followed)
+  const goBack = useBack(!!one, () => setFollowed(null))
   useEffect(() => { scrollTo(0, 0) }, [followed])
   useEffect(() => {
     if (!one) return
-    const onKey = e => { if (e.key === 'Escape' && !e.target.closest('dialog')) setFollowed(null) }
+    const onKey = e => { if (e.key === 'Escape' && !e.target.closest('dialog')) goBack() }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
   }, [!one])
@@ -99,7 +101,7 @@ export default function Room({ room }) {
   return (
     <div className="app" data-screen={one ? 'game' : 'room'} data-source="none" data-viewer>
       <Header>
-        {one ? <button id="all-boards" onClick={() => setFollowed(null)}><Icon name="back" />All boards</button>
+        {one ? <button id="all-boards" onClick={goBack}><Icon name="back" />All boards</button>
           : <a id="go-home" className="button" href="#"><Icon name="back" />Home</a>}
       </Header>
       <main ref={main} tabIndex={-1}>
@@ -108,7 +110,7 @@ export default function Room({ room }) {
             <div id="room-head">
               {boards.length > 0 && origin && <Qr text={`${origin}/#room=${room}`} label={`QR code of the room ${nice(room)}`} />}
               <div>
-                <h2>Room {nice(room)}</h2>
+                <h2>Room <span translate="no">{nice(room)}</span></h2>
                 <p className="hint" role="status">{state !== 'live' ? info === null ? 'This server cannot show rooms' : 'Connecting' : !boards.length ? 'Waiting for the first board' : boards.length === 1 ? '1 board' : `${boards.length} boards`}</p>
               </div>
               <div className="row">

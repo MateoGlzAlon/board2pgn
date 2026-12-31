@@ -61,7 +61,7 @@ export default function Games({ games, openingOf, onOpen, onDelete, onImport, on
         </div>
       </div>
       {!games.length && <p className="games-note hint">When you start a new game, the one before is kept here. You can also import games from a PGN file.</p>}
-      {searchable && <input type="search" id="search-games" aria-label="Search your games" placeholder="Name, date or opening" autoComplete="off" value={text} onChange={e => setText(e.target.value)} />}
+      {searchable && <input type="search" id="search-games" aria-label="Search your games" placeholder="Name, date or opening…" autoComplete="off" value={text} onChange={e => setText(e.target.value)} />}
       {searchable && <p className="games-note hint" role="status">{texts && (found.length ? `${found.length} of ${games.length} games` : 'No game matches')}</p>}
       <ul className="games-list" role="list">
         {shown.map(game => <Row key={game.id} game={game} openingOf={openingOf} onOpen={onOpen} onDelete={onDelete} />)}
@@ -79,7 +79,7 @@ function Row({ game, openingOf, onOpen, onDelete }) {
     <li className="games-row">
       <div className="games-board" aria-hidden="true">{info && <Still id={null} moves={info.still} ply={1} />}</div>
       <div className="games-text">
-        <p className="games-name">{name}</p>
+        <p className="games-name" title={name}>{name}</p>
         <p className="hint">{info ? [day, info.count, info.result].filter(Boolean).join(' · ') : 'This game is damaged and cannot be opened'}</p>
         {info?.opening && <p className="hint">{info.opening}</p>}
       </div>
