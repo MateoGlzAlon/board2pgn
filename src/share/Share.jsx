@@ -1,8 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
+import Board from '../game/Board.jsx'
+import { chessAt, moveCount, SIDES, turnText } from '../game/game.js'
 import CopyButton from '../ui/CopyButton.jsx'
 import Icon from '../ui/Icon.jsx'
 import { copyOrigin, nice, roomOrigin } from './address.js'
 import { gameToHash } from './link.js'
+import { boardPicture } from './picture.js'
 import Qr from './Qr.jsx'
 
 // The code that phones scan to enter a room.
@@ -23,8 +26,42 @@ export function Invite({ room, address }) {
   )
 }
 
-// What the Share button opens. `sharing`: see useSharing.
-export default function Share({ game, sharing, onDetails }) {
+// The position on the digital board, as a picture or as text.
+function Position({ game: { moves, white, black }, ply, flipped }) {
+  const board = useRef(null)
+  const [failed, setFailed] = useState(false)
+  const chess = chessAt(moves, ply), san = moves[ply - 1]?.san
+  const title = white || black ? `${white || 'White'} – ${black || 'Black'}` : 'Board2PGN'
+  const last = san && `${moveCount(chess)}${chess.turn() === 'w' ? '…' : '.'} ${san}`
+  const picture = async () => new File([await boardPicture(board.current.querySelector('svg'), title, [last, turnText(chess)].filter(Boolean).join(' · '))], 'board2pgn-board.png', { type: 'image/png' })
+  const run = action => async () => { setFailed(false); try { await action(await picture()) } catch (e) { if (e.name !== 'AbortError') setFailed(true) } }
+  const download = file => {
+    const url = URL.createObjectURL(file)
+    Object.assign(document.createElement('a'), { href: url, download: file.name }).click()
+    setTimeout(() => URL.revokeObjectURL(url), 10000)
+  }
+  const sendable = !!navigator.canShare?.({ files: [new File([], 'a.png', { type: 'image/png' })] })
+  return (
+    <section id="share-position">
+      <h3>The position</h3>
+      <div>
+        <div ref={board}><Board id={null} moves={moves} ply={ply} flipped={flipped} /></div>
+        <div>
+          <p>{ply === moves.length ? 'The board as it is now.' : `The board after ${san ? `${SIDES[chess.turn() === 'w' ? 'b' : 'w']}'s ${san}` : 'the move you are looking at'}.`} To share another moment, go to its move first.</p>
+          <div className="row">
+            <button type="button" id="download-picture" onClick={run(download)}><Icon name="download" />Picture</button>
+            {sendable && <button type="button" id="send-picture" onClick={run(file => navigator.share({ files: [file] }))}><Icon name="share" />Send</button>}
+            <CopyButton id="copy-fen" text={chess.fen()}>Copy FEN</CopyButton>
+          </div>
+          {failed && <p role="alert">This browser cannot make the picture.</p>}
+        </div>
+      </div>
+    </section>
+  )
+}
+
+// What the Share button opens. `sharing`: see useSharing. ply, flipped: what the digital board shows.
+export default function Share({ game, ply, flipped, sharing, onDetails }) {
   const [code, setCode] = useState(false)
   const { moves, white, black, result, date } = game
   const hash = useMemo(() => { try { return gameToHash({ moves, white, black, result, date }) } catch { return null } }, [moves, white, black, result, date])
@@ -64,6 +101,7 @@ export default function Share({ game, sharing, onDetails }) {
         {code && !off && <Qr text={link} label="QR code with this game" />}
         {sharing.info === null && <p className="hint">To share a game live, run Board2PGN on your own computer: this page has no server that passes the moves on.</p>}
       </section>
+      <Position game={game} ply={ply} flipped={flipped} />
     </div>
   )
 }

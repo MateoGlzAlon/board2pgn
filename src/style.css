@@ -449,6 +449,9 @@ button.tile, .file .tile { justify-content: flex-start; gap: 12px; min-height: 8
 #share .row { margin-top: 0; }
 #share .qr, #share .hint { margin: 16px 0 0; }
 #share .qr { margin-inline: auto; }
+#share-position > div { display: grid; grid-template-columns: minmax(96px, 1fr) minmax(0, 2fr); gap: 16px; align-items: start; }
+#share-position .board text { display: none; }
+@container (max-width: 16em) { #share-position > div { grid-template-columns: minmax(0, 1fr); } }
 #share-state { display: flex; align-items: center; gap: 8px; margin: 16px 0 12px; }
 #share-state::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--wait); }
 #share-state[data-state=live]::before { background: var(--on); }

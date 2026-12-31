@@ -641,7 +641,7 @@ export default function App() {
           )}
         </div>
       </main>
-      {sharing && <Dialog closable title="Share the game" onClose={() => setSharing(false)}><Share game={game} onDetails={changeDetails} sharing={{ ...room, showing, start: () => { setShowSaved(true); if (!room.room) room.start() } }} /></Dialog>}
+      {sharing && <Dialog closable title="Share the game" onClose={() => setSharing(false)}><Share game={game} ply={Math.min(view ?? moves.length, moves.length)} flipped={flipped} onDetails={changeDetails} sharing={{ ...room, showing, start: () => { setShowSaved(true); if (!room.room) room.start() } }} /></Dialog>}
       {question && (
         <Dialog title={question.title} onClose={() => setQuestion(null)}>
           <p>{question.text}</p>

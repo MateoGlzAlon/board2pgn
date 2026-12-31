@@ -1101,6 +1101,30 @@ async function notes() {
   }
 }
 
+// The position of the move on the board, as a picture and as text.
+async function sharePosition() {
+  for (const size of [{ width: 1280, height: 800 }, { width: 320, height: 568 }]) {
+    const page = await open(size)
+    await seed(page, 'e4 e5 Nf3 Nc6')
+    await page.click('#open-saved')
+    await page.click('#moves [data-san=Nf3]')
+    await page.click('#open-share')
+    await page.fill('dialog[open] #white', 'Maximiliana-Alejandrina Fernández de Córd')
+    await noOverflow(page, 'with the position to share')
+    await page.locator('#share-position').scrollIntoViewIfNeeded()
+    await shot(page, `share-${size.width}`)
+    const [file] = await Promise.all([page.waitForEvent('download'), page.click('#download-picture')])
+    const png = readFileSync(await file.path())
+    assert.equal(png.toString('latin1', 1, 4), 'PNG')
+    assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1080, 1170])
+    writeFileSync(join(out, 'picture.png'), png)
+    await page.evaluate(() => { document.execCommand = () => { globalThis.copied = document.activeElement.value; return true }; Object.defineProperty(navigator, 'clipboard', { value: undefined }) })
+    await page.click('#copy-fen')
+    await page.waitForFunction(() => globalThis.copied === 'rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2')
+    await page.context().close()
+  }
+}
+
 // A piece follows the finger instead of scrolling the page.
 async function fingerMove(size) {
   const page = await open(size)
@@ -1138,13 +1162,13 @@ try {
     ['wholeGame', 'phone', { width: 390, height: 844 }], ['wholeGame', 'desktop', { width: 1440, height: 900 }],
     ['fingerMove', { width: 390, height: 844 }], ['fingerMove', { width: 844, height: 390 }],
     ...['cornersFromUrl', 'touchDrag', 'fitCorners', 'badFiles', 'busyCamera', 'doubleClick', 'keyboardFocus', 'earlierGames', 'boardAndKeys', 'lookBack', 'rightClick',
-      'undoLate', 'changeLast', 'missedMoves', 'hiddenBoard', 'addingWaits', 'cameraWaits', 'frozenVideo', 'fastVideo', 'slowVideo', 'slowBrowser', 'backButton', 'doubts', 'sounds', 'notes'].map(name => [name]),
+      'undoLate', 'changeLast', 'missedMoves', 'hiddenBoard', 'addingWaits', 'cameraWaits', 'frozenVideo', 'fastVideo', 'slowVideo', 'slowBrowser', 'backButton', 'doubts', 'sounds', 'notes', 'sharePosition'].map(name => [name]),
     ...[[320, '100%'], [320, '200%'], [390, '200%']].map(size => ['narrow', size]),
     ...sizes.map(([width, height]) => ['layout', { width, height }]),
     ...[[390, 844], [820, 1180], [1024, 768], [1440, 900], [1920, 1080]].map(([width, height]) => ['resizing', { width, height }]),
   ].filter(([name]) => !process.env.ONLY || process.env.ONLY.split(',').includes(name))
   const all = { wholeGame, fingerMove, cornersFromUrl, touchDrag, fitCorners, badFiles, busyCamera, doubleClick, keyboardFocus, earlierGames, boardAndKeys, lookBack, rightClick,
-    undoLate, changeLast, missedMoves, hiddenBoard, addingWaits, cameraWaits, frozenVideo, fastVideo, slowVideo, slowBrowser, backButton, doubts, sounds, notes, narrow, layout, resizing }
+    undoLate, changeLast, missedMoves, hiddenBoard, addingWaits, cameraWaits, frozenVideo, fastVideo, slowVideo, slowBrowser, backButton, doubts, sounds, notes, sharePosition, narrow, layout, resizing }
   // A few pages at once: with all of them the computer gets hot, and the videos stutter.
   await Promise.all(Array.from({ length: 8 }, async () => {
     for (let scene; (scene = scenes.shift());) {
