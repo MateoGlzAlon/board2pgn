@@ -19,7 +19,7 @@ export default function Settings() {
   return (
     <div id="settings">
       <Choice name="theme" label="Appearance" options={{ system: 'System', light: 'Light', dark: 'Dark' }} value={theme} onChange={v => setSetting('theme', v)} />
-      <Choice name="sound" label="Sound of each move" options={{ off: 'Off', click: 'Click', voice: 'Voice' }} value={sound}
+      <Choice name="sound" label="Sound of moves and warnings" options={{ off: 'Off', click: 'Click', voice: 'Voice' }} value={sound}
         onChange={v => { setSetting('sound', v); playMove('Nf3', v) }} />
       <div id="keys">
         <h3>Keyboard</h3>

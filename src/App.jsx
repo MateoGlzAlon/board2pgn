@@ -16,7 +16,7 @@ import Grip, { useSizes } from './ui/Grip.jsx'
 import Header from './ui/Header.jsx'
 import Icon from './ui/Icon.jsx'
 import { isBusy } from './ui/keys.js'
-import { useMoveSound } from './ui/sound.js'
+import { useMoveSound, useSignal } from './ui/sound.js'
 import { useBack } from './ui/useBack.js'
 import { useKeepFocus } from './ui/useKeepFocus.js'
 import { analyze, closeSource, find, openCamera, openFile, refine } from './video/capture.js'
@@ -535,6 +535,8 @@ export default function App() {
     moves,
   } : null)
   useMoveSound(moves, game.id + source)
+  useSignal('finished', status.state === 'finished')
+  useSignal('lost', lost)
 
   useEffect(() => {
     document.title = screen === 'game' && source ? `${over ? status.text : paused ? 'Paused' : turn} · Board2PGN` : 'Board2PGN'

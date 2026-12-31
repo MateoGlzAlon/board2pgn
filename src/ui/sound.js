@@ -4,20 +4,21 @@ import { getSettings } from './settings.js'
 
 let audio
 
-// Browsers keep the sound off until the person has pressed something on the page.
-function click(capture) {
+// Browsers keep the sound off until the person has pressed something on the page. from, to: Hz. wait, length: seconds.
+function beep(from, to, wait, length) {
   audio ??= new AudioContext()
   audio.resume()
-  const t = audio.currentTime, tone = audio.createOscillator(), volume = audio.createGain()
+  const t = audio.currentTime + wait, tone = audio.createOscillator(), volume = audio.createGain()
   tone.type = 'triangle'
-  tone.frequency.setValueAtTime(capture ? 210 : 320, t)
-  tone.frequency.exponentialRampToValueAtTime(90, t + 0.07)
+  tone.frequency.setValueAtTime(from, t)
+  tone.frequency.exponentialRampToValueAtTime(to, t + length * 0.6)
   volume.gain.setValueAtTime(0.35, t)
-  volume.gain.exponentialRampToValueAtTime(0.001, t + 0.12)
+  volume.gain.exponentialRampToValueAtTime(0.001, t + length)
   tone.connect(volume).connect(audio.destination)
   tone.start(t)
-  tone.stop(t + 0.13)
+  tone.stop(t + length + 0.01)
 }
+const click = capture => beep(capture ? 210 : 320, 90, 0, 0.12)
 
 // Nxe5+ -> "knight takes e 5, check"
 export function spoken(san) {
@@ -28,8 +29,8 @@ export function spoken(san) {
 }
 const end = san => san.endsWith('#') ? ', checkmate' : san.endsWith('+') ? ', check' : ''
 
-function say(san) {
-  const words = Object.assign(new SpeechSynthesisUtterance(spoken(san)), { lang: 'en-US' })
+function say(text) {
+  const words = Object.assign(new SpeechSynthesisUtterance(text), { lang: 'en-US' })
   speechSynthesis.cancel() // at 8x the moves come faster than the voice
   speechSynthesis.speak(words)
 }
@@ -37,8 +38,20 @@ function say(san) {
 export function playMove(san, sound = getSettings().sound) {
   try {
     if (sound === 'click') click(san.includes('x'))
-    if (sound === 'voice') say(san)
+    if (sound === 'voice') say(spoken(san))
   } catch { /* no sound on this device */ }
+}
+
+// Calls the person back to the screen: the video has finished, or the board does not match.
+const SIGNALS = { finished: ['Video finished', [[523, 523, 0, 0.25], [784, 784, 0.18, 0.4]]], lost: ['The board does not match', [[330, 330, 0, 0.25], [220, 220, 0.2, 0.4]]] }
+
+export function useSignal(name, on) {
+  useEffect(() => {
+    const { sound } = getSettings()
+    if (!on || sound === 'off') return
+    const [text, notes] = SIGNALS[name]
+    try { sound === 'voice' ? say(text) : notes.forEach(note => beep(...note)) } catch { /* no sound on this device */ }
+  }, [on])
 }
 
 // Sounds when the game gets longer, not when it is opened, undone or corrected.
