@@ -261,6 +261,8 @@ export function analyze({ video, corners, moves, from = 0, signal, isWaiting, ge
         await sleep(50)
         continue
       }
+      // The detector cannot follow: stopping again and again costs more than playing a little slower.
+      if (queue.length >= MAX_QUEUE && !draining && speed > SAFE_SPEED) top = Math.max(SAFE_SPEED, speed * 0.8)
       draining = queue.length >= MAX_QUEUE || ((draining || last >= end) && (busy || queue.length > 0))
       if (draining) {
         video.pause()
