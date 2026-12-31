@@ -1018,7 +1018,13 @@ async function doubts() {
   await page.click('#check-doubts')
   await page.locator('#notice[data-about=doubt]', { hasText: 'Nf3' }).waitFor()
   assert.equal(await page.locator('#moves [aria-current]').getAttribute('data-san'), 'Nf3')
+  // The seconds before it are played, and then the picture stays there
+  await page.waitForFunction(() => { const v = document.querySelector('#video'); return !v.paused && v.currentTime < 2 })
+  await page.waitForFunction(() => { const v = document.querySelector('#video'); return v.paused && Math.abs(v.currentTime - 3) < 0.2 })
   await shot(page, 'doubt')
+  await page.evaluate(() => document.activeElement.blur())
+  await page.keyboard.press(' ')
+  await page.waitForFunction(() => !document.querySelector('#video').paused)
   await page.click('#doubt-stop')
   assert.equal(await page.locator('#moves [data-doubt]').count(), 1)
   await page.click('#moves [data-san=Nf3]')

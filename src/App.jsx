@@ -367,6 +367,13 @@ export default function App() {
     showTime(to === null ? analyzed.current : to / video.current.duration)
   }
 
+  // Plays the seconds of the video in which a move was made, and stays at the end of them.
+  function watch(ply) {
+    const [before, t] = [game.moves[ply - 2]?.t ?? 0, game.moves[ply - 1]?.t ?? 0].map(ms => ms / 1000)
+    lookAt(ply, t)
+    detector.current?.clip(Math.max(0, t - 10, Math.min(before - 0.5, t - 3)), t)
+  }
+
   function onSeek(value) {
     if (value >= analyzed.current) return lookAt(game.moves.length)
     const seconds = value * video.current.duration
@@ -522,13 +529,14 @@ export default function App() {
   useEffect(() => {
     if (screen !== 'game' || !source) return
     const onKey = e => {
-      if (e.key !== ' ' || isBusy(e, true) || over || at !== null) return
+      if (e.key !== ' ' || isBusy(e, true) || (at === null ? over : !view)) return
       e.preventDefault()
+      if (at !== null) return watch(view)
       changePaused(!wait.current.paused)
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
-  }, [screen, source, over, at])
+  })
 
   // A video can be dropped anywhere on the first screen.
   const drop = screen === 'home' && !opening && {
@@ -593,8 +601,9 @@ export default function App() {
                   {source === 'file' && (
                     <>
                       <Speed value={speed} max={limit} onChange={changeSpeed} />
-                      <button id="fastest" aria-pressed={speed === limit} title="Analyze the whole video as fast as possible"
-                        onClick={() => changeSpeed(speed === limit ? 1 : limit)}><Icon name="fast" /><span>Fastest</span></button>
+                      {at !== null ? <button id="watch" title="See this move again" disabled={!view} onClick={() => watch(view)}><Icon name="again" /><span>See again</span></button>
+                        : <button id="fastest" aria-pressed={speed === limit} title="Analyze the whole video as fast as possible"
+                          onClick={() => changeSpeed(speed === limit ? 1 : limit)}><Icon name="fast" /><span>Fastest</span></button>}
                     </>
                   )}
                   <button id="recalibrate" title="Recalibrate" onClick={recalibrate}><Icon name="corners" /><span>Recalibrate</span></button>
@@ -603,7 +612,7 @@ export default function App() {
             )}
           </div>
           {screen === 'game' && (
-            <Game game={game} sizes={sizes} turn={source ? null : turn} done={!source || over} lost={lost} view={view} lookingBack={at !== null} onView={lookAt} onMove={ply => lookAt(ply, (game.moves[ply - 1].t ?? 0) / 1000)} onChange={changeMove} onKeep={() => lookAt(view + 1, at ?? undefined)}
+            <Game game={game} sizes={sizes} turn={source ? null : turn} done={!source || over} lost={lost} view={view} lookingBack={at !== null} onView={lookAt} onMove={(ply, again) => again && source === 'file' ? watch(ply) : lookAt(ply, (game.moves[ply - 1].t ?? 0) / 1000)} onChange={changeMove} onKeep={() => lookAt(view + 1, at ?? undefined)}
               flipped={flipped} onFlip={() => setFlipped(!flipped)}
               onAdding={value => { wait.current.adding = value && source === 'file'; setAdding(value) }} onPlay={play} onTrust={trust} onUndo={undo}
               onDismiss={() => setLost(false)} onDetails={changeDetails} />

@@ -6,6 +6,7 @@ const PATHS = {
   pause: 'M8 5v14M16 5v14',
   play: 'M8 5l11 7-11 7z',
   fast: 'M4 6l7 6-7 6zM13 6l7 6-7 6z',
+  again: 'M4 12a8 8 0 1 0 2.5-5.8M4 3v5h5M10.5 9l4.5 3-4.5 3z',
   corners: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',
   rotate: 'M20 12a8 8 0 1 1-2.5-5.8M20 3v5h-5',
   undo: 'M8 5L4 9l4 4M4 9h10a5 5 0 0 1 0 10h-4',

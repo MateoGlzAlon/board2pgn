@@ -119,9 +119,10 @@ export function refine(video, corners, signal) {
   })
 }
 
-// Returns { play, undo, look, done }. `done` settles when the video ends or `signal` aborts.
+// Returns { play, undo, look, clip, done }. `done` settles when the video ends or `signal` aborts.
 // A file is analyzed from second `from`, where the board must already show `moves`.
 // look(seconds) stops the analysis and shows that picture of a file; look(null) goes on where it was.
+// clip(from, to) plays that stretch of a file while the analysis is stopped by look(), and resolves when it ends or something else is shown.
 // onLimit(speed) tells that this browser cannot play the video faster than that.
 // onReply receives { events, moves?, corners? } for each analyzed frame and each fix, in order. corners: only when the board slid.
 export function analyze({ video, corners, moves, from = 0, signal, isWaiting, getSpeed, onLimit, onReply, onProgress }) {
@@ -139,6 +140,7 @@ export function analyze({ video, corners, moves, from = 0, signal, isWaiting, ge
   let busy = false
   let looking = null
   let shown = null
+  let clip = 0 // number of the stretch being played, 0 for none
   let over = false
   const pump = () => {
     if (busy || !queue.length || looking !== null || isWaiting()) return
@@ -215,6 +217,10 @@ export function analyze({ video, corners, moves, from = 0, signal, isWaiting, ge
         await seek(video, shown ?? last)
         continue
       }
+      if (clip) {
+        await sleep(50)
+        continue
+      }
       if (looking !== null || isWaiting() || document.hidden) {
         video.pause()
         await sleep(50)
@@ -268,8 +274,25 @@ export function analyze({ video, corners, moves, from = 0, signal, isWaiting, ge
     play: (san, ply) => worker.postMessage({ type: 'play', san, ply }),
     undo: () => worker.postMessage({ type: 'undo' }),
     look(time) {
+      if (clip) { clip = 0; video.pause() }
       looking = time
       if (over) video.currentTime = time ?? video.duration
+    },
+    async clip(from, to) {
+      const mine = clip = Math.random()
+      looking = shown = to // where it stays afterwards
+      const playing = () => clip === mine && !signal.aborted
+      try {
+        video.pause()
+        video.playbackRate = 1
+        await seek(video, from)
+        if (playing()) await video.play()
+        while (playing() && !video.paused && video.currentTime < to) await sleep(30)
+      } catch { /* it cannot play: the picture of the end is shown */ }
+      if (!playing()) return
+      clip = 0
+      video.pause()
+      video.currentTime = to
     },
     done: Promise.race([video.srcObject ? camera() : file().catch(damaged), failed]).finally(() => { over = true; awake() }),
   }

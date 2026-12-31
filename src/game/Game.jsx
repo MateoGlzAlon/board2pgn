@@ -25,7 +25,11 @@ export default function Game({ game, sizes, turn, done, lost, view, lookingBack,
   const atGap = !!moves[ply - 1]?.gap
   const goTo = (n, show = onView) => { setAdding(null); setPromotion(null); setChecking(false); show(Math.max(0, n)) }
   const doubts = useMemo(() => toCheck(moves), [moves])
-  const select = n => { goTo(n, onMove); setChecking(doubts.includes(n)) }
+  const select = n => {
+    const doubt = doubts.includes(n)
+    goTo(n, n => onMove(n, doubt)) // in a video, it is played again
+    setChecking(doubt)
+  }
   const asked = checking && !adding && doubts.includes(ply)
   const trust = () => {
     onTrust(ply)

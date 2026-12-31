@@ -1,7 +1,7 @@
 import { setSetting, useSettings } from './settings.js'
 import { playMove } from './sound.js'
 
-const KEYS = [['← →', 'Move by move'], ['Space', 'Pause, or play a saved game'], ['F', 'Rotate the digital board'], ['A', 'Add a move'], ['S', 'Save the PGN'], ['Esc', 'Cancel']]
+const KEYS = [['← →', 'Move by move'], ['Space', 'Pause, play a saved game, or see a move of the video again'], ['F', 'Rotate the digital board'], ['A', 'Add a move'], ['S', 'Save the PGN'], ['Esc', 'Cancel']]
 
 function Choice({ name, label, options, value, onChange }) {
   return (
