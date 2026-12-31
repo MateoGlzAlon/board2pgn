@@ -36,6 +36,7 @@ export default function Viewer({ game, title, note, saveId }) {
       if (isBusy(e)) return
       if (e.key === 'ArrowLeft') goTo(ply - 1)
       if (e.key === 'ArrowRight') goTo(ply + 1)
+      if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); goTo(e.key === 'Home' ? 0 : moves.length) }
       if (e.key === 'f') setFlipped(!flipped)
     }
     addEventListener('keydown', onKey)

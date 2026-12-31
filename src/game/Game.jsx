@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Board from './Board.jsx'
+import Taken from './Taken.jsx'
 import CopyButton from '../ui/CopyButton.jsx'
 import Dialog from '../ui/Dialog.jsx'
 import Grip from '../ui/Grip.jsx'
@@ -11,7 +12,7 @@ import Replay from './Replay.jsx'
 import { isBusy } from '../ui/keys.js'
 import { useKeepFocus } from '../ui/useKeepFocus.js'
 
-export default function Game({ game, sizes, turn, done, lost, view, lookingBack, onView, onMove, onChange, onKeep, flipped, onFlip, onAdding, onPlay, onTrust, onUndo, onDismiss, onDetails }) {
+export default function Game({ game, sizes, turn, done, lost, view, lookingBack, onView, onMove, onChange, onKeep, flipped, onFlip, onAdding, onPlay, onTrust, onNote, onUndo, onDismiss, onDetails }) {
   const { moves } = game
   const panel = useRef(null)
   useKeepFocus(panel)
@@ -49,8 +50,8 @@ export default function Game({ game, sizes, turn, done, lost, view, lookingBack,
       if (!typing && e.key === 'f') onFlip()
       if (!typing && e.key === 'a' && !adding && legal.length) { e.preventDefault(); add() }
       if (!typing && e.key === 's' && moves.length) { e.preventDefault(); setSaving(true) }
-      const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key]
-      if (step && !typing) goTo(ply + step)
+      const to = { ArrowLeft: ply - 1, ArrowRight: ply + 1, Home: 0, End: moves.length }[e.key]
+      if (to !== undefined && !typing) { e.preventDefault(); goTo(to) }
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
@@ -96,7 +97,12 @@ export default function Game({ game, sizes, turn, done, lost, view, lookingBack,
         </div>
         {done && !asked && !adding && doubts.length > 0 && <button id="check-doubts" onClick={() => select(doubts[0])}><Icon name="eye" />{doubts.length === 1 ? 'Check 1 doubtful move' : `Check ${doubts.length} doubtful moves`}</button>}
         <div id="moves-title"><h2>Moves</h2><span className="hint">{[turn, materialText(chess), opening].filter(Boolean).join(' · ')}</span></div>
+        <Taken chess={chess} />
         <MoveList moves={moves} ply={ply} onSelect={select} onChange={change} />
+        {done && !asked && !adding && ply > 0 && !atGap && (
+          <input id="move-note" aria-label={`Note about ${moves[ply - 1].san}`} placeholder={`Note about ${moves[ply - 1].san}…`} maxLength={300} autoComplete="off"
+            value={moves[ply - 1].note ?? ''} onChange={e => onNote(ply, e.target.value)} />
+        )}
         <div id="actions">
           {lookingBack || !live || adding?.change ? <button id="change" disabled={!ply || atGap || !!adding} title="Change this move" onClick={() => change(ply, true)}><Icon name="edit" />Change</button>
             : <button id="undo" disabled={!moves.length || !live} onClick={onUndo}><Icon name="undo" />Undo</button>}

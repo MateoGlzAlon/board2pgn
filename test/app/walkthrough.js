@@ -1073,6 +1073,34 @@ async function doubts() {
   await saved.context().close()
 }
 
+// A note about a move, the taken pieces, and the first and last move with the keyboard.
+async function notes() {
+  for (const size of [{ width: 1280, height: 800 }, { width: 390, height: 844 }, { width: 360, height: 640 }]) {
+    const page = await open(size)
+    await seed(page, 'e4 d5 exd5 Qxd5 Nc3')
+    await page.click('#open-saved')
+    await page.click('#moves [data-san=exd5]')
+    await page.fill('#move-note', 'Too early?')
+    assert.equal(await page.locator('#moves [data-note]').count(), 1)
+    assert.equal(await page.locator('#taken svg').count(), 1)
+    await noOverflow(page, 'with a note')
+    await shot(page, `note-${size.width}`)
+    await page.evaluate(() => document.activeElement.blur())
+    await page.keyboard.press('Home')
+    assert.equal(await page.textContent('#position'), 'Start')
+    assert.equal(await page.locator('#move-note').count(), 0)
+    await page.keyboard.press('End')
+    assert.equal(await page.locator('#taken svg').count(), 2)
+    await page.reload() // it is saved with the game
+    await page.click('#open-saved')
+    await page.click('#moves [data-san=exd5]')
+    assert.equal(await page.inputValue('#move-note'), 'Too early?')
+    const saved = await savePgn(page)
+    assert.deepEqual(saved.getComments().map(c => c.comment), ['Too early?'])
+    await page.context().close()
+  }
+}
+
 // A piece follows the finger instead of scrolling the page.
 async function fingerMove(size) {
   const page = await open(size)
@@ -1110,13 +1138,13 @@ try {
     ['wholeGame', 'phone', { width: 390, height: 844 }], ['wholeGame', 'desktop', { width: 1440, height: 900 }],
     ['fingerMove', { width: 390, height: 844 }], ['fingerMove', { width: 844, height: 390 }],
     ...['cornersFromUrl', 'touchDrag', 'fitCorners', 'badFiles', 'busyCamera', 'doubleClick', 'keyboardFocus', 'earlierGames', 'boardAndKeys', 'lookBack', 'rightClick',
-      'undoLate', 'changeLast', 'missedMoves', 'hiddenBoard', 'addingWaits', 'cameraWaits', 'frozenVideo', 'fastVideo', 'slowVideo', 'slowBrowser', 'backButton', 'doubts', 'sounds'].map(name => [name]),
+      'undoLate', 'changeLast', 'missedMoves', 'hiddenBoard', 'addingWaits', 'cameraWaits', 'frozenVideo', 'fastVideo', 'slowVideo', 'slowBrowser', 'backButton', 'doubts', 'sounds', 'notes'].map(name => [name]),
     ...[[320, '100%'], [320, '200%'], [390, '200%']].map(size => ['narrow', size]),
     ...sizes.map(([width, height]) => ['layout', { width, height }]),
     ...[[390, 844], [820, 1180], [1024, 768], [1440, 900], [1920, 1080]].map(([width, height]) => ['resizing', { width, height }]),
   ].filter(([name]) => !process.env.ONLY || process.env.ONLY.split(',').includes(name))
   const all = { wholeGame, fingerMove, cornersFromUrl, touchDrag, fitCorners, badFiles, busyCamera, doubleClick, keyboardFocus, earlierGames, boardAndKeys, lookBack, rightClick,
-    undoLate, changeLast, missedMoves, hiddenBoard, addingWaits, cameraWaits, frozenVideo, fastVideo, slowVideo, slowBrowser, backButton, doubts, sounds, narrow, layout, resizing }
+    undoLate, changeLast, missedMoves, hiddenBoard, addingWaits, cameraWaits, frozenVideo, fastVideo, slowVideo, slowBrowser, backButton, doubts, sounds, notes, narrow, layout, resizing }
   // A few pages at once: with all of them the computer gets hot, and the videos stutter.
   await Promise.all(Array.from({ length: 8 }, async () => {
     for (let scene; (scene = scenes.shift());) {

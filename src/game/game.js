@@ -1,10 +1,14 @@
 import { Chess } from 'chess.js'
 import { dropGame, isPlayable, keepGames, LIBRARY } from './library.js'
 
-// An entry of `moves` is a move { san, from, to, t } or a gap { gap: true, fen, t }: moves were missed and the game goes on from `fen`.
-export function chessAt(moves, ply = moves.length) {
+// An entry of `moves` is a move { san, from, to, t, note } or a gap { gap: true, fen, t }: moves were missed and the game goes on from `fen`.
+// With `notes`, it also has the notes of the moves, for the PGN.
+export function chessAt(moves, ply = moves.length, notes = false) {
   const chess = new Chess()
-  for (const { gap, fen, san } of moves.slice(0, ply)) gap ? chess.load(fen) : chess.move(san)
+  for (const { gap, fen, san, note } of moves.slice(0, ply)) {
+    gap ? chess.load(fen) : chess.move(san)
+    if (notes && note?.trim()) chess.setComment(note.replace(/[{}\s]+/g, ' ').trim())
+  }
   return chess
 }
 
@@ -12,7 +16,7 @@ export function chessAt(moves, ply = moves.length) {
 export function replaceMove(moves, ply, san) {
   const old = chessAt(moves, ply + 1), chess = chessAt(moves, ply)
   const { from, to } = chess.move(san)
-  const { doubt, sure, ...before } = moves[ply]
+  const { doubt, sure, note, ...before } = moves[ply]
   const kept = [...moves.slice(0, ply), { ...before, san, from, to }]
   for (const m of moves.slice(ply + 1)) {
     if (m.gap) { old.load(m.fen); chess.load(m.fen); kept.push(m); continue }
@@ -32,7 +36,7 @@ export const moveCount = chess => chess.moveNumber() - (chess.turn() === 'w' ? 1
 // The tag Continues lets gamesFromPgn join them again; other programs ignore it.
 export function buildPgn({ moves, result, ...details }) {
   const ends = moves.flatMap((m, i) => m.gap && i && !moves[i - 1].gap ? [i] : [])
-  return [...ends, moves.length].map((end, i) => pgnOf(chessAt(moves, end), { ...details, result: end < moves.length ? '*' : result }, i > 0)).join('\n')
+  return [...ends, moves.length].map((end, i) => pgnOf(chessAt(moves, end, true), { ...details, result: end < moves.length ? '*' : result }, i > 0)).join('\n')
 }
 
 function pgnOf(chess, { white, black, whiteElo, blackElo, result, date }, continues) {
@@ -72,8 +76,20 @@ export function materialText(chess) {
   return sum ? `${SIDES[sum > 0 ? 'w' : 'b']} +${Math.abs(sum)}` : ''
 }
 
-// The analysis page of Chess.com, which reads the PGN from its address. It takes one game, so not one with a gap.
-export const analysisUrl = game => game.moves.some(m => m.gap) ? null : 'https://www.chess.com/analysis?pgn=' + encodeURIComponent(buildPgn(game))
+// The analysis page of Chess.com, which reads the PGN from its address. The notes stay here. It takes one game, so not one with a gap.
+export const analysisUrl = game => game.moves.some(m => m.gap) ? null : 'https://www.chess.com/analysis?pgn=' + encodeURIComponent(buildPgn({ ...game, moves: game.moves.map(({ note, ...m }) => m) }))
+
+// The pieces that each side has taken, the most valuable first: { w: ['q', 'p'], b: [] }. A promoted pawn counts as a pawn.
+export function takenPieces(chess) {
+  const left = { w: { p: 8, n: 2, b: 2, r: 2, q: 1 }, b: { p: 8, n: 2, b: 2, r: 2, q: 1 } }
+  for (const piece of chess.board().flat()) if (piece && piece.type !== 'k') left[piece.color][piece.type]--
+  const taken = color => {
+    const gone = left[color]
+    for (const type of 'nbrq') if (gone[type] < 0) { gone.p += gone[type]; gone[type] = 0 }
+    return [...'qrbnp'].flatMap(type => Array(Math.max(0, gone[type])).fill(type))
+  }
+  return { w: taken('b'), b: taken('w') }
+}
 
 const KEY = 'board2pgn'
 

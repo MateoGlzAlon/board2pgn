@@ -272,3 +272,12 @@ test('games that cannot be read are counted, and the others stay', () => {
   const many = gamesFromPgn(good.repeat(203))
   assert.deepEqual([many.games.length, many.skipped], [203, 0], 'a whole library comes back')
 })
+
+test('the notes of the moves go into the PGN and come back, without what is only for programs', () => {
+  const moves = [{ san: 'e4', note: 'Best by test {really}' }, { san: 'e5' }, { san: 'Nf3', note: '  ' }]
+  const pgn = buildPgn({ moves, result: '*', date: '2026-12-31' })
+  assert.match(pgn, /1\. e4 \{Best by test really\}/)
+  assert.deepEqual(gamesFromPgn(pgn).games[0].moves.map(m => m.note), ['Best by test really', undefined, undefined])
+  const other = gamesFromPgn('{Before} 1. e4 {[%clk 0:03:00]} e5 {Good [%eval 0.1]} (1... c5 {Sicilian}) {and solid} 2. Nf3 *').games[0]
+  assert.deepEqual(other.moves.map(m => m.note), [undefined, 'Good and solid', undefined])
+})

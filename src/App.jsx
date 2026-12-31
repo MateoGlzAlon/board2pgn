@@ -465,6 +465,12 @@ export default function App() {
     setGame(g => ({ ...g, moves }))
   }
 
+  // A note about the move number `ply`, which goes into the PGN.
+  function write(ply, note) {
+    const moves = list.current = list.current.map((m, i) => i === ply - 1 ? { ...m, note } : m)
+    setGame(g => ({ ...g, moves }))
+  }
+
   function undo() {
     // If the video went on after this move, stay at its moment: what came later has to be looked for again.
     if (source === 'file' && at === null && leftBehind()) {
@@ -630,7 +636,7 @@ export default function App() {
           {screen === 'game' && (
             <Game game={game} sizes={sizes} turn={source ? null : turn} done={!source || over} lost={lost} view={view} lookingBack={at !== null} onView={lookAt} onMove={(ply, again) => again && source === 'file' ? watch(ply) : lookAt(ply, (game.moves[ply - 1].t ?? 0) / 1000)} onChange={changeMove} onKeep={() => lookAt(view + 1, at ?? undefined)}
               flipped={flipped} onFlip={() => setFlipped(!flipped)}
-              onAdding={value => { wait.current.adding = value && source === 'file'; setAdding(value) }} onPlay={play} onTrust={trust} onUndo={undo}
+              onAdding={value => { wait.current.adding = value && source === 'file'; setAdding(value) }} onPlay={play} onTrust={trust} onNote={write} onUndo={undo}
               onDismiss={() => setLost(false)} onDetails={changeDetails} />
           )}
         </div>

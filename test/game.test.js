@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Chess } from 'chess.js'
-import { analysisUrl, buildPgn, chessAt, forgetOldGame, loadGame, materialText, newGame, renameSaved, replaceMove, resultOf } from '../src/game/game.js'
+import { analysisUrl, buildPgn, chessAt, forgetOldGame, loadGame, materialText, newGame, renameSaved, replaceMove, resultOf, takenPieces } from '../src/game/game.js'
 
 test('the PGN reads back, with odd names and a result', () => {
   const moves = ['f3', 'e5', 'g4', 'Qh4#'].map(san => ({ san }))
@@ -107,4 +107,10 @@ test('each new game has its own id, and an unknown date is written as such', () 
   assert.match(newGame().id, /^[a-z0-9]{8,32}$/)
   assert.notEqual(newGame().id, newGame().id)
   for (const date of ['', undefined]) assert.match(buildPgn({ moves: [{ san: 'e4' }], result: '*', date }), /\[Date "\?{4}\.\?\?\.\?\?"\]/)
+})
+
+test('the pieces that were taken, also after a promotion', () => {
+  const taken = line => takenPieces(chessAt(line.split(' ').map(san => ({ san }))))
+  assert.deepEqual(taken('e4 d5 exd5 Qxd5'), { w: ['p'], b: ['p'] })
+  assert.deepEqual(taken('a4 b5 axb5 a6 bxa6 Bb7 axb7 h6 bxa8=Q'), { w: ['r', 'b', 'p', 'p'], b: [] }, 'the new queen is a pawn that was not taken')
 })

@@ -78,11 +78,11 @@ const RESULTS = ['1-0', '0-1', '1/2-1/2', '*']
 export function gamesFromPgn(text) {
   const games = []
   let skipped = 0, last = null
-  for (const { tags, sans, result, depth } of split(text)) {
+  for (const { tags, sans, notes, result, depth } of split(text)) {
     try {
       const more = tags.continues && last
       if (depth) throw new Error('A variation without an end')
-      const moves = movesOf(tags, sans)
+      const moves = movesOf(tags, sans, notes)
       const ending = [result, tags.result].find(r => r !== '*' && RESULTS.includes(r)) ?? '*'
       if (more) {
         last.moves.push(...moves)
@@ -100,16 +100,23 @@ export function gamesFromPgn(text) {
   return { games, skipped }
 }
 
-// The games of the text as { tags, sans, result, depth }, without comments or variations.
+const NOTE = 300 // characters, as in the app
+
+// The games of the text as { tags, sans, notes, result, depth }, without variations. notes: the comment after each move.
 function split(text) {
   const games = []
   let game = null // null: the next tag or move starts one
-  const start = () => { games.push(game = { tags: {}, sans: [], result: null, depth: 0 }) }
+  const start = () => { games.push(game = { tags: {}, sans: [], notes: [], result: null, depth: 0 }) }
   for (const [token, tag, value] of text.matchAll(TOKENS)) {
     if (tag) {
       if (!game || game.sans.length || game.depth) start()
       game.tags[tag.toLowerCase()] = value.replace(/\\(["\\])/g, '$1').trim()
       continue
+    }
+    if (token[0] === '{' && game?.sans.length && !game.depth) {
+      const note = token.slice(1, -1).replace(/\[%[^\]]*\]/g, '').replace(/\s+/g, ' ').trim() // [%clk 0:01:00] is for programs
+      const at = game.sans.length - 1
+      if (note) game.notes[at] = [game.notes[at], note].filter(Boolean).join(' ').slice(0, NOTE)
     }
     if (/^[%{;$]/.test(token)) continue
     if (token === '(' || token === ')') {
@@ -131,13 +138,13 @@ function split(text) {
   return games
 }
 
-function movesOf({ fen, continues }, sans) {
+function movesOf({ fen, continues }, sans, notes) {
   const chess = new Chess(fen || DEFAULT_POSITION)
   const gap = chess.fen() !== DEFAULT_POSITION || continues ? [{ gap: true, fen: chess.fen(), t: 0 }] : []
-  return [...gap, ...sans.map(text => {
+  return [...gap, ...sans.map((text, i) => {
     if (text === '--') throw new Error('A null move') // chess.js accepts it, but it is not a move
     const { san, from, to } = chess.move(text)
-    return { san, from, to }
+    return { san, from, to, ...notes[i] && { note: notes[i] } }
   })]
 }
 
