@@ -17,7 +17,7 @@ export function refineCorners(rgba, width, height, corners) {
   const unsure = { corners, confident: false, flipped: null }
   if (!validCorners(corners)) return unsure
   const image = grayscale(rgba, width, height)
-  const contrast = middleContrast(image, corners)
+  const contrast = contrastOf(image, corners)
   if (contrast < 12) return unsure
 
   // Marked a quarter turn off, the pieces stand on the outer files and a1 looks light.
@@ -38,7 +38,7 @@ export function refineCorners(rgba, width, height, corners) {
 }
 
 // Luminance with a 3x3 blur, read with bilinear interpolation. Outside the picture it is NaN.
-function grayscale(rgba, w, h) {
+export function grayscale(rgba, w, h) {
   const raw = new Float32Array(w * h), rows = new Float32Array(w * h), data = new Float32Array(w * h)
   for (let i = 0; i < raw.length; i++) raw[i] = 0.3 * rgba[i * 4] + 0.59 * rgba[i * 4 + 1] + 0.11 * rgba[i * 4 + 2]
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
@@ -54,7 +54,7 @@ function grayscale(rgba, w, h) {
   }
 }
 
-function middleContrast(image, corners) {
+export function contrastOf(image, corners) {
   const at = boardProjection(corners), values = []
   for (let v = 2.6; v < 5.5; v += 0.2) for (let u = 1.1; u < 7; u += 0.2) {
     const value = image(...at(u / 8, v / 8))
@@ -68,7 +68,7 @@ function middleContrast(image, corners) {
 
 const SPOTS = [[0.5, 0.5], [0.25, 0.25], [0.75, 0.25], [0.75, 0.75], [0.25, 0.75]]
 
-function alternation(image, corners, contrast) {
+export function alternation(image, corners, contrast) {
   const at = boardProjection(corners), means = []
   let score = 0
   for (let row = 2; row < 6; row++) for (let file = 0; file < 8; file++) {

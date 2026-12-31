@@ -119,6 +119,39 @@ export function refine(video, corners, signal) {
   })
 }
 
+// Looks for a board in the initial position. Resolves to its four corners, or null if it is not clearly seen.
+// In a video it also tries a little later, because hands can cover the board at the start; a camera has half a minute.
+export async function find(video, signal) {
+  const { width, height, toVideo, grab, ready } = frameReader(video), { src } = video
+  const worker = new Worker(new URL('../corners/refine-worker.js', import.meta.url), { type: 'module' })
+  const stopped = new Promise((_, reject) => {
+    worker.onerror = e => reject(new Error(e.message))
+    signal.addEventListener('abort', () => reject(new Error('abort')))
+  })
+  const look = async () => {
+    const rgba = grab()
+    worker.postMessage({ rgba, width, height, corners: null }, [rgba])
+    return (await new Promise(resolve => { worker.onmessage = e => resolve(e.data) }))?.corners.map(toVideo)
+  }
+  const search = async () => {
+    let before = null // a camera can still be moving: two pictures have to agree
+    for (const t of video.srcObject ? Array(30).keys() : [0, 1, 3].filter(t => t < video.duration)) {
+      if (video.srcObject) { if (t) await sleep(1000) } else if (t) { await seek(video, t); await ready() }
+      if (signal.aborted) return null
+      const corners = document.hidden ? null : await look()
+      if (corners && (!video.srcObject || before?.every((p, i) => Math.hypot(p[0] - corners[i][0], p[1] - corners[i][1]) < video.videoWidth * 0.01))) return corners
+      before = corners
+    }
+    return null
+  }
+  try {
+    return await Promise.race([search(), stopped])
+  } finally {
+    worker.terminate()
+    if (src && video.src === src && video.currentTime > 0.1) await seek(video, 0)
+  }
+}
+
 // Returns { play, undo, look, clip, done }. `done` settles when the video ends or `signal` aborts.
 // A file is analyzed from second `from`, where the board must already show `moves`.
 // look(seconds) stops the analysis and shows that picture of a file; look(null) goes on where it was.

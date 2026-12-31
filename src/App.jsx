@@ -19,7 +19,7 @@ import { isBusy } from './ui/keys.js'
 import { useMoveSound } from './ui/sound.js'
 import { useBack } from './ui/useBack.js'
 import { useKeepFocus } from './ui/useKeepFocus.js'
-import { analyze, closeSource, openCamera, openFile, refine } from './video/capture.js'
+import { analyze, closeSource, find, openCamera, openFile, refine } from './video/capture.js'
 import { MAX_SPEED } from './video/speed.js'
 import Speed from './video/Speed.jsx'
 
@@ -36,6 +36,7 @@ export default function App() {
   const [size, setSize] = useState(null)
   const [corners, setCorners] = useState([])
   const [refining, setRefining] = useState(false)
+  const [searching, setSearching] = useState(false) // the app is looking for the board in the picture
   const [rough, setRough] = useState(false) // the app placed the corners: they still have to be dragged and fitted
   const [opening, setOpening] = useState(null) // camera | file | example, while it opens
   const [resume, setResume] = useState(false) // go on with the current game instead of a new one; 'saved': its position is still to be confirmed
@@ -162,7 +163,10 @@ export default function App() {
     setOpening(null)
     changeCorners(initial)
     if (fromUrl) start(kind, initial, goOn)
-    else setScreen('calibrate')
+    else {
+      setScreen('calibrate')
+      if (!initial?.length && !(goOn && game.moves.length)) findBoard()
+    }
   }
 
   async function chooseCamera(deviceId, goOn) {
@@ -216,8 +220,18 @@ export default function App() {
   function changeCorners(value) {
     fitting.current?.abort()
     setRefining(false)
+    setSearching(false)
     setCorners(value)
     if (Array.isArray(value) && value.length < 4) setRough(false)
+  }
+
+  // Until the person marks a corner. The corners it finds are only a proposal, like those that are marked.
+  async function findBoard() {
+    const { signal } = fitting.current = new AbortController()
+    setSearching(true)
+    let found = null
+    try { found = await find(video.current, signal) } catch (e) { if (!signal.aborted) console.error(e) }
+    if (!signal.aborted) changeCorners(found ?? [])
   }
 
   // Only the initial position can be fitted: the first frame of a video, or the camera before the first move.
@@ -575,7 +589,7 @@ export default function App() {
           {/* The video stays mounted on every screen: it is the source of the analysis. */}
           <div id="source">
             {screen === 'calibrate' && (
-              <CalibrationHelp corners={corners} rough={rough} refining={refining} {...cameras} source={source} onCamera={id => chooseCamera(id, resume)} />
+              <CalibrationHelp corners={corners} searching={searching} rough={rough} refining={refining} {...cameras} source={source} onCamera={id => chooseCamera(id, resume)} />
             )}
             <div id="stage" style={size && { '--ratio': size[0] / size[1] }}>
               <video id="video" ref={video} muted playsInline preload="auto" onResize={onVideoResize} />

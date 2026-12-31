@@ -2,9 +2,10 @@ import { flushSync } from 'react-dom'
 import Icon from '../ui/Icon.jsx'
 import { turnCorners, validCorners } from './corners.js'
 
-export function CalibrationHelp({ corners, rough, refining, cameras, cameraId, source, onCamera }) {
+export function CalibrationHelp({ corners, searching, rough, refining, cameras, cameraId, source, onCamera }) {
   const n = corners.length
-  const [title, text] = n < 4 ? ['Tap the four corners of the board', 'In any order, where the squares end. The wooden edge does not count.']
+  const [title, text] = searching && !n ? ['Looking for the board…', 'You can also tap its four corners yourself.']
+    : n < 4 ? ['Tap the four corners of the board', 'In any order, where the squares end. The wooden edge does not count.']
     : refining ? ['Fitting the grid…', 'One moment']
     : rough ? ['Drag each ring to a corner', 'Take them to where the squares end. Then press Fit the grid.']
     : validCorners(corners) ? ['Does the grid match the squares?', 'White must be on ranks 1 and 2; if not, press Rotate. Drag a ring to move a corner.']

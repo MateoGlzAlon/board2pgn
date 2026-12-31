@@ -234,10 +234,13 @@ async function fitCorners() {
   const rough = CORNERS.map(([x, y], i) => [x + [9, -8, 7, -9][i], y + [8, 9, -8, -7][i]])
   for (const [turns, order] of [[0, [0, 1, 2, 3]], [0, [2, 0, 3, 1]], [1, [3, 1, 0, 2]], [2, [1, 3, 2, 0]], [3, [0, 2, 1, 3]]]) {
     await page.setInputFiles('#video-file', boards[turns])
-    await page.locator('[data-screen=calibrate]').waitFor()
+    await page.locator('#start:enabled').waitFor()
+    const wanted = turnCorners(CORNERS, turns)
+    assert.ok(off(await marks(page), wanted) < 3, `board turned ${turns * 90}, found without marks: ${JSON.stringify(await marks(page))}`)
+    await page.click('#clear-corners')
     await tapPicture(page, order.map(i => rough[i]))
     await page.locator('#start:enabled').waitFor()
-    const wanted = turnCorners(CORNERS, turns), found = await marks(page)
+    const found = await marks(page)
     assert.ok(off(found, wanted) < 3, `board turned ${turns * 90}, taps ${order}: ${JSON.stringify(found)}`)
     await noOverflow(page)
     if (turns === 1) await shot(page, 'phone-7-turned')
@@ -256,7 +259,7 @@ async function fitCorners() {
   }
 
   await page.setInputFiles('#video-file', boards[0])
-  await page.locator('[data-screen=calibrate]').waitFor()
+  await page.click('#clear-corners')
   await tapPicture(page, rough)
   await page.locator('#start:enabled').waitFor()
   const before = await marks(page)
@@ -274,6 +277,7 @@ async function fitCorners() {
   // corners placed by the app are only a start: they are fitted when the player asks
   await page.click('#go-home')
   await page.setInputFiles('#video-file', boards[1])
+  await page.click('#clear-corners')
   await page.click('#place-corners')
   await page.locator('h2', { hasText: 'Drag each ring to a corner' }).waitFor()
   assert.ok(await page.locator('#start').isEnabled())
