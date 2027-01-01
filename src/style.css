@@ -159,7 +159,7 @@ button.tile, .file .tile { justify-content: flex-start; gap: 12px; min-height: 8
 /* ---- video and corners */
 #stage { --ratio: 1.5; --tall: 56dvh; position: relative; width: min(100%, var(--tall) * var(--ratio)); aspect-ratio: var(--ratio); }
 #video, #overlay { position: absolute; inset: 0; width: 100%; height: 100%; }
-#video { border-radius: 8px; object-fit: fill; background: var(--video); }
+#video { border-radius: 8px; object-fit: contain; background: var(--video); }
 #overlay { overflow: visible; user-select: none; -webkit-user-select: none; }
 .grid, .grid-shadow { fill: none; vector-effect: non-scaling-stroke; stroke: #ffe14d; stroke-width: 1.5; }
 .grid-shadow { stroke: #0007; stroke-width: 3.5; }

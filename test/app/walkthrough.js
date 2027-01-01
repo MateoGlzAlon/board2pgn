@@ -923,6 +923,62 @@ async function cameraMoved() {
   await page.context().close()
 }
 
+// A phone has several cameras, each with its own picture size. Some first give a picture lying down and then turn it.
+async function camerasChange() {
+  const page = await open({ width: 390, height: 844 })
+  await page.evaluate(() => {
+    const sizes = { back: [1080, 1920], wide: [960, 1280], front: [720, 1280] }
+    const asked = globalThis.asked = [], open = globalThis.openStreams = new Set()
+    navigator.mediaDevices.enumerateDevices = async () => Object.keys(sizes).map(id => ({ kind: 'videoinput', deviceId: id, label: `${id} camera` }))
+    navigator.mediaDevices.getUserMedia = async ({ video }) => {
+      const id = video.deviceId?.exact ?? 'back', [w, h] = sizes[id]
+      asked.push(video)
+      const canvas = Object.assign(document.createElement('canvas'), id === 'front' ? { width: h, height: w } : { width: w, height: h }), ctx = canvas.getContext('2d')
+      const draw = () => { ctx.fillStyle = `hsl(${Date.now() / 20 % 360} 50% 50%)`; ctx.fillRect(0, 0, canvas.width, canvas.height) }
+      draw()
+      setInterval(draw, 50)
+      if (id === 'front') setTimeout(() => { canvas.width = w; canvas.height = h; draw() }, 600)
+      const stream = canvas.captureStream(20), [track] = stream.getVideoTracks()
+      open.add(track)
+      track.getSettings = () => ({ deviceId: id })
+      return stream
+    }
+  })
+  await page.click('#use-camera')
+  const shows = async (id, [w, h]) => {
+    await page.waitForFunction(([id, w, h]) => {
+      const video = document.querySelector('#video'), box = video.getBoundingClientRect()
+      return document.querySelector('#camera-select')?.value === id && video.videoWidth === w && video.videoHeight === h &&
+        Math.abs(box.width / box.height - w / h) < 0.01 && document.querySelector('#overlay').getAttribute('viewBox') === `0 0 ${w} ${h}`
+    }, [id, w, h], { timeout: 5000 })
+    await page.waitForTimeout(300)
+    assert.equal(await page.locator('#error').count(), 0, `${id}: ${await page.locator('#error').allTextContents()}`)
+    assert.equal(await page.evaluate(() => [...globalThis.openStreams].filter(t => t.readyState === 'live').length), 1, 'the other cameras are off')
+    assert.match(await page.locator('#help h2').textContent(), /Looking for the board/)
+  }
+  await shows('back', [1080, 1920])
+  for (const [id, size] of [['wide', [960, 1280]], ['back', [1080, 1920]], ['front', [720, 1280]], ['wide', [960, 1280]]]) {
+    await page.selectOption('#camera-select', id)
+    await shows(id, size)
+  }
+  // Two cameras of the same shape: the box still has to change for a moment, or Safari on iPhone leaves the picture stretched
+  await page.evaluate(() => {
+    globalThis.widths = []
+    new ResizeObserver(([e]) => globalThis.widths.push(e.contentRect.width)).observe(document.querySelector('#video'))
+  })
+  await page.selectOption('#camera-select', 'back')
+  await shows('back', [1080, 1920])
+  await page.evaluate(() => { globalThis.widths.length = 0 })
+  await page.selectOption('#camera-select', 'front')
+  await shows('front', [720, 1280])
+  await page.waitForTimeout(3500)
+  const seen = await page.evaluate(() => globalThis.widths)
+  assert.ok(seen.some((w, i) => i && Math.abs(seen[i - 1] - w - 1) < 0.01), `the box changes by a pixel: ${seen}`)
+  assert.equal(await page.locator('#video').evaluate(v => v.style.width), '')
+  await noOverflow(page)
+  await page.context().close()
+}
+
 // Hands over the board are normal: only a long time without seeing it is told, and it goes away by itself.
 async function hiddenBoard() {
   const page = await open({ width: 1280, height: 800 }, '?corners=' + CORNERS.flat())
@@ -1309,13 +1365,13 @@ try {
     ['wholeGame', 'phone', { width: 390, height: 844 }], ['wholeGame', 'desktop', { width: 1440, height: 900 }],
     ['fingerMove', { width: 390, height: 844 }], ['fingerMove', { width: 844, height: 390 }],
     ...['cornersFromUrl', 'touchDrag', 'fitCorners', 'badFiles', 'busyCamera', 'doubleClick', 'keyboardFocus', 'earlierGames', 'boardAndKeys', 'lookBack', 'rightClick',
-      'undoLate', 'changeLast', 'missedMoves', 'hiddenBoard', 'addingWaits', 'cameraWaits', 'frozenVideo', 'fastVideo', 'slowVideo', 'slowBrowser', 'backButton', 'doubts', 'sounds', 'notes', 'sharePosition', 'pasteGames', 'printed', 'cameraMoved'].map(name => [name]),
+      'undoLate', 'changeLast', 'missedMoves', 'hiddenBoard', 'camerasChange', 'addingWaits', 'cameraWaits', 'frozenVideo', 'fastVideo', 'slowVideo', 'slowBrowser', 'backButton', 'doubts', 'sounds', 'notes', 'sharePosition', 'pasteGames', 'printed', 'cameraMoved'].map(name => [name]),
     ...[[320, '100%'], [320, '200%'], [390, '200%']].map(size => ['narrow', size]),
     ...sizes.map(([width, height]) => ['layout', { width, height }]),
     ...[[390, 844], [820, 1180], [1024, 768], [1440, 900], [1920, 1080]].map(([width, height]) => ['resizing', { width, height }]),
   ].filter(([name]) => !process.env.ONLY || process.env.ONLY.split(',').includes(name))
   const all = { wholeGame, fingerMove, cornersFromUrl, touchDrag, fitCorners, badFiles, busyCamera, doubleClick, keyboardFocus, earlierGames, boardAndKeys, lookBack, rightClick,
-    undoLate, changeLast, missedMoves, hiddenBoard, addingWaits, cameraWaits, frozenVideo, fastVideo, slowVideo, slowBrowser, backButton, doubts, sounds, notes, sharePosition, pasteGames, printed, cameraMoved, narrow, layout, resizing }
+    undoLate, changeLast, missedMoves, hiddenBoard, camerasChange, addingWaits, cameraWaits, frozenVideo, fastVideo, slowVideo, slowBrowser, backButton, doubts, sounds, notes, sharePosition, pasteGames, printed, cameraMoved, narrow, layout, resizing }
   // A few pages at once: with all of them the computer gets hot, and the videos stutter.
   await Promise.all(Array.from({ length: 8 }, async () => {
     for (let scene; (scene = scenes.shift());) {

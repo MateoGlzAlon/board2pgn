@@ -155,11 +155,12 @@ export default function App() {
 
   // ---- open camera or file
 
-  function sourceReady(kind, goOn, known = []) {
+  // known: the corners, if they are known. false: another camera, which sees the board from elsewhere.
+  function sourceReady(kind, goOn, known) {
     const next = [video.current.videoWidth, video.current.videoHeight]
     const fromUrl = cornersFromUrl(location.search)
-    const reuse = kind === 'camera' && String(game.size) === String(next)
-    const initial = fromUrl ?? (reuse ? game.corners : known)
+    const reuse = kind === 'camera' && known !== false && String(game.size) === String(next)
+    const initial = fromUrl ?? (reuse ? game.corners : known || [])
     setSource(kind)
     setSize(next)
     setResume(goOn)
@@ -178,6 +179,11 @@ export default function App() {
     }
     setError('')
     setOpening('camera')
+    fitting.current?.abort()
+    if (deviceId) { // the list shows the new one at once
+      setCameras(all => ({ ...all, cameraId: deviceId }))
+      changeCorners([])
+    }
     example.current = false
     const signal = newTask()
     closeSource(video.current)
@@ -186,7 +192,7 @@ export default function App() {
         setError('The camera was disconnected. Go back to Home and open it again; your game is saved.'))
       if (signal.aborted) return
       setCameras(found)
-      sourceReady('camera', goOn)
+      sourceReady('camera', goOn, deviceId ? false : undefined)
     } catch (e) {
       if (signal.aborted) return
       goHome(e.name === 'NotAllowedError' ? 'Camera access is blocked. Allow it in the browser settings and try again.'
@@ -371,15 +377,17 @@ export default function App() {
     setQuestion({ title: 'Analyze the video again?', text: 'It starts from the beginning and the moves found so far are deleted.', action: 'Start again', onYes: calibrate })
   }
 
-  // Rotating the phone changes the video size, so the corners no longer apply.
+  // Rotating the phone changes the video size, so the corners no longer apply. Some cameras also change it just after they open.
   function onVideoResize() {
     const { videoWidth, videoHeight } = video.current
-    if (source !== 'camera' || !videoWidth || (videoWidth === size[0] && videoHeight === size[1])) return
+    if (source !== 'camera' || opening || !videoWidth || (videoWidth === size[0] && videoHeight === size[1])) return
     setSize([videoWidth, videoHeight])
     changeCorners([])
+    if (screen === 'calibrate' && canFit()) return findBoard()
     calibrate()
     setError('The picture rotated. Mark the corners again; your game is still saved.')
   }
+  useEffect(() => { if (!opening && video.current) onVideoResize() }, [opening]) // it can have changed while it opened
 
   // ---- looking back
 
