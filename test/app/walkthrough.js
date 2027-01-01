@@ -957,6 +957,8 @@ async function camerasChange() {
     assert.match(await page.locator('#help h2').textContent(), /Looking for the board/)
   }
   await shows('back', [1080, 1920])
+  const [count, list] = [await page.locator('#corner-count').boundingBox(), await page.locator('#camera-select').boundingBox()]
+  assert.ok(count.y + count.height <= list.y, 'the corner count is not on top of the list')
   for (const [id, size] of [['wide', [960, 1280]], ['back', [1080, 1920]], ['front', [720, 1280]], ['wide', [960, 1280]]]) {
     await page.selectOption('#camera-select', id)
     await shows(id, size)
