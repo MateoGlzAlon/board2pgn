@@ -54,8 +54,13 @@ try {
   await first.click('#open-share')
   await first.locator('#share-live').waitFor()
   await shot(first, 'share-1')
+  await first.evaluate(() => {
+    window.said = new Set()
+    new MutationObserver(() => window.said.add(document.querySelector('#share-state')?.dataset.state)).observe(document.body, { subtree: true, childList: true, attributes: true })
+  })
   await first.click('#share-live')
   await first.locator('#share-state[data-state=live]').waitFor()
+  assert.equal(await first.evaluate(() => window.said.has('offline')), false, 'no false alarm while the room opens')
   const room = (await first.locator('#room-code strong').textContent()).replace(' ', '')
   assert.match(room, /^[A-HJ-NP-Z2-9]{6}$/)
   await first.locator('#keep-open').waitFor()
@@ -238,6 +243,19 @@ try {
   await viewer.getByText('Eva – Black').waitFor()
   await empty.click('#stop-sharing')
   await cards(viewer, 1)
+
+  // Stop sharing ends a room that was opened to share a game, also if another tab of the same browser shows it
+  const alone = await open()
+  await alone.setInputFiles('#pgn-file', { name: 'one.pgn', mimeType: 'text/plain', buffer: Buffer.from('[White "Lia"]\n\n1. e4 *') })
+  await alone.getByRole('button', { name: /^Open Lia/ }).click()
+  await alone.click('#open-share')
+  await alone.click('#share-live')
+  await alone.locator('#share-state[data-state=live]').waitFor()
+  const same = await tab(alone.context(), (await alone.locator('#open-room').getAttribute('href')))
+  await cards(same, 1)
+  await alone.click('#stop-sharing')
+  await same.getByText('This room is not open now').waitFor({ timeout: 15000 })
+  assert.equal((await same.evaluate(() => navigator.locks.query())).held.length, 0)
 
   // A wrong link says so
   const wrong = await open('#game=AAAA')

@@ -18,7 +18,7 @@ export function onRoomChange(run) {
 }
 
 export const isHost = room => !!own?.table && own.room === room
-// Whether others can join now. Only the browser that has the room knows it.
+// Whether others can join now, or null while it is not known yet. Only the browser that has the room knows it.
 export const isReachable = room => !isHost(room) || own.reachable
 
 function keep(record) {
@@ -82,7 +82,7 @@ async function findable(mine) {
 
 // Only one tab of this browser has the room. When that one is closed, another that shows the room takes its place.
 function claim(record) {
-  const mine = own = { ...record, table: null, reachable: false }
+  const mine = own = { ...record, table: null, reachable: null }
   let decided
   mine.ready = new Promise(done => { decided = done })
   const closed = new Promise(done => { mine.free = done })
@@ -101,7 +101,7 @@ function claim(record) {
   navigator.locks.request(name, { ifAvailable: true }, lock => {
     if (lock) return serve()
     decided()
-    navigator.locks.request(name, serve)
+    navigator.locks.request(name, () => kept('localStorage')?.room === mine.room ? serve() : undefined) // not if the room was ended
   })
 }
 
@@ -118,7 +118,7 @@ export function openRoom(shared = false) {
 // After the page is loaded again, or opened again with the address of its room.
 export function resumeRoom(hash) {
   const here = kept('sessionStorage'), before = kept('localStorage')
-  const record = here ?? (before && /^#(?:room|join)=(.+)/.exec(hash)?.[1] === before.room ? before : null)
+  const record = before && here ? here : (before && /^#(?:room|join)=(.+)/.exec(hash)?.[1] === before.room ? before : null)
   if (!record?.room || !record.token || own) return
   keep(record)
   claim(record)

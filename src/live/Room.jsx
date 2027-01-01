@@ -96,7 +96,7 @@ export default function Room({ room }) {
     return () => removeEventListener('keydown', onKey)
   }, [!one])
 
-  const wait = !reachable ? 'No connection: others cannot join now' : state === 'missing' ? 'This room is not open now' : state === 'blocked' ? 'This network blocks the connection' : state !== 'live' && 'Connecting'
+  const wait = reachable === false ? 'No connection: others cannot join now' : state === 'missing' ? 'This room is not open now' : state === 'blocked' ? 'This network blocks the connection' : (!reachable || state !== 'live') && 'Connecting'
   const big = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {})
   return (
     <div className="app" data-screen={one ? 'game' : 'room'} data-source="none" data-viewer>

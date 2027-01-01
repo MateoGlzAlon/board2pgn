@@ -72,7 +72,7 @@ The [manual](docs/manual.md#watch-several-boards-together) explains it step by s
 
 The network runs in the browser, with [ONNX Runtime Web](https://onnxruntime.ai). It was trained only on synthetic pictures, and [src/model/](src/model/README.md) has everything to train it again. The rules come from [chess.js](https://github.com/jhlywa/chess.js).
 
-The live rooms have no server of their own: the browser that opens a room passes the moves on to the others, which connect directly to it with WebRTC. Only to find each other they use the free public service of [PeerJS](https://peerjs.com), which does not see the moves. Some networks do not let two devices connect directly.
+The live rooms have no server of their own: the browser that opens a room passes the moves on to the others, which connect directly to it with WebRTC. Only to find each other they use the free public service of [PeerJS](https://peerjs.com), which does not see the moves, and a server of Google that tells each device its internet address. Some networks do not let two devices connect directly.
 
 ## Accuracy
 

@@ -30,7 +30,7 @@ function fromAddress() {
   return share(room)
 }
 
-// Whether others can join a room now, as far as this browser knows.
+// Whether others can join a room now, as far as this browser knows: see isReachable.
 export const useReachable = room => useSyncExternalStore(onRoomChange, () => isReachable(room))
 export const useHost = room => useSyncExternalStore(onRoomChange, () => isHost(room))
 
@@ -67,7 +67,7 @@ export function useSharing(board) {
   const host = useHost(shared?.room), reachable = useReachable(shared?.room)
 
   return {
-    host, state: reachable ? state : 'offline', room: shared?.room ?? null,
+    host, state: reachable ? state : reachable === false ? 'offline' : null, room: shared?.room ?? null,
     start: () => setShared(share(openRoom(true))),
     stop: () => { if (publisher.current) publisher.current.stop(); else takeOut(shared); endRoom(shared.room); save(null); setShared(null); setState(null) },
   }

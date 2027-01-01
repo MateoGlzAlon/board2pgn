@@ -159,7 +159,7 @@ With the app already open, there is no need to scan: on the Home screen, press *
 - **Stop sharing** takes your board out of the room. If you opened the room with **Share live** and nobody else has a board in it, the room ends.
 - If the page that has the room is loaded again, the room comes back with the same code and the others connect again by themselves. In the same browser, the address of the room opens it again too.
 - The room is not saved anywhere. A board that is not connected disappears after two hours.
-- The devices connect directly to the one that has the room, so they can know each other's internet address (IP). The service of [PeerJS](https://peerjs.com) helps them to find each other. It sees those addresses and the code of the room, but not the moves. **Save in my games** keeps a copy of a game you are watching.
+- The devices connect directly to the one that has the room, so they can know each other's internet address (IP). The service of [PeerJS](https://peerjs.com) helps them to find each other. It sees those addresses and the code of the room, but not the moves. A server of Google (`stun.l.google.com`) tells each device its own address, so it sees it too. **Save in my games** keeps a copy of a game you are watching.
 
 ## Settings and keyboard
 
