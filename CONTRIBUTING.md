@@ -39,12 +39,11 @@ The part after the `#` chooses the page: `#room=ABC234` shows a room, `#join=ABC
 | `src/model` | The AI model: turns pictures into moves, in a worker. Its [README](src/model/README.md) explains each file and how to train it |
 | `src/game` | The digital board, the list of moves, the saved games, the PGN and the names of the openings |
 | `src/share` | The Share window, the links with a game inside and the QR codes |
-| `src/live` | The rooms: sends this board and shows those of the others |
+| `src/live` | The rooms: `table.js` keeps the boards in the browser that opened the room, `peer.js` connects the browsers, and `live.js` sends this board and follows those of the others |
 | `src/ui` | Dialogs, icons, settings, sounds, keyboard focus and the bars that change sizes |
 
 Outside the app:
 
-- `server`: the relay that passes the moves between the browsers of a room. It has no dependencies. Vite uses it too, so `npm run dev` needs nothing else.
 - `test/fixtures`: the correct moves and corners of each test video.
 - `test/app`: the walk through the app and its fake detector.
 - `tools/measure`: measures the detector and the corner fitting.

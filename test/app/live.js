@@ -6,22 +6,26 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
+import { signalling } from './signalling.js'
 
 const out = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'board2pgn-live-'))
 const clip = join(out, 'clip.webm')
 execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=black:s=640x480:r=10:d=6', '-c:v', 'libvpx', '-b:v', '200k', clip])
 const CORNERS = '?corners=120,60,520,60,600,440,40,440'
 
-const start = port => createServer({ mode: 'fake', logLevel: 'error', server: { port, strictPort: !!port, hmr: false, ws: false } }).then(s => s.listen())
-let server = await start(0)
-const url = server.resolvedUrls.local[0], { port } = new URL(url)
+const server = await createServer({ mode: 'fake', logLevel: 'error', server: { port: 0, hmr: false, ws: false } }).then(s => s.listen())
+const url = server.resolvedUrls.local[0], service = signalling()
 const browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] })
 const errors = []
 
-async function open(path = '', size = { width: 1280, height: 800 }) {
+async function open(path = '', size = { width: 1280, height: 800 }, script) {
   const context = await browser.newContext({ viewport: size, permissions: ['camera', 'clipboard-read', 'clipboard-write'], hasTouch: size.width < 500 })
-  await context.route('**/live/info', route => route.fulfill({ json: { address: 'https://192.168.1.20:8443' } })) // the test server is only for this computer
+  await service.route(context)
+  return tab(context, path, script)
+}
+async function tab(context, path = '', script) {
   const page = await context.newPage()
+  if (script) await page.addInitScript(script)
   page.setDefaultTimeout(6000)
   page.on('pageerror', e => errors.push(e.message))
   await page.goto(url + path)
@@ -54,6 +58,7 @@ try {
   await first.locator('#share-state[data-state=live]').waitFor()
   const room = (await first.locator('#room-code strong').textContent()).replace(' ', '')
   assert.match(room, /^[A-HJ-NP-Z2-9]{6}$/)
+  await first.locator('#keep-open').waitFor()
   await shot(first, 'share-2-live')
   await first.keyboard.press('Escape')
 
@@ -62,6 +67,13 @@ try {
   await cards(phone, 1)
   await noOverflow(phone)
   await shot(phone, 'room-phone')
+  // And one on a network that does not let it connect directly: the result is looked at later
+  const blocked = await open(`#room=${room}`, { width: 390, height: 844 }, () => {
+    const Real = RTCPeerConnection
+    window.RTCPeerConnection = class extends Real { constructor(config) { super({ ...config, iceServers: [], iceTransportPolicy: 'relay' }) } }
+  })
+  const isBlocked = blocked.getByText('This network blocks the connection').waitFor({ timeout: 25000 })
+  isBlocked.catch(() => {})
   await phone.click('.card')
   await waitMoves(phone, ['e4', 'e5', 'Nf3', 'Nc6'])
   await noOverflow(phone)
@@ -140,16 +152,40 @@ try {
   await saveSecond()
   assert.deepEqual(await follower.evaluate(() => JSON.parse(localStorage['board2pgn-games']).map(g => g.white)), ['Bea', 'Ada'])
 
-  // The relay is started again: the boards come back by themselves
-  await server.close()
-  await wall.locator('#room-head [role=status]', { hasText: 'Connecting' }).waitFor()
-  server = await start(+port)
-  await wall.locator('#room-head [role=status]', { hasText: '2 boards' }).waitFor({ timeout: 40000 })
+  await isBlocked
+  await noOverflow(blocked)
+  await shot(blocked, 'room-blocked')
+  await blocked.close()
+
+  // Without the service of PeerJS nobody new can join, but the others go on
+  service.stop()
+  await first.click('#undo')
+  await phone.waitForFunction(() => document.querySelectorAll('#moves button').length === 4)
+  await drag(first, 'd2', 'd4')
+  await waitMoves(phone, ['e4', 'e5', 'Nf3', 'd6', 'd4'])
+  await first.click('#open-share')
+  await first.locator('#share-state[data-state=offline]').waitFor()
+  service.start()
+  await first.locator('#share-state[data-state=live]').waitFor()
+  await first.keyboard.press('Escape')
 
   // Sharing stops
   await first.click('#open-share')
   await first.click('#stop-sharing')
   await cards(wall, 1)
+  await first.keyboard.press('Escape')
+
+  // The page that has the room is closed: another tab of the same browser that shows it takes its place
+  const beside = await tab(first.context(), `#room=${room}`)
+  await cards(beside, 1)
+  await first.close()
+  await beside.waitForFunction(async () => (await navigator.locks.query()).held.length === 1)
+  await beside.locator('#room-head [role=status]', { hasText: '1 board' }).waitFor({ timeout: 15000 })
+  await beside.locator('.card[data-online=true]').waitFor({ timeout: 15000 })
+  await beside.close()
+  await wall.getByText('This room is not open now').waitFor({ timeout: 15000 })
+  assert.equal(await wall.locator('.card[data-online=true]').count(), 0)
+  await shot(wall, 'room-closed')
 
   // An empty room shows its code
   const empty = await open()
@@ -178,15 +214,42 @@ try {
   await waitMoves(camera, ['e4', 'e5'])
   await viewer.getByText('Kim – Black').waitFor()
 
+  // The room goes on while its page shows something else, and comes back after it is loaded again
+  await empty.locator('.card').waitFor()
+  await empty.click('#go-home')
+  await empty.locator('#new-room').waitFor()
+  await drag(camera, 'g1', 'f3')
+  await viewer.click('.card')
+  await waitMoves(viewer, ['e4', 'e5', 'Nf3'])
+  await empty.reload()
+  await viewer.waitForTimeout(300)
+  await empty.click('#new-room')
+  assert.equal(await empty.evaluate(() => location.hash.slice(6)), code)
+  await cards(empty, 1)
+  await viewer.click('#all-boards')
+  await viewer.locator('.card[data-online=true]').waitFor({ timeout: 15000 })
+
+  // The page that has the room adds its own board
+  await empty.click('#add-board')
+  await empty.setInputFiles('#pgn-file', { name: 'own.pgn', mimeType: 'text/plain', buffer: Buffer.from('[White "Eva"]\n\n1. a3 a6 *') })
+  await empty.getByRole('button', { name: /^Open Eva/ }).click()
+  await empty.click('#open-share')
+  await empty.click('#share-live')
+  await viewer.getByText('Eva – Black').waitFor()
+  await empty.click('#stop-sharing')
+  await cards(viewer, 1)
+
   // A wrong link says so
   const wrong = await open('#game=AAAA')
   await wrong.getByText('This link does not work').waitFor()
 
-  // A copy of the game opens without the relay
-  await first.click('#copy-game')
-  const link = await first.evaluate(() => navigator.clipboard.readText())
+  // A copy of the game opens without a room
+  await camera.click('#open-share')
+  const sent = await camera.locator('#moves button').evaluateAll(all => all.map(b => b.dataset.san))
+  await camera.click('#copy-game')
+  const link = await camera.evaluate(() => navigator.clipboard.readText())
   const copy = await open(link.slice(link.indexOf('#')))
-  await waitMoves(copy, ['e4', 'e5', 'Nf3', 'd6', 'd4'])
+  await waitMoves(copy, sent)
   await shot(copy, 'copy')
 
   assert.deepEqual(errors, [])

@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
+import { signalling } from '../../test/app/signalling.js'
 import { movesFromPgn, samplesDir } from '../measure/evaluate.js'
 
 const ROOT = path.resolve(import.meta.dirname, '../..')
@@ -53,15 +54,18 @@ try {
   if (moves.slice(0, PLIES).join() !== expected.join()) throw new Error(`expected ${expected}, recorded ${moves}`)
   await context.close() // finishes writing the webm
 
-  // A room with two boards, as on a big screen. Its code cannot be used: that address belongs to nobody.
+  // A room with two boards, as on a big screen. Its code cannot be used: nobody else finds this room.
+  const service = signalling()
   const open = async hash => {
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'en-US' })
-    await context.route('**/live/info', route => route.fulfill({ json: { address: 'https://192.0.2.1:8443' } }))
+    await service.route(context)
     const page = await context.newPage()
     await page.goto(server.resolvedUrls.local[0] + hash)
     return page
   }
-  const room = 'CHESS2'
+  const wall = await open('')
+  await wall.click('#new-room')
+  const room = await wall.evaluate(() => location.hash.slice(6))
   for (const [name, white, black, count] of [['synth_diag1', 'Ada', 'Grace', 18], ['synth_vert1', 'Alan', 'Edsger', 11]]) {
     const board = await open(`#join=${room}`)
     const text = movesFromPgn(readFileSync(path.join(ROOT, 'test/fixtures', name + '.pgn'), 'utf8')).slice(0, count).map(m => m.san).join(' ')
@@ -71,7 +75,6 @@ try {
     await board.click('#share-live')
     await board.waitForSelector('#share-state[data-state=live]')
   }
-  const wall = await open(`#room=${room}`)
   await wall.waitForFunction(() => document.querySelectorAll('.card').length === 2)
   await wall.click('#big')
   await wall.waitForSelector('#room-head .qr')

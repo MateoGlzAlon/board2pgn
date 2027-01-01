@@ -13,7 +13,7 @@ const EXAMPLE = [['e4'], ['e5'], ['Nf3'], ['Nc6'], ['Bc4'], ['Bc5'], ['c3'], ['N
 export default function Home({ game, opening, room, names, onNames, games, note, onCamera, onResume, onCancel, onFile, onExample, onOpen, onDelete, onOpenGame, onEditGame, onDeleteGame, onImport, onExport }) {
   const count = game.moves.length && moveCount(chessAt(game.moves))
   const day = dayOf(game.date), doubts = toCheck(game.moves).length
-  const rooms = !room.room && !!room.info
+  const rooms = !room.room
   return (
     <section id="home">
       <div id="intro">

@@ -22,7 +22,7 @@ It succeeds when a person opens a video, corrects the few wrong moves and leaves
 
 ## Positioning
 
-A small neural network reads the board inside the browser, and the rules of chess work out the moves. It needs a normal chess set and one fixed camera: no electronic board and no server. Only the optional live rooms use a small relay, which runs with the app.
+A small neural network reads the board inside the browser, and the rules of chess work out the moves. It needs a normal chess set and one fixed camera: no electronic board and no server.
 
 ## Operating Context
 
@@ -44,7 +44,7 @@ It runs from Docker (`make provision`) or with Node (`npm run dev`).
 - The same video can give slightly different moves each time.
 - The game must start from the initial position. The camera must not move; the board may slide a little.
 - Games are saved only in the browser. `make deprovision` makes the app forget them.
-- A game can be shared as a link with its moves inside, or live in a room with several boards. Rooms need the relay (`server/`), so the public page does not have them.
+- A game can be shared as a link with its moves inside, or live in a room with several boards. The browser that opens a room is its server, and the others connect directly to it. PeerJS, a free public service, helps them to find each other.
 - Not tested: rooms with real phones, real phones as cameras, physical cameras, and Safari with the current model.
 
 ## Brand Commitments
@@ -67,4 +67,4 @@ It runs from Docker (`make provision`) or with Node (`npm run dev`).
 1. The video workflow on a computer comes first. Improve the rest without making it worse.
 2. Privacy by design: no feature may send the picture of the board anywhere.
 3. Be honest about mistakes: show what was found and make it quick to correct.
-4. Keep it simple to run and to contribute to: no accounts, few dependencies, and no server except the relay of the rooms, which keeps nothing.
+4. Keep it simple to run and to contribute to: no accounts, few dependencies, and no server of our own.

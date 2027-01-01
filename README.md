@@ -19,7 +19,7 @@
 - Lets you rotate the digital board, and change its size and that of the video.
 - Saves the game as PGN, which any chess program can open, and keeps your earlier games in the browser.
 - Shares a game: a QR code or a link with all its moves inside.
-- Shows several boards together, live: each phone scans the code of a room to watch, or to add its own board. This needs the app running on a computer of yours; the online version has no rooms.
+- Shows several boards together, live: each phone scans the code of a room to watch, or to add its own board.
 
 The video never leaves your device: the model runs in the browser. When you share a game live, only its moves, the names, the date and the result are sent.
 
@@ -56,7 +56,8 @@ Open `http://localhost:8080`. To stop the app, run `make deprovision`. It also m
 ## Several boards at once
 
 1. Press **Open a room** on a computer or a TV that everybody sees.
-2. Each phone on the same Wi-Fi scans the code, to watch or to add its own board. With the app already open, press **Join a room as a viewer** or **Join a room as a camera** and write the code.
+2. Keep that page open: the room works only while it is.
+3. Each phone scans the code, to watch or to add its own board. With the app already open, press **Join a room as a viewer** or **Join a room as a camera** and write the code.
 
 ![A room with two games and the code to join](docs/images/room.jpg)
 
@@ -71,7 +72,7 @@ The [manual](docs/manual.md#watch-several-boards-together) explains it step by s
 
 The network runs in the browser, with [ONNX Runtime Web](https://onnxruntime.ai). It was trained only on synthetic pictures, and [src/model/](src/model/README.md) has everything to train it again. The rules come from [chess.js](https://github.com/jhlywa/chess.js).
 
-Only the live rooms use a server: a [small relay](server/relay.js) that passes the moves from one browser to the others. It starts with the app, keeps everything in memory and forgets a board two hours after its last sign of life.
+The live rooms have no server of their own: the browser that opens a room passes the moves on to the others, which connect directly to it with WebRTC. Only to find each other they use the free public service of [PeerJS](https://peerjs.com), which does not see the moves. Some networks do not let two devices connect directly.
 
 ## Accuracy
 
@@ -102,7 +103,6 @@ npm test        # the tests
 | Folder | What is in it |
 | --- | --- |
 | `src/` | The app, with a folder for each part: `home`, `corners`, `video`, `model`, `game`, `share`, `live` and `ui` |
-| `server/` | The relay of the live rooms |
 | `test/` | The tests, and in `test/app` a walk through the whole app |
 | `tools/` | Measures the detector, makes the synthetic videos and the pictures of these pages |
 | `docs/` | The manual, the results and the demo |

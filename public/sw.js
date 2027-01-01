@@ -17,7 +17,7 @@ async function keep(request, answer) {
 
 self.addEventListener('fetch', e => {
   const { request } = e, url = new URL(request.url)
-  if (request.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/live/') || request.headers.has('range')) return
+  if (request.method !== 'GET' || url.origin !== location.origin || request.headers.has('range')) return
   const fetched = () => fetch(request).then(answer => {
     e.waitUntil(keep(url.pathname === '/' ? '/' : request, answer.clone()).catch(() => {})) // the disk may be full
     return answer

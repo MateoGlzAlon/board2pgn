@@ -1,35 +1,67 @@
-const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789' // none that look like another
+import { EVERY, onWake, waitAfter } from './common.js'
+import { connect as connectTo } from './peer.js'
+import { readBoard } from './table.js'
 
-export const newRoom = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), n => LETTERS[n % 32]).join('')
+const TOGETHER = 100 // ms, changes this close go in one message
+const OPENING = 20_000 // ms until a link that does not open is given up
+const ANSWER = 10_000 // ms
 
-// The room code that a person typed, or null if it cannot be one.
-export function cleanRoom(text) {
-  const code = String(text ?? '').replace(/[\s\p{Pd}]/gu, '').toUpperCase()
-  return /^[A-HJ-NP-Z2-9]{6}$/.test(code) ? code : null
-}
+// A link to a room that opens again by itself. onLost: 'offline', 'missing' or 'blocked', see connect.
+function keepLink(room, connect, { onOpen, onMessage, onLost }) {
+  let link = null, open = false, fails = 0, next, beat, silence
 
-// { address } of the live relay, null if this server has none (a static host can answer with a page), undefined if there is no answer now.
-export async function relayInfo({ fetch = globalThis.fetch } = {}) {
-  try {
-    const res = await fetch('/live/info', { cache: 'no-store', signal: AbortSignal.timeout(3000) })
-    if (res.status >= 500) return undefined
-    const { address } = await res.json().catch(() => null) ?? {}
-    return res.ok && (address === null || typeof address === 'string') ? { address } : null
-  } catch { return undefined }
-}
+  function drop() {
+    clearTimeout(next)
+    clearInterval(beat)
+    clearTimeout(silence)
+    const old = link
+    link = null
+    open = false
+    old?.close()
+  }
 
-const EVERY = 20_000 // ms, also the longest wait after a failure
-const TOGETHER = 100 // ms, changes this close go in one request
-const waitAfter = fails => Math.min(1000 * 2 ** (fails - 1), EVERY)
+  function lost(why = 'offline') {
+    drop()
+    next = setTimeout(start, waitAfter(++fails))
+    onLost(why)
+  }
 
-// Timers sleep in a hidden page and a locked phone loses its connections, so both are checked on the way back.
-function onWake(run) {
-  const visible = () => { if (document.visibilityState === 'visible') run() }
-  globalThis.document?.addEventListener('visibilitychange', visible)
-  globalThis.addEventListener?.('online', run)
-  return () => {
-    globalThis.document?.removeEventListener('visibilitychange', visible)
-    globalThis.removeEventListener?.('online', run)
+  function ping() {
+    link.send({ type: 'ping' })
+    clearTimeout(silence)
+    silence = setTimeout(lost, ANSWER)
+  }
+
+  function start() {
+    drop()
+    const mine = link = connect(room, {
+      open() {
+        if (mine !== link) return
+        clearTimeout(silence)
+        open = true
+        fails = 0
+        beat = setInterval(ping, EVERY)
+        onOpen()
+      },
+      message(message) {
+        if (mine !== link) return
+        clearTimeout(silence)
+        onMessage(message)
+      },
+      close(why) { if (mine === link) lost(why) },
+    })
+    silence = setTimeout(lost, OPENING)
+  }
+
+  const unwake = onWake(() => {
+    if (open) ping()
+    else if (!link) { fails = 0; start() }
+  })
+  start()
+  return {
+    get open() { return open },
+    send: message => link?.send(message),
+    end() { unwake(); drop() },
   }
 }
 
@@ -39,113 +71,92 @@ const publicPart = ({ game, white, black, result, date, moves, status }) => ({
   moves: moves.map(({ gap, fen, san }) => gap ? { gap: true, fen } : { san }),
 })
 
-// Takes a board out of its room. Without a connection the relay forgets it anyway, later.
-export const takeOut = ({ room, id, key }, fetch = globalThis.fetch) =>
-  fetch(`/live/${room}/${id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${key}` }, keepalive: true }).catch(() => {})
+// Takes a board out of its room, when there is no link to it. Without a connection the room forgets it anyway, later.
+export function takeOut({ room, id, key }, connect = connectTo) {
+  const end = () => { clearTimeout(timer); link.close() }
+  const link = connect(room, { open() { link.send({ type: 'remove', id, key }); end() }, message() {}, close() { clearTimeout(timer) } })
+  const timer = setTimeout(end, OPENING)
+}
 
-// Keeps a board up to date in a room. onState: 'live', 'offline' (it keeps trying) or 'refused' (full, not its key, or a wrong board).
-export function publish({ room, id, key, onState = () => {}, fetch = globalThis.fetch }) {
-  const url = `/live/${room}/${id}`, headers = { Authorization: `Bearer ${key}` }
-  let body = null, sent = null, state = null
-  let busy = false, stopped = false, left = false, fails = 0, timer
+// Keeps a board up to date in a room. onState: 'live', 'offline', 'missing' or 'blocked' (it keeps trying), or 'refused' (full, not its key, or a wrong board).
+export function publish({ room, id, key, onState = () => {}, connect = connectTo }) {
+  let board = null, text = null, sent = null, state = null, over = false, timer = null
 
   function tell(next) {
-    if (next !== state) onState(state = next)
+    if (next !== state && !over) onState(state = next)
   }
 
-  function sendIn(ms) {
+  function send() {
     clearTimeout(timer)
-    timer = setTimeout(send, ms)
+    timer = null
+    if (over || !board || !link.open) return
+    sent = text
+    link.send({ type: 'put', key, board })
   }
 
-  async function send() {
+  const link = keepLink(room, connect, {
+    onOpen: send,
+    onLost: tell,
+    onMessage({ type, answer }) {
+      if (type !== 'answer') return
+      tell(answer === 'ok' ? 'live' : 'refused')
+      if (answer === 'refused') { over = true; link.end() }
+      else if (answer === 'full') timer ??= setTimeout(send, EVERY) // there can be a place later
+    },
+  })
+
+  function finish() {
+    if (over) return false
+    over = true
     clearTimeout(timer)
-    if (busy || stopped || body === null) return
-    busy = true
-    sent = body
-    const status = await fetch(url, {
-      method: 'PUT', headers: { ...headers, 'Content-Type': 'application/json' }, body, signal: AbortSignal.timeout(10_000),
-    }).then(res => res.status, () => 0)
-    busy = false
-    if (left) return
-    if (stopped) return remove() // it could arrive after the DELETE of stop()
-    if (status === 403) {
-      stopped = true
-      unwake()
-      return tell('refused')
-    }
-    const wrong = status === 400 || status === 413 // the same board would be refused again: wait for another
-    fails = status === 204 || wrong ? 0 : fails + 1
-    tell(status === 204 ? 'live' : wrong || status === 503 ? 'refused' : 'offline')
-    if (fails) sendIn(waitAfter(fails))
-    else if (body !== sent) sendIn(TOGETHER)
-    else if (!wrong) sendIn(EVERY)
+    return true
   }
-
-  const remove = () => takeOut({ room, id, key }, fetch)
-
-  const unwake = onWake(() => { fails = 0; send() })
 
   return {
-    update(board) {
-      body = JSON.stringify(publicPart(board))
-      if (!stopped && !busy && !fails && body !== sent) sendIn(TOGETHER)
+    update(next) {
+      board = { id, ...publicPart(next) }
+      text = JSON.stringify(board)
+      if (!over && text !== sent) timer ??= setTimeout(send, TOGETHER)
     },
     stop() {
-      if (stopped) return
-      stopped = true
-      clearTimeout(timer)
-      unwake()
-      remove() // also if it was sent before this page was loaded
+      if (!finish()) return
+      const { open } = link
+      if (open) link.send({ type: 'remove', id, key })
+      link.end()
+      if (!open) takeOut({ room, id, key }, connect) // it can be there since before this page was loaded
     },
     // Stops too, but the room keeps the board as it is.
-    leave() {
-      if (stopped) return
-      stopped = left = true
-      clearTimeout(timer)
-      unwake()
-    },
+    leave() { if (finish()) link.end() },
   }
 }
 
-// Follows all the boards of a room, in the order they came. onState: 'live' or 'offline' (it keeps trying). Returns a function that stops it.
-export function watch({ room, onBoards, onState = () => {}, EventSource = globalThis.EventSource }) {
+// Follows all the boards of a room, in the order they came. onState: 'live', 'offline', 'missing' or 'blocked' (it keeps trying). Returns a function that stops it.
+export function watch({ room, onBoards, onState = () => {}, connect = connectTo }) {
   const seats = new Set() // every id seen: a board that comes back keeps its place
-  let boards = new Map(), source, timer, fails = 0, state = null
+  let boards = new Map(), state = null
 
   function tell(next) {
     if (next !== state) onState(state = next)
   }
 
-  function change(edit) {
-    return e => {
-      edit(JSON.parse(e.data))
+  // The browser that has the room is another device: what it sends is not to be trusted.
+  function add(sent) {
+    const board = readBoard(sent)
+    if (board) boards.set(board.id, { ...board, online: sent.online === true })
+  }
+
+  const link = keepLink(room, connect, {
+    onOpen: () => link.send({ type: 'watch' }),
+    onLost: tell,
+    onMessage(message) {
+      if (message.type === 'boards') { boards = new Map(); message.boards.forEach(add) }
+      else if (message.type === 'board') add(message.board)
+      else if (message.type === 'left') boards.delete(message.id)
+      else return
+      tell('live')
       for (const id of boards.keys()) seats.add(id)
       onBoards([...seats].filter(id => boards.has(id)).map(id => boards.get(id)))
-    }
-  }
-
-  function open() {
-    clearTimeout(timer)
-    source?.close()
-    const mine = source = new EventSource(`/live/${room}`)
-    mine.addEventListener('open', () => { fails = 0; tell('live') })
-    mine.addEventListener('boards', change(all => { boards = new Map(all.map(b => [b.id, b])) }))
-    mine.addEventListener('board', change(b => boards.set(b.id, b)))
-    mine.addEventListener('left', change(({ id }) => boards.delete(id)))
-    mine.addEventListener('error', () => {
-      tell('offline')
-      if (mine.readyState !== 2) return // it connects again by itself
-      clearTimeout(timer)
-      timer = setTimeout(open, waitAfter(++fails))
-    })
-  }
-
-  const unwake = onWake(() => { fails = 0; open() })
-  open()
-  return () => {
-    clearTimeout(timer)
-    unwake()
-    source.close()
-  }
+    },
+  })
+  return link.end
 }

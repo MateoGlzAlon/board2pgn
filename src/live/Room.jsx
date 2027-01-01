@@ -3,7 +3,7 @@ import Board from '../game/Board.jsx'
 import { chessAt, materialText, turnText } from '../game/game.js'
 import { openingOf } from '../game/openings.js'
 import { dayOf } from '../home/Games.jsx'
-import { nice, roomOrigin } from '../share/address.js'
+import { nice, openOrigin } from '../share/address.js'
 import { gameFromHash } from '../share/link.js'
 import Qr from '../share/Qr.jsx'
 import { Invite } from '../share/Share.jsx'
@@ -13,7 +13,7 @@ import Icon from '../ui/Icon.jsx'
 import { useBack } from '../ui/useBack.js'
 import { useKeepFocus } from '../ui/useKeepFocus.js'
 import { watch } from './live.js'
-import { useRelay } from './useSharing.js'
+import { useHost, useReachable } from './useSharing.js'
 import Viewer, { playersOf, RESULTS } from './Viewer.jsx'
 
 const known = new WeakMap() // the boards that have not changed are not played again
@@ -76,7 +76,7 @@ function useAwake() {
 export default function Room({ room }) {
   const [raw, setRaw] = useState(null)
   const [state, setState] = useState(null)
-  const info = useRelay()
+  const host = useHost(room), reachable = useReachable(room)
   const main = useRef(null)
   useKeepFocus(main)
   const [followed, setFollowed] = useState(null) // id of the board in big
@@ -85,7 +85,7 @@ export default function Room({ room }) {
   useAwake()
   useEffect(() => { document.title = `Room ${nice(room)} · Board2PGN` }, [room])
 
-  const boards = useMemo(() => (raw ?? []).map(read).flatMap((board, i) => board ? [{ ...board, title: playersOf(board, `Board ${i + 1}`) }] : []), [raw])
+  const boards = useMemo(() => (raw ?? []).map(read).flatMap((board, i) => board ? [{ ...board, online: board.online && state === 'live', title: playersOf(board, `Board ${i + 1}`) }] : []), [raw, state])
   const one = boards.find(b => b.id === followed)
   const goBack = useBack(!!one, () => setFollowed(null))
   useEffect(() => { scrollTo(0, 0) }, [followed])
@@ -96,7 +96,7 @@ export default function Room({ room }) {
     return () => removeEventListener('keydown', onKey)
   }, [!one])
 
-  const origin = roomOrigin(info?.address)
+  const wait = !reachable ? 'No connection: others cannot join now' : state === 'missing' ? 'This room is not open now' : state === 'blocked' ? 'This network blocks the connection' : state !== 'live' && 'Connecting'
   const big = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {})
   return (
     <div className="app" data-screen={one ? 'game' : 'room'} data-source="none" data-viewer>
@@ -108,10 +108,12 @@ export default function Room({ room }) {
         {one ? <Viewer key={`${one.id} ${one.game}`} game={one} title={one.title} note={noteOf(one)} saveId={`${one.id}-${one.game}`} /> : (
           <div id="room">
             <div id="room-head">
-              {boards.length > 0 && origin && <Qr text={`${origin}/#room=${room}`} label={`QR code of the room ${nice(room)}`} />}
+              {boards.length > 0 && <Qr text={`${openOrigin()}/#room=${room}`} label={`QR code of the room ${nice(room)}`} />}
               <div>
                 <h2>Room <span translate="no">{nice(room)}</span></h2>
-                <p className="hint" role="status">{state !== 'live' ? info === null ? 'This server cannot show rooms' : 'Connecting' : !boards.length ? 'Waiting for the first board' : boards.length === 1 ? '1 board' : `${boards.length} boards`}</p>
+                <p className="hint" role="status">{wait || (!boards.length ? 'Waiting for the first board' : boards.length === 1 ? '1 board' : `${boards.length} boards`)}</p>
+                {state === 'blocked' && <p>The room is open, but these two devices cannot connect directly. Put both on the same Wi-Fi, or try another network.</p>}
+                {state === 'missing' && <p>The page that opened the room must stay open. This one connects as soon as it is back.</p>}
               </div>
               <div className="row">
                 <a id="add-board" className="button primary" href={`#join=${room}`}><Icon name="plus" />Add my board</a>
@@ -120,16 +122,16 @@ export default function Room({ room }) {
               </div>
             </div>
             {boards.length > 0 ? <ul id="boards">{boards.map(b => <Card key={b.id} board={b} onOpen={() => setFollowed(b.id)} />)}</ul>
-              : raw && info && (
+              : raw && state !== 'missing' && (
                 <div id="empty-room">
                   <p>The boards appear here when their games start. Whoever scans this code can watch, or add a board.</p>
-                  <Invite room={room} address={info.address} />
+                  <Invite room={room} host={host} />
                 </div>
               )}
           </div>
         )}
       </main>
-      {inviting && <Dialog closable title="Invite to the room" onClose={() => setInviting(false)}><Invite room={room} address={info?.address} /></Dialog>}
+      {inviting && <Dialog closable title="Invite to the room" onClose={() => setInviting(false)}><Invite room={room} host={host} /></Dialog>}
     </div>
   )
 }

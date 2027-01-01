@@ -32,7 +32,7 @@ check: ## Verify prerequisites (Node.js 22+, npm, ffmpeg, Docker Compose) are in
 	@docker compose version >/dev/null 2>&1 || { echo "missing: docker compose plugin"; exit 1; }
 	@echo "All prerequisites found."
 
-setup: check install build ## Check prerequisites, install dependencies and build the Docker images
+setup: check install build ## Check prerequisites, install dependencies and build the Docker image
 
 install: ## Install the exact npm dependencies from package-lock.json
 	npm ci
@@ -53,11 +53,11 @@ clean: ## Remove the build output
 
 ## --- Docker (docker-compose.yml) --------------------------------------------
 
-build: ## Build the Docker images
+build: ## Build the Docker image
 	$(COMPOSE) build
 
 provision: ## Build and start the app in Docker (detached) and wait until it is healthy
-	VITE_DEPROVISIONED=$$(cat .deprovisioned 2>/dev/null) $(COMPOSE) up -d --build --wait
+	VITE_DEPROVISIONED=$$(cat .deprovisioned 2>/dev/null) $(COMPOSE) up -d --build --wait --remove-orphans
 	@echo "This computer: http://localhost:$(HTTP_PORT)"
 	@echo "Phone on the same network: https://$(or $(LAN_IP),<address of this computer>):$(HTTPS_PORT) (accept the certificate warning)"
 

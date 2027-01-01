@@ -2,7 +2,8 @@ import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App.jsx'
 import { forgetOldGame, renameSaved } from './game/game.js'
-import { cleanRoom } from './live/live.js'
+import { cleanRoom } from './live/common.js'
+import { resumeRoom } from './live/peer.js'
 import Room, { Copy } from './live/Room.jsx'
 import { applyTheme } from './ui/settings.js'
 import './style.css'
@@ -25,6 +26,7 @@ function Page() {
 renameSaved()
 forgetOldGame(import.meta.env.VITE_DEPROVISIONED)
 applyTheme()
+resumeRoom(location.hash)
 // A file dropped by mistake would open instead of the app, in the middle of a game.
 for (const type of ['dragover', 'drop']) addEventListener(type, e => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault() })
 // On localhost the app would still open after `make deprovision`.

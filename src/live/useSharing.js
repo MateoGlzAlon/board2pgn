@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
-import { cleanRoom, newRoom, publish, relayInfo, takeOut } from './live.js'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { cleanRoom, newKey } from './common.js'
+import { publish, takeOut } from './live.js'
+import { endRoom, isHost, isReachable, onRoomChange, openRoom } from './peer.js'
 
 const KEY = 'board2pgn-room' // only for this tab: another one is another board
-const code = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), x => 'abcdefghijklmnopqrstuvwxyz234567'[x & 31]).join('')
 
 function saved() {
   try { return JSON.parse(sessionStorage.getItem(KEY)) } catch { return null }
@@ -13,7 +14,7 @@ function save(share) {
 }
 
 const share = room => {
-  const value = { room, id: code(12), key: code(32) }
+  const value = { room, id: newKey(12), key: newKey(32) }
   save(value)
   return value
 }
@@ -29,29 +30,14 @@ function fromAddress() {
   return share(room)
 }
 
-// { address } of the relay, null if this server has none, undefined while it is not known: it can be starting, or the Wi-Fi slow.
-export function useRelay() {
-  const [info, setInfo] = useState()
-  useEffect(() => {
-    let timer, gone = false
-    const ask = async wait => {
-      const found = await relayInfo()
-      if (gone) return
-      if (found === undefined) timer = setTimeout(ask, wait, Math.min(wait * 2, 60_000))
-      else setInfo(found)
-    }
-    ask(2000)
-    return () => { gone = true; clearTimeout(timer) }
-  }, [])
-  return info
-}
+// Whether others can join a room now, as far as this browser knows.
+export const useReachable = room => useSyncExternalStore(onRoomChange, () => isReachable(room))
+export const useHost = room => useSyncExternalStore(onRoomChange, () => isHost(room))
 
 // Shows `board` live in a room: { white, black, result, date, moves, status }, or null while there is nothing to show.
-// info: see useRelay.
 export function useSharing(board) {
-  const info = useRelay()
   const [shared, setShared] = useState(fromAddress)
-  const [state, setState] = useState(null) // live | offline | refused
+  const [state, setState] = useState(null) // live | offline | missing | blocked | refused
   const publisher = useRef(null)
   const last = useRef(null) // { id, board } that the room has
 
@@ -62,11 +48,11 @@ export function useSharing(board) {
   }, [])
 
   useEffect(() => {
-    if (!shared || !info) return
+    if (!shared) return
     setState(null)
     const mine = publisher.current = publish({ ...shared, onState: setState })
     return () => { mine.leave(); publisher.current = null } // stop() takes the board out of the room, before this
-  }, [shared, !info])
+  }, [shared])
 
   const text = board && JSON.stringify(board)
   useEffect(() => {
@@ -76,11 +62,13 @@ export function useSharing(board) {
     if (!text && next.status === 'playing') next.status = 'paused' // the person went back to Home
     last.current = { id: shared.id, board: next }
     publisher.current.update(next)
-  }, [text, shared, !info])
+  }, [text, shared])
+
+  const host = useHost(shared?.room), reachable = useReachable(shared?.room)
 
   return {
-    info, state, room: shared?.room ?? null,
-    start: () => setShared(share(newRoom())),
-    stop: () => { if (publisher.current) publisher.current.stop(); else takeOut(shared); save(null); setShared(null); setState(null) },
+    host, state: reachable ? state : 'offline', room: shared?.room ?? null,
+    start: () => setShared(share(openRoom(true))),
+    stop: () => { if (publisher.current) publisher.current.stop(); else takeOut(shared); endRoom(shared.room); save(null); setShared(null); setState(null) },
   }
 }

@@ -97,7 +97,8 @@ What happens to the later moves:
 | The grid no longer lines up | Press **Recalibrate** (with videos and on narrow screens, only an icon with four corners), adjust the corners and press **Start**. With a video, the analysis starts over and the moves are deleted. |
 | **Undo** is missing | You are looking at one of the moves. Press the last arrow button under the board. |
 | The camera or the video does not open | Press **Cancel** and try again. |
-| A phone cannot open the code of a room | Connect it to the same Wi-Fi as the computer. If the computer has changed Wi-Fi, run `make provision` again: the code has the address from when the app started. Some guest networks do not let devices see each other; use another one, such as the hotspot of a phone. |
+| "This room is not open now" | Open the page that has the room again and keep it open. |
+| "This network blocks the connection" | Some networks, above all mobile data and guest Wi-Fi, do not let two devices connect directly. Put both on the same Wi-Fi, or try another network. |
 | `make provision` says a port is taken | Run `make provision HTTP_PORT=8081 HTTPS_PORT=8444` and open that port. |
 
 To see an earlier moment of a video without changing anything, press a move or drag the line under the video. **See again** plays that move once more; the last arrow button goes back to where the analysis was.
@@ -136,14 +137,14 @@ The link opens the public page, [board2pgn.glzalomateo.dev](https://board2pgn.gl
 
 ## Watch several boards together
 
-A room shows the boards of several phones at once, live. It needs the app running on a computer (`make provision` or `npm run phone`) and all the devices on the same Wi-Fi. The online page has no rooms.
+A room shows the boards of several phones at once, live. It works on the public page too, and the devices do not have to be on the same Wi-Fi. They need internet to join.
 
-Without `make`, tell the app the address of the computer, or the code cannot be made. In PowerShell: `$env:LAN_IP="192.168.1.20"; docker compose up -d --build --wait`, with your own address.
+The browser that opens the room passes the moves on to the others. **Keep that page open and visible:** when it is closed, the room stops. Open it on a computer if you can, because a phone stops the page when it is locked or shows another app.
 
 **To show the games on a big screen:**
 
 1. On the Home screen of that computer, press **Open a room**.
-2. Each person scans the QR code with the phone. The first time, the browser warns about the certificate: choose to continue.
+2. Each person scans the QR code with the phone. It opens the public page.
 3. The button with four corners fills the screen. The code stays in sight, so more people can join.
 4. The dot of each board is green while its game goes on, amber when it is paused and grey when it is finished or not connected.
 5. To only watch, press a board. To add a board, press **Add my board**, write the names if you want and start the game as usual.
@@ -155,8 +156,10 @@ With the app already open, there is no need to scan: on the Home screen, press *
 - Only the moves, the names, the date and the result are sent, never the video. Whoever has the code can watch and add boards, but nobody can change the board of another person.
 - A phone that films has to keep the page open and visible. If it stops, its board says "Not connected" and comes back by itself.
 - Back on the Home screen, your board stays in the room as "Paused". To show a saved game there, open it and press **Share**, then **Show it in the room**.
-- **Stop sharing** takes your board out of the room.
-- The room is not saved anywhere. A board disappears two hours after its last sign of life, or when the app is stopped. **Save in my games** keeps a copy of a game you are watching.
+- **Stop sharing** takes your board out of the room. If you opened the room with **Share live** and nobody else has a board in it, the room ends.
+- If the page that has the room is loaded again, the room comes back with the same code and the others connect again by themselves. In the same browser, the address of the room opens it again too.
+- The room is not saved anywhere. A board that is not connected disappears after two hours.
+- The devices connect directly to the one that has the room, so they can know each other's internet address (IP). The service of [PeerJS](https://peerjs.com) helps them to find each other. It sees those addresses and the code of the room, but not the moves. **Save in my games** keeps a copy of a game you are watching.
 
 ## Settings and keyboard
 
@@ -184,7 +187,7 @@ The button with two sliders at the top opens the settings: light or dark, and a 
 - It has not been tested on a real phone, with a physical camera, or in Safari with the current model.
 - If a video is damaged in its last 4 seconds, Safari may finish without a warning. Check the last moves.
 - In difficult videos the app can miss moves or record a wrong one. Check the list and fix it as shown in "If something goes wrong".
-- Rooms have been tested with several browsers on one computer, not with real phones.
+- Rooms have been tested with several browsers on one computer, not with real phones or between two networks. On some networks they cannot connect.
 
 ## Accuracy
 

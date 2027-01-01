@@ -3,7 +3,8 @@ import { nice } from '../share/address.js'
 import Dialog from '../ui/Dialog.jsx'
 import Icon from '../ui/Icon.jsx'
 import Tile from '../ui/Tile.jsx'
-import { cleanRoom, newRoom } from './live.js'
+import { cleanRoom } from './common.js'
+import { openRoom } from './peer.js'
 
 const enter = code => { location.hash = `room=${code}` }
 
@@ -67,7 +68,7 @@ export default function Rooms({ disabled, names, onNames, onCamera }) {
     <h3 data-wide>Rooms</h3>
     <Tile id="join-viewer" icon="screen" title="Join a room as a viewer" text="Follow the games of others" disabled={disabled} onClick={() => setJoining('viewer')} />
     <Tile id="join-camera" icon="live" title="Join a room as a camera" text="Show your board to others" disabled={disabled} onClick={() => setJoining('camera')} />
-    <Tile id="new-room" data-wide icon="boards" title="Open a room" text="Several boards on this screen" disabled={disabled} onClick={() => enter(newRoom())} />
+    <Tile id="new-room" data-wide icon="boards" title="Open a room" text="Several boards on this screen" disabled={disabled} onClick={() => enter(openRoom())} />
     {joining && <Join filming={joining === 'camera'} names={names} onNames={onNames} onCamera={onCamera} onClose={() => setJoining(null)} />}
   </>
 }

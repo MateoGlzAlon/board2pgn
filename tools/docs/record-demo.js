@@ -7,6 +7,7 @@ import path from 'node:path'
 import { parseArgs } from 'node:util'
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
+import { signalling } from '../../test/app/signalling.js'
 import { compare, movesFromPgn, samplesDir } from '../measure/evaluate.js'
 import { markByFinger, randomFrom } from '../measure/finger.js'
 
@@ -56,8 +57,7 @@ try {
     .with-phone iframe[name=app] { width: calc(100% - 420px) } .with-phone #synthetic { left: calc(50% - 210px) }
     [hidden] { display: none !important }
     </style><iframe name="app" src="/"></iframe><iframe name="phone" id="phone" hidden></iframe><div id="caption"></div><div id="synthetic" hidden>Synthetic video</div><div id="pointer"></div>` }))
-  // The code shown cannot be used: that address belongs to nobody
-  await context.route('**/live/info', route => route.fulfill({ json: { address: 'https://192.0.2.1:8443' } }))
+  await signalling().route(context) // the code shown cannot be used: nobody else finds this room
   await page.goto(url + 'demo-frame')
   const app = page.frame('app')
   await app.waitForSelector('#home')
