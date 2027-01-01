@@ -57,7 +57,8 @@ try {
     .with-phone iframe[name=app] { width: calc(100% - 420px) } .with-phone #synthetic { left: calc(50% - 210px) }
     [hidden] { display: none !important }
     </style><iframe name="app" src="/"></iframe><iframe name="phone" id="phone" hidden></iframe><div id="caption"></div><div id="synthetic" hidden>Synthetic video</div><div id="pointer"></div>` }))
-  await signalling().route(context) // the code shown cannot be used: nobody else finds this room
+  const service = signalling()
+  await service.route(context) // the code shown cannot be used: nobody else finds this room
   await page.goto(url + 'demo-frame')
   const app = page.frame('app')
   await app.waitForSelector('#home')
@@ -130,7 +131,7 @@ try {
   // Changes the third ply: tries an illegal move, and then makes the one in the PGN.
   const hasMoves = k => app.waitForFunction(k => document.querySelectorAll('#moves button').length === k, k)
   const squareAt = async square => {
-    const b = await app.locator(`[data-square=${square}]`).boundingBox()
+    const b = await app.locator(`#game [data-square=${square}]`).boundingBox()
     return [b.x + b.width / 2, b.y + b.height / 2]
   }
   const drag = async (from, to) => {
@@ -250,7 +251,9 @@ try {
   check(o.second, second, await app.locator('#moves button').evaluateAll(l => l.map(b => b.dataset.san)))
 
   // Another device adds its board to the room: the first game, which goes on by hand
-  const other = await (await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'en-US' })).newPage()
+  const device = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'en-US' })
+  await service.route(device)
+  const other = await device.newPage()
   other.on('pageerror', e => failures.push(e.message))
   const START = 14
   await other.goto(`${url}#join=${room}`)
