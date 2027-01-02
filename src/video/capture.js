@@ -35,17 +35,20 @@ export function closeSource(video) {
   video.srcObject?.getTracks().forEach(t => t.stop())
   if (video.src) URL.revokeObjectURL(video.src)
   video.srcObject = null
+  video.style.width = '' // see layOutAgain
   video.removeAttribute('src')
   video.load()
 }
 
 // Safari on iPhone: when a camera turns its picture just after it opens, the picture is only laid out again if its box
-// changes size, and two cameras with the same shape leave it stretched. One pixel less for a moment is enough.
+// changes size, and two cameras with the same shape leave it stretched. One pixel less is enough, but Safari ignores
+// what lasts less than about 350 ms.
 // shortcut: no event tells that the picture turned, so it is done three times while the camera starts.
-function layOutAgain(video) {
-  for (const ms of [200, 1000, 3000]) {
-    setTimeout(() => { video.style.width = 'calc(100% - 1px)' }, ms)
-    setTimeout(() => { video.style.width = '' }, ms + 150)
+function layOutAgain(video, stream) {
+  const change = (width, ms) => setTimeout(() => { if (video.srcObject === stream) video.style.width = width }, ms)
+  for (const ms of [200, 1800, 3400]) {
+    change('calc(100% - 1px)', ms)
+    change('', ms + 800)
   }
 }
 
@@ -62,7 +65,7 @@ export async function openCamera(video, deviceId, signal, onEnded) {
   track.addEventListener('ended', () => { if (video.srcObject === stream) onEnded() })
   video.srcObject = stream
   await Promise.all([once(video, 'loadeddata'), video.play()])
-  layOutAgain(video)
+  layOutAgain(video, stream)
   const cameras = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput')
   return {
     cameraId: track.getSettings().deviceId,

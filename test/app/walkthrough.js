@@ -966,16 +966,17 @@ async function camerasChange() {
   // Two cameras of the same shape: the box still has to change for a moment, or Safari on iPhone leaves the picture stretched
   await page.evaluate(() => {
     globalThis.widths = []
-    new ResizeObserver(([e]) => globalThis.widths.push(e.contentRect.width)).observe(document.querySelector('#video'))
+    new ResizeObserver(([e]) => globalThis.widths.push([e.contentRect.width, performance.now()])).observe(document.querySelector('#video'))
   })
   await page.selectOption('#camera-select', 'back')
   await shows('back', [1080, 1920])
   await page.evaluate(() => { globalThis.widths.length = 0 })
   await page.selectOption('#camera-select', 'front')
   await shows('front', [720, 1280])
-  await page.waitForTimeout(3500)
+  await page.waitForTimeout(4500)
   const seen = await page.evaluate(() => globalThis.widths)
-  assert.ok(seen.some((w, i) => i && Math.abs(seen[i - 1] - w - 1) < 0.01), `the box changes by a pixel: ${seen}`)
+  const held = seen.filter(([w], i) => i && seen[i + 1] && Math.abs(seen[i - 1][0] - w - 1) < 0.01).map(([, t]) => seen[seen.findIndex(s => s[1] === t) + 1][1] - t)
+  assert.ok(held.filter(ms => ms > 600).length >= 2, `a pixel less for long enough: ${held}`)
   assert.equal(await page.locator('#video').evaluate(v => v.style.width), '')
   await noOverflow(page)
   await page.context().close()
