@@ -936,7 +936,7 @@ async function camerasChange() {
       const canvas = Object.assign(document.createElement('canvas'), id === 'front' ? { width: h, height: w } : { width: w, height: h }), ctx = canvas.getContext('2d')
       const draw = () => { ctx.fillStyle = `hsl(${Date.now() / 20 % 360} 50% 50%)`; ctx.fillRect(0, 0, canvas.width, canvas.height) }
       draw()
-      setInterval(draw, 50)
+      const drawing = setInterval(() => track.readyState === 'ended' ? clearInterval(drawing) : draw(), 50)
       if (id === 'front') setTimeout(() => { canvas.width = w; canvas.height = h; draw() }, 600)
       const stream = canvas.captureStream(20), [track] = stream.getVideoTracks()
       open.add(track)
@@ -959,6 +959,10 @@ async function camerasChange() {
   await shows('back', [1080, 1920])
   const [count, list] = [await page.locator('#corner-count').boundingBox(), await page.locator('#camera-select').boundingBox()]
   assert.ok(count.y + count.height <= list.y, 'the corner count is not on top of the list')
+  // The picture is as wide as the screen and taller than the page: the buttons stay in sight
+  const picture = await page.locator('#video').boundingBox(), start = await page.locator('#start').boundingBox()
+  assert.ok(Math.abs(picture.x) < 1.5 && Math.abs(picture.width - 390) < 1.5, JSON.stringify(picture))
+  assert.ok(start.y + start.height <= 844, `Start is in sight: ${JSON.stringify(start)}`)
   for (const [id, size] of [['wide', [960, 1280]], ['back', [1080, 1920]], ['front', [720, 1280]], ['wide', [960, 1280]]]) {
     await page.selectOption('#camera-select', id)
     await shows(id, size)
@@ -979,6 +983,36 @@ async function camerasChange() {
   assert.ok(held.filter(ms => ms > 600).length >= 2, `a pixel less for long enough: ${held}`)
   assert.equal(await page.locator('#video').evaluate(v => v.style.width), '')
   await noOverflow(page)
+  await page.context().close()
+}
+
+// On an upright phone the picture does not fit in the page: a finger scrolls over it, and drags the corners.
+async function tallPicture() {
+  const page = await open({ width: 390, height: 844 })
+  await page.evaluate(() => {
+    const canvas = Object.assign(document.createElement('canvas'), { width: 360, height: 640 }), ctx = canvas.getContext('2d')
+    setInterval(() => { ctx.fillStyle = `hsl(${Date.now() / 20 % 360} 50% 50%)`; ctx.fillRect(0, 0, 360, 640) }, 100)
+    navigator.mediaDevices.getUserMedia = async () => canvas.captureStream(10)
+  })
+  await page.click('#use-camera')
+  await page.click('#place-corners')
+  await page.evaluate(() => scrollTo(0, 0))
+  const cdp = await page.context().newCDPSession(page), scrolled = () => page.evaluate(() => scrollY)
+  const swipe = async (x, y, by) => {
+    const touch = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints })
+    await touch('touchStart', [{ x, y }])
+    for (let i = 1; i <= 10; i++) await touch('touchMove', [{ x, y: y + by * i / 10 }])
+    await touch('touchEnd', [])
+    await page.waitForTimeout(300)
+  }
+  const ring = await page.locator('.corner .ring').first().boundingBox(), before = await marks(page)
+  await swipe(ring.x + ring.width / 2, ring.y + ring.height / 2, 100)
+  const moved = await marks(page)
+  assert.ok(Math.abs(moved[0][1] - before[0][1] - 100 * 360 / 390) < 5, `the corner follows the finger: ${before[0]} ${moved[0]}`)
+  assert.equal(await scrolled(), 0, 'the page stays still')
+  await swipe(195, 600, -200)
+  assert.ok(await scrolled() > 100, 'the page scrolls')
+  assert.deepEqual(await marks(page), moved)
   await page.context().close()
 }
 
@@ -1368,13 +1402,13 @@ try {
     ['wholeGame', 'phone', { width: 390, height: 844 }], ['wholeGame', 'desktop', { width: 1440, height: 900 }],
     ['fingerMove', { width: 390, height: 844 }], ['fingerMove', { width: 844, height: 390 }],
     ...['cornersFromUrl', 'touchDrag', 'fitCorners', 'badFiles', 'busyCamera', 'doubleClick', 'keyboardFocus', 'earlierGames', 'boardAndKeys', 'lookBack', 'rightClick',
-      'undoLate', 'changeLast', 'missedMoves', 'hiddenBoard', 'camerasChange', 'addingWaits', 'cameraWaits', 'frozenVideo', 'fastVideo', 'slowVideo', 'slowBrowser', 'backButton', 'doubts', 'sounds', 'notes', 'sharePosition', 'pasteGames', 'printed', 'cameraMoved'].map(name => [name]),
+      'undoLate', 'changeLast', 'missedMoves', 'hiddenBoard', 'camerasChange', 'tallPicture', 'addingWaits', 'cameraWaits', 'frozenVideo', 'fastVideo', 'slowVideo', 'slowBrowser', 'backButton', 'doubts', 'sounds', 'notes', 'sharePosition', 'pasteGames', 'printed', 'cameraMoved'].map(name => [name]),
     ...[[320, '100%'], [320, '200%'], [390, '200%']].map(size => ['narrow', size]),
     ...sizes.map(([width, height]) => ['layout', { width, height }]),
     ...[[390, 844], [820, 1180], [1024, 768], [1440, 900], [1920, 1080]].map(([width, height]) => ['resizing', { width, height }]),
   ].filter(([name]) => !process.env.ONLY || process.env.ONLY.split(',').includes(name))
   const all = { wholeGame, fingerMove, cornersFromUrl, touchDrag, fitCorners, badFiles, busyCamera, doubleClick, keyboardFocus, earlierGames, boardAndKeys, lookBack, rightClick,
-    undoLate, changeLast, missedMoves, hiddenBoard, camerasChange, addingWaits, cameraWaits, frozenVideo, fastVideo, slowVideo, slowBrowser, backButton, doubts, sounds, notes, sharePosition, pasteGames, printed, cameraMoved, narrow, layout, resizing }
+    undoLate, changeLast, missedMoves, hiddenBoard, camerasChange, tallPicture, addingWaits, cameraWaits, frozenVideo, fastVideo, slowVideo, slowBrowser, backButton, doubts, sounds, notes, sharePosition, pasteGames, printed, cameraMoved, narrow, layout, resizing }
   // A few pages at once: with all of them the computer gets hot, and the videos stutter.
   await Promise.all(Array.from({ length: 8 }, async () => {
     for (let scene; (scene = scenes.shift());) {

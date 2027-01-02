@@ -16,6 +16,13 @@ export default function Overlay({ size: [w, h], corners, editing, onChange, onCo
   }, [w])
   const px = w / shown // one screen px, in video px
 
+  // A finger on a corner drags it; anywhere else it scrolls the page. Safari does not follow touch-action inside an SVG.
+  useEffect(() => {
+    const el = svg.current, hold = e => { if (e.target.closest('.corner')) e.preventDefault() }
+    el.addEventListener('touchstart', hold, { passive: false })
+    return () => el.removeEventListener('touchstart', hold)
+  }, [])
+
   const point = e => {
     const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.current.getScreenCTM().inverse())
     return [p.x, p.y]
